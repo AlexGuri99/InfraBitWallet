@@ -19,8 +19,21 @@ import {
   type SwapDirection,
 } from '@onezerowallet/swap-ton';
 import { STON_MAINNET_API_URL, type ServerConfig } from '../config.js';
+import { TTL, cached } from './cache.js';
 import { ProviderError, fetchJson, type FetchLike } from './http.js';
 import { normalizeTonAddress } from './validation.js';
+
+/**
+ * Reviewed essentials, always present at the top of the selector regardless of provider tag
+ * churn (STON.fi labels the native coin GRAM and Tether as USD₮; matching is by address).
+ * Sources: TON native asset (all-zero account) and Tether's canonical mainnet jetton master,
+ * both cross-checked against the provider list at runtime.
+ */
+export const NATIVE_TON_ADDRESS = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
+export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+
+/** Hard cap on swappable assets returned to the Mini App (keeps the payload < 30 kB). */
+export const MAX_SWAP_ASSETS = 50;
 
 export type SwapErrorCode = 'invalid_request' | 'swap_unavailable' | 'unsupported_dex' | 'no_route';
 
@@ -126,46 +139,44 @@ export class SwapService {
     );
   }
 
-  async assets(): Promise<SwapAsset[]> {
-    const json = await this.get<unknown>('/v1/assets');
-    const record =
-      typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
-    const list = Array.isArray(record['asset_list']) ? record['asset_list'] : [];
-    const assets: SwapAsset[] = [];
-    for (const entry of list) {
-      if (typeof entry !== 'object' || entry === null) continue;
-      const asset = entry as Record<string, unknown>;
-      const contract =
-        typeof asset['contract_address'] === 'string' ? asset['contract_address'] : '';
-      const symbol = typeof asset['symbol'] === 'string' ? asset['symbol'] : '';
-      const decimals = typeof asset['decimals'] === 'number' ? asset['decimals'] : null;
-      const kindRaw = asset['kind'];
-      if (!contract || !symbol || decimals === null) continue;
-      if (asset['blacklisted'] === true || asset['deprecated'] === true) continue;
-      if (kindRaw !== 'Ton' && kindRaw !== 'Wton' && kindRaw !== 'Jetton') continue;
-      const isNative = kindRaw === 'Ton';
-      const name =
-        typeof asset['display_name'] === 'string' && asset['display_name'] !== ''
-          ? asset['display_name']
-          : symbol;
-      const imageUrl = typeof asset['image_url'] === 'string' ? asset['image_url'] : null;
-      assets.push({
-        id: isNative ? 'native' : contract,
-        symbol,
-        name,
-        decimals,
-        kind: isNative ? 'native' : 'jetton',
-        contractAddress: contract,
-        imageUrl,
-        verified: asset['community'] !== true && asset['blacklisted'] !== true,
-      });
-    }
-    // Native TON first, then stablecoins, then the rest by symbol.
-    return assets.sort((a, b) => {
-      if (a.kind === 'native') return -1;
-      if (b.kind === 'native') return 1;
-      return a.symbol.localeCompare(b.symbol);
+  /** POST with a JSON body, used by the asset query endpoint. */
+  private postBody(path: string, body: unknown): Promise<unknown> {
+    const base = this.apiBaseUrl().replace(/\/+$/, '');
+    return fetchJson<unknown>('stonfi', `${base}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      fetchImpl: this.fetchImpl,
     });
+  }
+
+  /**
+   * Curated, compact asset list (≤ 50). Prefers the query endpoint (essential-tagged assets,
+   * strict limit) and falls back to filtering the full list server-side. Cached per network so a
+   * 3.9 MB upstream payload is never downloaded per request nor sent to the client.
+   */
+  async assets(): Promise<SwapAsset[]> {
+    return cached(`ston:assets:${this.config.network}`, TTL.swapAssetsMs, async () => {
+      const entries = await this.fetchAssetEntries();
+      return normalizeAssetEntries(entries, this.config.network);
+    });
+  }
+
+  private async fetchAssetEntries(): Promise<unknown[]> {
+    try {
+      const json = await this.postBody('/v1/assets/query', {
+        // Verified live against api.ston.fi (2026-11-29): `asset_tag == 'essential'` answers 500;
+        // the documented tag query `asset:essential | asset:popular` answers 200.
+        condition: 'asset:essential | asset:popular',
+        limit: MAX_SWAP_ASSETS,
+        offset: 0,
+      });
+      const list = readAssetList(json);
+      if (list.length > 0) return list;
+    } catch {
+      // Query endpoint unavailable or shape changed: fall back to the full list below.
+    }
+    return readAssetList(await this.get<unknown>('/v1/assets'));
   }
 
   async quote(request: {
@@ -223,10 +234,22 @@ export class SwapService {
     }
 
     let raw: unknown;
+    const startedAt = Date.now();
     try {
       raw = await this.post('/v1/swap/simulate', params);
     } catch (error) {
-      if (error instanceof ProviderError) throw new SwapError('swap_unavailable');
+      const ms = Date.now() - startedAt;
+      if (error instanceof ProviderError) {
+        // A 4xx from the simulation means "no pool/route", not a provider outage: answer fast
+        // with a distinct code instead of waiting out the timeout and reporting 503.
+        const code: SwapErrorCode =
+          error.status === 400 || error.status === 404 || error.status === 422
+            ? 'no_route'
+            : 'swap_unavailable';
+        warnQuoteFailure('simulate', error.status, ms, code);
+        throw new SwapError(code);
+      }
+      warnQuoteFailure('simulate', null, ms, 'unexpected');
       throw error;
     }
     const record =
@@ -307,6 +330,123 @@ function directionOf(offer: 'native' | 'jetton', ask: 'native' | 'jetton'): Swap
   if (offer === 'native') return 'ton->jetton';
   if (ask === 'native') return 'jetton->ton';
   return 'jetton->jetton';
+}
+
+/**
+ * One safe diagnostic line per failed quote. Only enum-ish stages, numeric status/timings and a
+ * reason code — never the offer/ask/user addresses or the initData header.
+ */
+function warnQuoteFailure(stage: string, status: number | null, ms: number, code: string): void {
+  const statusText = status === null ? 'none' : String(status);
+  console.warn(
+    `[api] swap quote failed stage=${stage} status=${statusText} ms=${String(ms)} code=${code}`,
+  );
+}
+
+function readAssetList(json: unknown): unknown[] {
+  if (typeof json !== 'object' || json === null) return [];
+  const list = (json as Record<string, unknown>)['asset_list'];
+  return Array.isArray(list) ? list : [];
+}
+
+/** Normalized raw address (or "native"/the raw contract) used for identity and de-duplication. */
+function assetKey(asset: SwapAsset): string {
+  if (asset.kind === 'native') return 'native';
+  return normalizeTonAddress(asset.contractAddress) ?? asset.contractAddress;
+}
+
+/** Compact essentials synthesized only when the provider omits them. */
+function essentials(network: ServerConfig['network']): SwapAsset[] {
+  const list: SwapAsset[] = [
+    {
+      id: 'native',
+      symbol: 'TON',
+      name: 'Toncoin',
+      decimals: 9,
+      kind: 'native',
+      contractAddress: NATIVE_TON_ADDRESS,
+      imageUrl: null,
+      verified: true,
+    },
+  ];
+  if (network === 'mainnet') {
+    list.push({
+      id: MAINNET_USDT_ADDRESS,
+      symbol: 'USDT',
+      name: 'Tether USD',
+      decimals: 6,
+      kind: 'jetton',
+      contractAddress: MAINNET_USDT_ADDRESS,
+      imageUrl: null,
+      verified: true,
+    });
+  }
+  return list;
+}
+
+/**
+ * Filters the provider list to verified, non-deprecated jettons, de-duplicates by address, and
+ * puts native TON and (on mainnet) canonical USDT first. Result is capped at MAX_SWAP_ASSETS.
+ */
+export function normalizeAssetEntries(
+  entries: unknown[],
+  network: ServerConfig['network'],
+): SwapAsset[] {
+  const byKey = new Map<string, SwapAsset>();
+  for (const entry of entries) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const asset = entry as Record<string, unknown>;
+    const contract = typeof asset['contract_address'] === 'string' ? asset['contract_address'] : '';
+    const symbol = typeof asset['symbol'] === 'string' ? asset['symbol'] : '';
+    const decimals = typeof asset['decimals'] === 'number' ? asset['decimals'] : null;
+    const kindRaw = asset['kind'];
+    if (!contract || !symbol || decimals === null) continue;
+    if (kindRaw !== 'Ton' && kindRaw !== 'Wton' && kindRaw !== 'Jetton') continue;
+    // Community/unverified, blacklisted and deprecated listings never reach the selector.
+    if (asset['community'] === true) continue;
+    if (asset['blacklisted'] === true || asset['deprecated'] === true) continue;
+    const name =
+      typeof asset['display_name'] === 'string' && asset['display_name'] !== ''
+        ? asset['display_name']
+        : symbol;
+    const imageUrl = typeof asset['image_url'] === 'string' ? asset['image_url'] : null;
+    const isNative = kindRaw === 'Ton';
+    const candidate: SwapAsset = {
+      id: isNative ? 'native' : contract,
+      symbol,
+      name,
+      decimals,
+      kind: isNative ? 'native' : 'jetton',
+      contractAddress: contract,
+      imageUrl,
+      verified: true,
+    };
+    const key = assetKey(candidate);
+    if (!byKey.has(key)) byKey.set(key, candidate);
+  }
+
+  const result: SwapAsset[] = [];
+  for (const essential of essentials(network)) {
+    const key = assetKey(essential);
+    result.push(byKey.get(key) ?? essential);
+    byKey.delete(key);
+  }
+  const rest = [...byKey.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  // The essentials (native + USDT) already occupy the first slots.
+  return [...result, ...rest].slice(0, MAX_SWAP_ASSETS);
+}
+
+/** Appends jettons the user holds without duplicating or displacing the essentials. */
+export function mergeHeldAssets(base: SwapAsset[], held: SwapAsset[]): SwapAsset[] {
+  const seen = new Set(base.map(assetKey));
+  const extra: SwapAsset[] = [];
+  for (const asset of held) {
+    const key = assetKey(asset);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    extra.push(asset);
+  }
+  return extra.length === 0 ? base : [...base, ...extra];
 }
 
 function readDigits(value: unknown): string | null {

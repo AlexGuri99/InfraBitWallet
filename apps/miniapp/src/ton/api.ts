@@ -5,7 +5,14 @@
 import type { TonActivityItem, TonNetwork, TonPortfolio } from '@onezerowallet/chain-ton';
 import { getTelegramInitData } from '../telegram/init-data';
 
-export type TonApiErrorCode = 'invalid_address' | 'offline' | 'bad_response';
+export type TonApiErrorCode =
+  | 'invalid_address'
+  | 'offline'
+  | 'bad_response'
+  /** No pool/route for this pair — a normal answer, not an outage. */
+  | 'no_route'
+  /** Provider or simulation unavailable. */
+  | 'swap_unavailable';
 
 export class TonApiError extends Error {
   readonly code: TonApiErrorCode;
@@ -111,7 +118,10 @@ export interface StakingInfoPayload {
 }
 
 export interface TonSwapApi {
-  getSwapAssets(network: TonNetwork, signal?: AbortSignal): Promise<SwapAssetPayload[]>;
+  getSwapAssets(
+    network: TonNetwork,
+    options?: { address?: string | undefined; signal?: AbortSignal | undefined },
+  ): Promise<SwapAssetPayload[]>;
   getSwapQuote(request: SwapQuoteRequestPayload, signal?: AbortSignal): Promise<SwapQuotePayload>;
 }
 
@@ -177,6 +187,18 @@ async function readJson(url: string, fetchImpl: FetchLike, signal?: AbortSignal)
   }
 }
 
+/** Reads the server's non-secret `error` code from a failed JSON response, if present. */
+async function responseErrorCode(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    if (typeof body !== 'object' || body === null) return null;
+    const code = (body as { error?: unknown }).error;
+    return typeof code === 'string' ? code : null;
+  } catch {
+    return null;
+  }
+}
+
 async function postJson(
   url: string,
   body: unknown,
@@ -194,7 +216,11 @@ async function postJson(
   } catch {
     throw new TonApiError('offline');
   }
-  if (!response.ok) throw new TonApiError('offline');
+  if (!response.ok) {
+    const code = await responseErrorCode(response);
+    if (code === 'no_route' || code === 'swap_unavailable') throw new TonApiError(code);
+    throw new TonApiError('offline');
+  }
   try {
     return (await response.json()) as unknown;
   } catch {
@@ -247,9 +273,14 @@ export function createTonReadApi(
       const json = await postJson('/api/ton/broadcast', { boc, network }, fetchImpl, signal);
       return json as BroadcastPayload;
     },
-    async getSwapAssets(network, signal) {
-      const query = new URLSearchParams({ network }).toString();
-      const json = await readJson(`/api/ton/swap/assets?${query}`, fetchImpl, signal);
+    async getSwapAssets(network, options) {
+      const params = new URLSearchParams({ network });
+      if (options?.address) params.set('address', options.address);
+      const json = await readJson(
+        `/api/ton/swap/assets?${params.toString()}`,
+        fetchImpl,
+        options?.signal,
+      );
       const assets = (json as { assets?: unknown }).assets;
       if (!Array.isArray(assets)) throw new TonApiError('bad_response');
       return assets as SwapAssetPayload[];

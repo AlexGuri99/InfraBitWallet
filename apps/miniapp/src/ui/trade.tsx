@@ -6,7 +6,7 @@
  * broadcast → Pending activity. The review renders the decoded payload and the emulation result,
  * never the form state. Nothing here talks to STON.fi directly (CSP `connect-src 'self'`).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import {
   buildSwapTransfer,
@@ -28,14 +28,16 @@ import {
   type DecodedSwapPayload,
 } from '@onezerowallet/swap-ton';
 import { t } from '../i18n';
-import type {
-  EmulationPayload,
-  SwapAssetPayload,
-  SwapQuotePayload,
-  TonReadApi,
-  TonSwapApi,
-  TonWriteApi,
+import {
+  TonApiError,
+  type EmulationPayload,
+  type SwapAssetPayload,
+  type SwapQuotePayload,
+  type TonReadApi,
+  type TonSwapApi,
+  type TonWriteApi,
 } from '../ton/api';
+import { pickDefaultAsk } from './trade-defaults';
 import {
   Button,
   Card,
@@ -52,7 +54,9 @@ import { activeTonAddress, displayTonAddress, explorerHost, explorerMessageUrl }
 
 /** Reserved nanoTON for the swap's attached value while using Max on the native side. */
 const NATIVE_SWAP_GAS_RESERVE_RAW = 400_000_000n;
-const QUOTE_DEBOUNCE_MS = 450;
+const QUOTE_DEBOUNCE_MS = 350;
+/** Defense-in-depth against a provider list that ignores the server cap. */
+const MAX_VISIBLE_ASSETS = 50;
 
 type SwapApi = TonReadApi & TonWriteApi & TonSwapApi;
 
@@ -63,7 +67,7 @@ type QuoteState =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'ready'; quote: SwapQuotePayload }
-  | { kind: 'error' };
+  | { kind: 'error'; reason: 'no_route' | 'unavailable' };
 
 type Step =
   | { kind: 'form' }
@@ -125,33 +129,40 @@ export function TradeScreen({
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'form' });
 
+  const walletAddress = activeTonAddress(info.ton, network);
+  // The asset list is fetched once per network; the current sell side only seeds the default.
+  const offerIdRef = useRef(offerId);
+  offerIdRef.current = offerId;
+
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     api
-      .getSwapAssets(network)
+      .getSwapAssets(network, { address: walletAddress, signal: controller.signal })
       .then((list) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (list.length === 0) {
           setAssets({ kind: 'unavailable' });
           return;
         }
         setAssets({ kind: 'ready', assets: list });
-        const firstJetton = list.find((asset) => asset.kind === 'jetton');
-        setAskId((current) => current ?? firstJetton?.id ?? null);
+        // Default to canonical USDT (never the sell side, never the provider's first listing).
+        setAskId((current) =>
+          current !== null && list.some((asset) => asset.id === current)
+            ? current
+            : (pickDefaultAsk(list, offerIdRef.current)?.id ?? null),
+        );
       })
       .catch(() => {
-        if (!cancelled) setAssets({ kind: 'unavailable' });
+        if (!controller.signal.aborted) setAssets({ kind: 'unavailable' });
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [api, network]);
+  }, [api, network, walletAddress]);
 
-  const list = assets.kind === 'ready' ? assets.assets : [];
+  const list = assets.kind === 'ready' ? assets.assets.slice(0, MAX_VISIBLE_ASSETS) : [];
   const offer = list.find((asset) => asset.id === offerId) ?? list.find((a) => a.kind === 'native');
-  const ask =
-    (askId !== null ? list.find((asset) => asset.id === askId) : undefined) ??
-    list.find((asset) => asset.kind === 'jetton');
+  const ask = askId !== null ? list.find((asset) => asset.id === askId) : undefined;
 
   const offerBalanceRaw = offer ? balanceFor(portfolio, offer) : null;
   const offerBalance =
@@ -171,32 +182,42 @@ export function TradeScreen({
       setQuote({ kind: 'idle' });
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
       setQuote({ kind: 'loading' });
       const offerJettonWallet = jettonWalletFor(portfolio, offer);
       api
-        .getSwapQuote({
-          network,
-          offerAsset: offer.contractAddress,
-          askAsset: ask.contractAddress,
-          offerKind: offer.kind,
-          askKind: ask.kind,
-          offerUnits: units.toString(),
-          slippageBps,
-          userAddress: activeTonAddress(info.ton, network),
-          ...(offerJettonWallet ? { offerJettonWallet } : {}),
-        })
+        .getSwapQuote(
+          {
+            network,
+            offerAsset: offer.contractAddress,
+            askAsset: ask.contractAddress,
+            offerKind: offer.kind,
+            askKind: ask.kind,
+            offerUnits: units.toString(),
+            slippageBps,
+            userAddress: activeTonAddress(info.ton, network),
+            ...(offerJettonWallet ? { offerJettonWallet } : {}),
+          },
+          controller.signal,
+        )
         .then((value) => {
-          if (!cancelled) setQuote({ kind: 'ready', quote: value });
+          if (!controller.signal.aborted) setQuote({ kind: 'ready', quote: value });
         })
-        .catch(() => {
-          if (!cancelled) setQuote({ kind: 'error' });
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setQuote({
+            kind: 'error',
+            reason:
+              error instanceof TonApiError && error.code === 'no_route'
+                ? 'no_route'
+                : 'unavailable',
+          });
         });
     }, QUOTE_DEBOUNCE_MS);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [api, amount, offer, ask, slippageBps, portfolio, info, network]);
 
@@ -446,6 +467,7 @@ export function TradeScreen({
   }
 
   const unavailable = assets.kind === 'unavailable';
+  const assetsLoading = assets.kind === 'loading';
   const canReview = quote.kind === 'ready' && !unavailable && !busy;
   const quoteValue = quote.kind === 'ready' ? quote.quote : null;
 
@@ -460,8 +482,13 @@ export function TradeScreen({
               label="Sell asset"
               value={offer?.id ?? 'native'}
               assets={list}
+              loading={assetsLoading}
               onChange={(id) => {
                 setOfferId(id);
+                // Never leave both sides on the same asset.
+                if (askId === null || askId === id) {
+                  setAskId(pickDefaultAsk(list, id)?.id ?? null);
+                }
                 setAmount('');
                 setError(null);
               }}
@@ -512,7 +539,9 @@ export function TradeScreen({
               label="Buy asset"
               value={ask?.id ?? ''}
               assets={list}
+              loading={assetsLoading}
               onChange={(id) => {
+                if (id === offerId) return;
                 setAskId(id);
                 setError(null);
               }}
@@ -527,7 +556,9 @@ export function TradeScreen({
           </p>
           <p className="mt-1 text-[12px] text-ink-muted">
             {quote.kind === 'error'
-              ? 'No route for this pair or amount.'
+              ? quote.reason === 'no_route'
+                ? 'No route for this pair or amount.'
+                : 'Quote unavailable right now. Try again.'
               : 'Quoted by STON.fi DEX v2.'}
           </p>
         </Card>
@@ -585,29 +616,37 @@ function AssetSelect({
   label,
   value,
   assets,
+  loading = false,
   onChange,
 }: {
   label: string;
   value: string;
   assets: SwapAssetPayload[];
+  /** While the curated list loads, show a clean disabled control instead of "TON → TON". */
+  loading?: boolean;
   onChange: (id: string) => void;
 }) {
   const asset = assets.find((entry) => entry.id === value);
+  // The server caps this list; the slice is defense-in-depth against a huge provider payload.
+  const options = assets.slice(0, MAX_VISIBLE_ASSETS);
   return (
     <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary pl-1.5 pr-2.5">
-      <TokenAvatar symbol={asset?.symbol ?? 'TON'} size={20} />
+      <TokenAvatar symbol={loading ? '—' : (asset?.symbol ?? '—')} size={20} />
       <select
         aria-label={label}
-        className="min-h-8 max-w-[130px] appearance-none bg-transparent text-[12px] font-bold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
-        value={value}
+        disabled={loading}
+        className="min-h-8 max-w-[130px] appearance-none bg-transparent text-[12px] font-bold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] disabled:text-ink-muted"
+        value={loading ? '' : value}
         onChange={(event) => {
           onChange(event.target.value);
         }}
       >
-        {assets.length === 0 ? (
-          <option value={value}>{asset?.symbol ?? 'TON'}</option>
+        {loading ? (
+          <option value="">Loading assets…</option>
+        ) : options.length === 0 ? (
+          <option value={value}>{asset?.symbol ?? '—'}</option>
         ) : (
-          assets.map((entry) => (
+          options.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.symbol}
             </option>

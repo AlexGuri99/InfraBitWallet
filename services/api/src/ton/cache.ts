@@ -15,6 +15,8 @@ export const TTL = {
   activityMs: 30_000,
   priceMs: 60_000,
   jettonMetaMs: 5 * 60_000,
+  /** Curated swap asset list: rarely changes, expensive to fetch upstream. */
+  swapAssetsMs: 5 * 60_000,
 } as const;
 
 export async function cached<T>(
