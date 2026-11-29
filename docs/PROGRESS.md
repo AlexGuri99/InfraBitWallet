@@ -565,3 +565,18 @@ Branch `fix/telegram-initdata-from-hash`. Live clients without `telegram-web-app
 | Cache in memory + `sessionStorage` (`infrabit_tg_init_data`), restricted-WebView safe          | DONE   | `init-data.ts`, `init-data.test.ts`                   |
 | `X-Telegram-Init-Data` from `getTelegramInitData()` on every `/api/ton/*` call                 | DONE   | `src/ton/api.ts`                                      |
 | Tests: real HMAC round-trip (no double decode), persistence, precedence, E2E hash-only boot    | DONE   | `init-data.test.ts`, `src/test/e2e/init-data.spec.ts` |
+
+---
+
+### P10.2: Server-side initData HMAC fix + 401 diagnostics (2026-11-29)
+
+Branch `fix/telegram-auth-verify`. Valid live payloads were rejected with `401 unauthorized`
+because the payload HMAC was keyed with the HEX TEXT of `secret_key` instead of its raw bytes.
+
+| Area                                                                                        | Status | Evidence                                                                      |
+| ------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
+| HMAC keyed with the raw 32-byte `secret_key` digest (Telegram spec), auth_date in seconds   | DONE   | `services/api/src/telegram/auth.ts`                                           |
+| Case-insensitive `x-telegram-init-data` lookup (any casing, `string \| string[]`)           | DONE   | `api-guard.ts`                                                                |
+| One-line 401 diagnostics: route path + reason code only, never initData/user/token          | DONE   | `api-guard.ts`, `api-guard.test.ts`                                           |
+| `TELEGRAM_BOT_TOKEN` trimmed; one surrounding quote pair stripped with a value-free warning | DONE   | `config.ts`, `config.test.ts`                                                 |
+| Tests: independent spec signer, full Vercel adapter → guard → verifier path, regression     | DONE   | `auth.test.ts`, `api-guard.test.ts`, `apps/miniapp/api/ton/portfolio.test.ts` |

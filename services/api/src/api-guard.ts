@@ -8,12 +8,14 @@
  */
 import type { ServerConfig } from './config.js';
 import { defaultRateLimiter, RATE_LIMITS, type RateLimitStore } from './rate-limit.js';
-import { verifyTelegramInitData } from './telegram/auth.js';
+import { type InitDataFailure, verifyTelegramInitData } from './telegram/auth.js';
 
 export type GuardKind = 'read' | 'heavy';
 
 export interface GuardRequest {
   headers?: Record<string, string | string[] | undefined> | undefined;
+  /** Vercel/Node request URL; only its path is ever used, and only in diagnostics. */
+  url?: string | undefined;
 }
 
 export interface GuardResponse {
@@ -26,10 +28,23 @@ export type GuardResult = { ok: true; caller: string } | { ok: false };
 
 export const INIT_DATA_HEADER = 'x-telegram-init-data';
 
+/**
+ * Case-insensitive header lookup: Node/Vercel lowercase header names, but other runtimes and
+ * tests can pass the original casing, and a miss here would reject a header that IS on the wire.
+ */
 function headerValue(req: GuardRequest, name: string): string | undefined {
-  const value = req.headers?.[name];
-  if (Array.isArray(value)) return value[0];
-  return typeof value === 'string' ? value : undefined;
+  const headers = req.headers;
+  if (!headers) return undefined;
+  const wanted = name.toLowerCase();
+  let raw: string | string[] | undefined;
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === wanted) {
+      raw = value;
+      break;
+    }
+  }
+  if (Array.isArray(raw)) return raw[0];
+  return typeof raw === 'string' ? raw : undefined;
 }
 
 /** First hop in `x-forwarded-for`, falling back to an anonymous bucket. */
@@ -39,6 +54,32 @@ export function clientIp(req: GuardRequest): string {
   if (first) return first;
   const real = headerValue(req, 'x-real-ip');
   return real ?? 'unknown';
+}
+
+/** Public, non-secret reason codes surfaced in Vercel Function Logs on a 401. */
+const AUTH_DIAGNOSTIC: Record<InitDataFailure, string> = {
+  missing: 'missing_header',
+  missing_hash: 'missing_hash',
+  malformed: 'malformed_init_data',
+  bad_auth_date: 'bad_auth_date',
+  expired: 'expired',
+  future_skew: 'future_skew',
+  hash_mismatch: 'hash_mismatch',
+};
+
+/** Pathname only (no query string), restricted to a safe shape so nothing can leak or inject. */
+function routePath(req: GuardRequest): string {
+  const raw = typeof req.url === 'string' ? req.url : '';
+  const path = raw.split('?')[0] ?? '';
+  return /^\/[A-Za-z0-9\-._/]{1,120}$/.test(path) ? path : 'unknown';
+}
+
+/**
+ * One line per rejected request: route + reason only. Never the initData header, the user
+ * payload or the bot token — those must not reach logs.
+ */
+function logAuthFailure(req: GuardRequest, code: string): void {
+  console.warn(`[api] telegram auth rejected path=${routePath(req)} code=${code}`);
 }
 
 function sendError(
@@ -88,6 +129,7 @@ export function guardTonRequest(
       options.nowMs,
     );
     if (!verified.ok) {
+      logAuthFailure(req, AUTH_DIAGNOSTIC[verified.error]);
       sendError(res, 401, 'unauthorized');
       return { ok: false };
     }

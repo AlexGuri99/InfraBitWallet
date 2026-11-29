@@ -1,7 +1,7 @@
 /**
  * Request guard: env-gated initData auth + fixed-window rate limits (401 / 429 semantics).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { guardTonRequest } from './api-guard.js';
 import { createInMemoryRateLimiter } from './rate-limit.js';
@@ -20,18 +20,33 @@ function config(overrides: Partial<ServerConfig> = {}): ServerConfig {
   };
 }
 
+/** Independent spec signer: secret key is the raw digest bytes, never its hex text. */
 function signedInitData(userId = 424242, token = TOKEN): string {
   const params: Record<string, string> = {
     auth_date: String(Math.floor(NOW / 1000) - 60),
-    user: JSON.stringify({ id: userId }),
+    chat_instance: '-5166012529921999999',
+    chat_type: 'private',
+    query_id: 'AAH-test',
+    signature: 'wXY7l0eN3p2h7b0n5m2V9p0k8Zq3sQ1w4J6c8m0x2y4a6b8d0f2h4j6l8n0p2r4t6v8x0z',
+    user: JSON.stringify({
+      id: userId,
+      first_name: 'Zoë',
+      photo_url: 'https://t.me/i/userpic/320/abc.jpg',
+    }),
   };
   const pairs = Object.entries(params)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`);
-  const secret = createHmac('sha256', 'WebAppData').update(token).digest('hex');
+  const secret = createHmac('sha256', 'WebAppData').update(token).digest();
   const hash = createHmac('sha256', secret).update(pairs.join('\n')).digest('hex');
-  return `${pairs.join('&')}&hash=${hash}`;
+  const query = new URLSearchParams(params);
+  query.set('hash', hash);
+  return query.toString();
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function response() {
   const state = { statusCode: 0, headers: {} as Record<string, string>, body: '' };
@@ -153,6 +168,60 @@ describe('guardTonRequest', () => {
       { skipAuth: true, limiter: createInMemoryRateLimiter(), nowMs: NOW },
     );
     expect(result.ok).toBe(true);
+  });
+
+  it('finds the initData header regardless of casing and accepts array values', () => {
+    const good = signedInitData();
+    for (const headers of [
+      { 'x-telegram-init-data': good },
+      { 'X-Telegram-Init-Data': good },
+      { 'X-TELEGRAM-INIT-DATA': [good] },
+    ]) {
+      expect(
+        guardTonRequest({ headers }, response().res, config(), 'read', {
+          limiter: createInMemoryRateLimiter(),
+          nowMs: NOW,
+        }),
+      ).toEqual({ ok: true, caller: 'user:424242' });
+    }
+  });
+
+  it('logs only the route path and a non-secret reason code on rejection', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { res } = response();
+    const initData = signedInitData();
+    const tampered = initData.replace('424242', '999999');
+
+    guardTonRequest(
+      {
+        url: '/api/ton/portfolio?address=0QDev&network=testnet',
+        headers: { 'x-telegram-init-data': tampered },
+      },
+      res,
+      config(),
+      'read',
+      { limiter: createInMemoryRateLimiter(), nowMs: NOW },
+    );
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).toContain('path=/api/ton/portfolio');
+    expect(message).toContain('code=hash_mismatch');
+    // Never the header payload, the user data or the bot token.
+    expect(message).not.toContain(tampered);
+    expect(message).not.toContain('999999');
+    expect(message).not.toContain(TOKEN);
+    expect(message).not.toContain('address=');
+  });
+
+  it('reports a missing header as missing_header without logging secrets', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    guardTonRequest({ url: '/api/ton/activity', headers: {} }, response().res, config(), 'read', {
+      limiter: createInMemoryRateLimiter(),
+      nowMs: NOW,
+    });
+    expect(String(warn.mock.calls[0]?.[0])).toContain('code=missing_header');
+    expect(String(warn.mock.calls[0]?.[0])).toContain('path=/api/ton/activity');
   });
 
   it('fails closed when auth is required but no token is configured', () => {

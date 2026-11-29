@@ -89,6 +89,32 @@ const envSchema = z.object({
   ),
 });
 
+let warnedQuotedBotToken = false;
+
+/**
+ * Normalize `TELEGRAM_BOT_TOKEN`: trim whitespace and strip ONE matching pair of surrounding
+ * quotes (dashboard copy-paste often includes them). A quoted token would silently change the
+ * HMAC key and reject every request, so this is corrected with a value-free warning.
+ */
+function normalizeBotToken(raw: string | undefined): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  let value = raw.trim();
+  if (value.length >= 2) {
+    const quote = value[0];
+    if ((quote === '"' || quote === "'") && value[value.length - 1] === quote) {
+      value = value.slice(1, -1).trim();
+      if (!warnedQuotedBotToken) {
+        warnedQuotedBotToken = true;
+        console.warn(
+          '[api] TELEGRAM_BOT_TOKEN had surrounding quotes; they were stripped. ' +
+            'Store the raw token value in the environment.',
+        );
+      }
+    }
+  }
+  return value === '' ? undefined : value;
+}
+
 /**
  * Build the server config from an environment object. Errors are deliberately generic and never
  * include values, so a malformed secret cannot leak through an error message or log.
@@ -107,7 +133,7 @@ export function loadServerConfig(
     STON_REFERRAL_ADDRESS: env['STON_REFERRAL_ADDRESS'],
     STON_ALLOWED_ROUTERS: env['STON_ALLOWED_ROUTERS'],
     REQUIRE_TELEGRAM_AUTH: env['REQUIRE_TELEGRAM_AUTH'],
-    TELEGRAM_BOT_TOKEN: env['TELEGRAM_BOT_TOKEN'],
+    TELEGRAM_BOT_TOKEN: normalizeBotToken(env['TELEGRAM_BOT_TOKEN']),
   });
   if (!parsed.success) return { ok: false, error: 'INVALID_SERVER_ENV' };
   const routers = parsed.data.STON_ALLOWED_ROUTERS?.split(',')

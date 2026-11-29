@@ -965,3 +965,19 @@ The value is captured as the first statement of `main.tsx` and kept in memory pl
 `sessionStorage`, so client-side navigation or a reload that clears the hash within the same
 Telegram session still authenticates. Resolution order is injected WebApp value → captured value →
 live URL read; the client never fabricates initData, and the server remains the sole verifier.
+
+## Decision: verify initData with the raw secret-key digest (2026-11-29)
+
+Production rejected valid Telegram Web payloads with `401 unauthorized`. The verifier derived
+`secret_key = HMAC_SHA256(key="WebAppData", message=bot_token)` correctly but then used its HEX
+TEXT as the key for the payload HMAC. Node encodes that string as 64 ASCII bytes, so the MAC was
+computed over a different key than Telegram's. The tests signed with the same helper, which is
+why CI stayed green while every real client failed.
+
+The verifier now keys with the raw 32-byte digest, the tests use an independent implementation of
+the published spec, and a regression test asserts the legacy hex-key derivation is rejected.
+Rejections log exactly one line with the route path and a reason code (`missing_header`,
+`missing_hash`, `bad_auth_date`, `expired`, `future_skew`, `hash_mismatch`); the initData header,
+user payload and bot token are never logged. `TELEGRAM_BOT_TOKEN` is trimmed and one pair of
+surrounding quotes is stripped with a value-free warning, since a quoted token silently changes
+the HMAC key.
