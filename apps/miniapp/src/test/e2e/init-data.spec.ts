@@ -22,8 +22,9 @@ function signInitData(): string {
   const pairs = [...params.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`);
-  const secret = createHmac('sha256', 'WebAppData').update(TOKEN).digest('hex');
-  const hash = createHmac('sha256', secret).update(pairs.join('\n')).digest('hex');
+  // Telegram spec: the HMAC key is the RAW digest bytes of secret_key, never its hex text.
+  const secretKey = createHmac('sha256', 'WebAppData').update(TOKEN).digest();
+  const hash = createHmac('sha256', secretKey).update(pairs.join('\n')).digest('hex');
   params.set('hash', hash);
   return params.toString();
 }

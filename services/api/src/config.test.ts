@@ -173,6 +173,20 @@ describe('Telegram auth configuration', () => {
     expect(result.config.telegramBotToken).toBe('123:secret-bot-token');
   });
 
+  it('trims and unquotes the bot token without ever logging its value', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const result = loadServerConfig({
+      REQUIRE_TELEGRAM_AUTH: 'true',
+      TELEGRAM_BOT_TOKEN: '  "123:secret-bot-token"  ',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.config.telegramBotToken).toBe('123:secret-bot-token');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain('123:secret-bot-token');
+    warn.mockRestore();
+  });
+
   it('fails closed when auth is required without a token or with an invalid flag', () => {
     expect(loadServerConfig({ REQUIRE_TELEGRAM_AUTH: 'true' })).toEqual({
       ok: false,
