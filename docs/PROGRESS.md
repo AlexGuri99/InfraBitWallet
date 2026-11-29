@@ -551,3 +551,17 @@ Branch `feat/mainnet-security-hardening`.
 
 **Remaining P0 before the mainnet switch:** treasury/referral sign-off, independent audit + bug
 bounty, jurisdiction/sanctions/ToS legal review, and the manual 1–2 TON mainnet smoke test.
+
+---
+
+### P10.1: Telegram `initData` from the launch hash (2026-11-29)
+
+Branch `fix/telegram-initdata-from-hash`. Live clients without `telegram-web-app.js` have no
+`window.Telegram.WebApp.initData`; every protected `/api/ton/*` call returned `401`.
+
+| Area                                                                                           | Status | Evidence                                              |
+| ---------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------- |
+| Capture `tgWebAppData` from `location.hash` (query fallback), outer layer decoded exactly once | DONE   | `src/telegram/init-data.ts`, `src/main.tsx`           |
+| Cache in memory + `sessionStorage` (`infrabit_tg_init_data`), restricted-WebView safe          | DONE   | `init-data.ts`, `init-data.test.ts`                   |
+| `X-Telegram-Init-Data` from `getTelegramInitData()` on every `/api/ton/*` call                 | DONE   | `src/ton/api.ts`                                      |
+| Tests: real HMAC round-trip (no double decode), persistence, precedence, E2E hash-only boot    | DONE   | `init-data.test.ts`, `src/test/e2e/init-data.spec.ts` |

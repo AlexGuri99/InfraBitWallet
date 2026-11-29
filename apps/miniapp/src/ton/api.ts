@@ -3,6 +3,7 @@
  * `/api/ton/*` only, so CSP `connect-src` stays 'self'.
  */
 import type { TonActivityItem, TonNetwork, TonPortfolio } from '@onezerowallet/chain-ton';
+import { getTelegramInitData } from '../telegram/init-data';
 
 export type TonApiErrorCode = 'invalid_address' | 'offline' | 'bad_response';
 
@@ -148,12 +149,13 @@ type FetchLike = (
   },
 ) => Promise<Response>;
 
-/** Telegram `initData` header value, or nothing outside Telegram / before injection. */
+/**
+ * Telegram `initData` header value, or nothing outside Telegram / before injection. Resolves the
+ * injected WebApp value first, then the raw `tgWebAppData` captured at boot from the launch URL.
+ */
 function telegramInitData(): Record<string, string> {
-  const initData = window.Telegram?.WebApp.initData;
-  return typeof initData === 'string' && initData.length > 0
-    ? { 'x-telegram-init-data': initData }
-    : {};
+  const initData = getTelegramInitData();
+  return initData !== null ? { 'x-telegram-init-data': initData } : {};
 }
 
 async function readJson(url: string, fetchImpl: FetchLike, signal?: AbortSignal): Promise<unknown> {

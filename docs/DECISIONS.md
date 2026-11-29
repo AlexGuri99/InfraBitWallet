@@ -951,3 +951,17 @@ No external URLs are used (CSP `'self'`), and the text states: non-custodial key
 permanent loss on a lost recovery phrase, third-party DeFi (STON.fi/Tonstakers) smart-contract
 risk, the transparent 0.35% swap fee, and that zero ad/tracker SDKs are bundled. They are product
 disclosure copy, not legal advice — counsel review remains in LEGAL_TODO.
+
+## Decision: read initData from the launch URL hash (2026-11-29)
+
+We do not load `telegram-web-app.js` (CSP `script-src 'self'`, no third-party scripts), so
+`window.Telegram.WebApp.initData` is undefined in real clients (Web, iOS, Android, Desktop) and
+every protected `/api/ton/*` call failed with `401`. Telegram still delivers the signed payload at
+launch as `#tgWebAppData=...`; `URLSearchParams.get()` decodes that outer layer exactly once,
+yielding the raw percent-encoded initData the server's HMAC check expects — a second
+`decodeURIComponent()` would corrupt `%7B`/`%26` and fail verification.
+
+The value is captured as the first statement of `main.tsx` and kept in memory plus
+`sessionStorage`, so client-side navigation or a reload that clears the hash within the same
+Telegram session still authenticates. Resolution order is injected WebApp value → captured value →
+live URL read; the client never fabricates initData, and the server remains the sole verifier.
