@@ -83,10 +83,12 @@ async function mockTonApi(
         contentType: 'application/json',
         body: JSON.stringify({
           network: 'testnet',
-          swapEnabled: false,
-          stakingEnabled: false,
+          swapEnabled: true,
+          stakingEnabled: true,
           swapFeeBps: 0,
           referralConfigured: false,
+          maintenanceBanner: null,
+          signingDisabled: false,
         }),
       });
       return;
@@ -177,18 +179,18 @@ test.describe('Earn — live Tonstakers', () => {
     await expect(page.getByRole('heading', { name: 'Add Stake' })).toBeVisible();
     await expect(page.getByTestId('earn-apy')).toHaveText('12.84% APY');
     await expect(page.getByText('5 tsTON')).toBeVisible();
-    await expect(page.getByText('1 tsTON ≈ 1.2000 TON').first()).toBeVisible();
+    await expect(page.getByText('1 tsTON ≈ 1.2000 GRAM').first()).toBeVisible();
 
     // Below the 1 TON minimum: nothing is built or emulated.
     await page.getByLabel('Stake amount').fill('0.5');
     await page.getByRole('button', { name: 'Review stake' }).click();
-    await expect(page.getByRole('alert')).toHaveText('Minimum stake is 1 TON');
+    await expect(page.getByRole('alert')).toHaveText('Minimum stake is 1 GRAM');
 
     await page.getByLabel('Stake amount').fill('2');
     await page.getByRole('button', { name: 'Review stake' }).click();
     await expect(page.getByRole('heading', { name: 'Review stake' })).toBeVisible();
-    await expect(page.getByText('2 TON')).toBeVisible();
-    await expect(page.getByText('~0.031 TON')).toBeVisible();
+    await expect(page.getByText('2 GRAM')).toBeVisible();
+    await expect(page.getByText('~0.031 GRAM')).toBeVisible();
     await expect(page.getByText('Wallet fee')).toBeVisible();
     await expect(page.getByText('0%')).toBeVisible();
     // Decoded recipient is rendered in testnet user-friendly form.
@@ -215,7 +217,7 @@ test.describe('Earn — live Tonstakers', () => {
     await expect(page.getByRole('heading', { name: 'Review unstake' })).toBeVisible();
     await expect(page.getByText('5 tsTON')).toBeVisible();
     await expect(page.getByText('Instant')).toBeVisible();
-    await expect(page.getByText('≈ 6 TON')).toBeVisible();
+    await expect(page.getByText('≈ 6 GRAM')).toBeVisible();
 
     await page.getByRole('button', { name: 'Confirm & Unstake' }).click();
     await expect(page.getByRole('heading', { name: 'Staking submitted' })).toBeVisible();

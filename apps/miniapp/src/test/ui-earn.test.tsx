@@ -67,7 +67,7 @@ function portfolio(): TonPortfolio {
       {
         id: TS_TON_MASTER,
         symbol: 'tsTON',
-        name: 'Tonstakers TON',
+        name: 'Tonstakers GRAM',
         decimals: 9,
         standard: 'jetton',
         balanceRaw: '5000000000',
@@ -142,13 +142,13 @@ describe('Earn (live Tonstakers)', () => {
 
     expect(await screen.findByTestId('earn-apy')).toHaveTextContent('12.84% APY');
     expect(screen.getByText('5 tsTON')).toBeInTheDocument();
-    expect(screen.getAllByText('1 tsTON ≈ 1.2000 TON').length).toBeGreaterThan(0);
-    expect(screen.getByText('153977655.1 TON')).toBeInTheDocument();
+    expect(screen.getAllByText('1 tsTON ≈ 1.2000 GRAM').length).toBeGreaterThan(0);
+    expect(screen.getByText('153977655.1 GRAM')).toBeInTheDocument();
     expect(screen.getByText('147,970')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Stake amount'), '0.5');
     await user.click(screen.getByRole('button', { name: 'Review stake' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Minimum stake is 1 TON');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Minimum stake is 1 GRAM');
     // Nothing was built or emulated.
     expect(screen.queryByRole('heading', { name: 'Review stake' })).not.toBeInTheDocument();
   });
@@ -169,8 +169,8 @@ describe('Earn (live Tonstakers)', () => {
     await user.type(screen.getByLabelText('Stake amount'), '2');
     await user.click(screen.getByRole('button', { name: 'Review stake' }));
     expect(await screen.findByRole('heading', { name: 'Review stake' })).toBeInTheDocument();
-    expect(screen.getByText('2 TON')).toBeInTheDocument();
-    expect(screen.getByText('1 TON')).toBeInTheDocument(); // gas reserve line
+    expect(screen.getByText('2 GRAM')).toBeInTheDocument();
+    expect(screen.getByText('1 GRAM')).toBeInTheDocument(); // gas reserve line
     expect(screen.getByText('0%')).toBeInTheDocument(); // no wallet fee
     // Recipient is the pool, shown in testnet user-friendly form.
     expect(document.body.textContent).toMatch(/kQ[0-9A-Za-z_-]{46}/);
@@ -193,7 +193,7 @@ describe('Earn (live Tonstakers)', () => {
     expect(await screen.findByRole('heading', { name: 'Review unstake' })).toBeInTheDocument();
     expect(screen.getAllByText('5 tsTON').length).toBeGreaterThan(0);
     expect(screen.getByText('Instant')).toBeInTheDocument();
-    expect(screen.getByText('≈ 6 TON')).toBeInTheDocument();
+    expect(screen.getByText('≈ 6 GRAM')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Confirm & Unstake' }));
     expect(await screen.findByRole('heading', { name: 'Staking submitted' })).toBeInTheDocument();

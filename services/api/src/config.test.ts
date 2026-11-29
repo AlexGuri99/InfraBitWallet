@@ -81,6 +81,7 @@ describe('server config: TON provider keys', () => {
       provider: 'tonapi',
       network: 'testnet',
       requireTelegramAuth: false,
+      signingDisabled: false,
       toncenterApiKey: 'unused',
       toncenterTestnetApiKey: 'unused',
       tonapiApiKey: undefined,

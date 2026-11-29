@@ -138,6 +138,8 @@ async function mockTonApi(
           stakingEnabled: false,
           swapFeeBps: 0,
           referralConfigured: false,
+          maintenanceBanner: null,
+          signingDisabled: false,
         }),
       });
       return;
@@ -351,8 +353,8 @@ test.describe('onboarding and unlock', () => {
     );
     await expect(page.getByText('Testnet', { exact: true })).toBeVisible();
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
-    await expect(page.getByTestId('asset-TON')).toContainText('Toncoin');
-    await expect(page.getByTestId('asset-TON')).toContainText('1.5 TON');
+    await expect(page.getByTestId('asset-TON')).toContainText('Gram');
+    await expect(page.getByTestId('asset-TON')).toContainText('1.5 GRAM');
     await expect(page.getByTestId('asset-USDT')).toContainText('TON · Jetton');
     // Focused TON v1: no TRON/Ethereum placeholder rows.
     await expect(page.getByTestId('asset-TRX')).toHaveCount(0);
@@ -365,7 +367,7 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByText(/No transactions yet/)).toBeVisible();
 
     await page.getByRole('button', { name: 'Send / Sell' }).click();
-    await expect(page.getByRole('heading', { name: 'Send TON' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Send GRAM' })).toBeVisible();
     await page.getByRole('button', { name: 'Back' }).click();
   });
 
@@ -446,7 +448,7 @@ test.describe('onboarding and unlock', () => {
     await createToPasscode(page);
     await finishCreate(page);
     const row = page.getByTestId('activity-e2e-tx');
-    await expect(row).toContainText('+2 TON');
+    await expect(row).toContainText('+2 GRAM');
     await row.click();
     await expect(page.getByRole('heading', { name: 'Received' })).toBeVisible();
     await expect(page.getByText('hello [link removed]')).toBeVisible();
@@ -479,7 +481,7 @@ test.describe('onboarding and unlock', () => {
     await page.getByRole('button', { name: 'Back' }).click();
 
     await page.getByRole('button', { name: 'Send / Sell' }).click();
-    await expect(page.getByRole('heading', { name: 'Send TON' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Send GRAM' })).toBeVisible();
     await page.getByLabel('Recipient').fill(ownAddress);
     await page.getByLabel('Amount').fill('0.1');
     await page.getByRole('button', { name: 'Review transfer' }).click();

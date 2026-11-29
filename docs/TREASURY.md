@@ -12,11 +12,11 @@ The treasury is a set of fee-collection addresses — one per chain — that rec
 
 ## 2. Treasury Addresses
 
-| Chain    | Address | Type                 | Hardware Wallet                |
-| -------- | ------- | -------------------- | ------------------------------ |
-| TON      | `TBD`   | GRAM wallet V5R1     | Ledger / Trezor (TON app)      |
-| TRON     | `TBD`   | TRX address          | Ledger (TRON app)              |
-| Ethereum | `TBD`   | ETH address (EIP-55) | Ledger / Trezor (Ethereum app) |
+| Chain    | Address                                            | Type                 | Hardware Wallet                |
+| -------- | -------------------------------------------------- | -------------------- | ------------------------------ |
+| TON      | `UQCSUGB8aG5yT9h-_27kPACu8ZRTuonSzhFH5wkuP1oRS6Gf` | GRAM wallet V5R1     | Ledger / Trezor (TON app)      |
+| TRON     | `TBD`                                              | TRX address          | Ledger (TRON app)              |
+| Ethereum | `TBD`                                              | ETH address (EIP-55) | Ledger / Trezor (Ethereum app) |
 
 **Setup process:**
 
@@ -69,22 +69,12 @@ The treasury is a set of fee-collection addresses — one per chain — that rec
 
 ## 5. Admin Scripts
 
-Located in `scripts/`:
+No treasury scripts are checked into this repository. The earlier draft named
+`scripts/treasury-ton.ts`, `scripts/treasury-evm.ts` and `scripts/treasury-tron.ts`; none exist.
+Withdrawals are built and signed manually on the hardware wallet until reviewed tooling lands.
 
-| Script                     | Purpose                                          | Notes                                             |
-| -------------------------- | ------------------------------------------------ | ------------------------------------------------- |
-| `scripts/treasury-ton.ts`  | Build unsigned STON.fi vault withdrawal          | Never signs                                       |
-| `scripts/treasury-evm.ts`  | Build unsigned ETH/ERC-20 transfer from treasury | For moving accrued fees to a consolidation wallet |
-| `scripts/treasury-tron.ts` | Build unsigned TRX/TRC-20 transfer from treasury | For TRON fee consolidation                        |
-
-Each script:
-
-- Reads treasury address from config (not from environment variables)
-- Connects to the appropriate RPC or API
-- Queries balances or accrued fees
-- Builds an unsigned transaction
-- Outputs the transaction hex to stdout
-- **Never** requests or stores a private key
+Each future script must build an **unsigned** transaction only, never sign, and never receive a
+seed or private key.
 
 ## 6. Long-term Plan
 
@@ -101,3 +91,9 @@ Each script:
 - **Replay attacks:** Each script includes chain-specific replay protection (chain ID, nonce).
 - **Hardware wallet supply chain:** Purchase hardware wallets directly from the manufacturer.
 - **Audit trail:** Every withdrawal should be documented with a tx hash, date, amount, and reason.
+
+## 8. Live mainnet smoke test (2026-11-29)
+
+The first live mainnet pass verified receive, send, swap, and `0.35%` fee accrual: the STON.fi
+vault showed `balance: 1016` micro-USDT of accrued referral fees. The full run is recorded in
+`docs/PROGRESS.md`.

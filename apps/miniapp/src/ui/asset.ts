@@ -27,13 +27,23 @@ export interface AssetView {
   testId: string;
 }
 
+/** Native coin display rebrand: the network stays TON, the coin is Gram (GRAM). */
+export function displaySymbol(symbol: string): string {
+  return symbol.trim().toUpperCase() === 'TON' ? 'GRAM' : symbol;
+}
+
+export function displayName(name: string, symbol: string): string {
+  if (symbol.trim().toUpperCase() !== 'TON') return name;
+  return name === 'Toncoin' || name.toUpperCase() === 'TON' ? 'Gram' : name;
+}
+
 export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
   const native = asset.standard === 'native';
   return {
     key: `${asset.id}-${String(index)}`,
     id: asset.id,
-    symbol: asset.symbol,
-    name: asset.name,
+    symbol: displaySymbol(asset.symbol),
+    name: displayName(asset.name, asset.symbol),
     decimals: asset.decimals,
     standard: asset.standard,
     balanceRaw: asset.balanceRaw,

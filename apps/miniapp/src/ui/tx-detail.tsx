@@ -6,7 +6,14 @@
  */
 import type { TonActivityItem, TonNetwork } from '@onezerowallet/chain-ton';
 import { t } from '../i18n';
-import { activityKind, activityStatusLabel, fullTimestamp, hashToHex, splitAmount } from './asset';
+import {
+  activityKind,
+  activityStatusLabel,
+  displaySymbol,
+  fullTimestamp,
+  hashToHex,
+  splitAmount,
+} from './asset';
 import { usePreferences } from './preferences';
 import { useToast } from './toast';
 import { Button, Card, PhoneFrame, ScreenHeader } from './common';
@@ -67,9 +74,9 @@ export function TxDetailScreen({
   const { whole, fraction } = splitAmount(item.amount);
   const hashHex = hashToHex(item.hash);
   const sign = incoming ? '+' : '-';
-  // Pending items carry the raw address decoded from the signed BoC; show the same user-friendly
-  // form (mainnet UQ/EQ vs testnet 0Q/kQ) as the Send Review screen so history and review agree.
-  const counterparty = displayTonAddress(item.counterparty, network, true);
+  // Pending items carry the raw address decoded from the signed BoC; use the non-bounceable
+  // user-friendly form (mainnet UQ…, testnet 0Q…) so the detail always matches the Activity list.
+  const counterparty = displayTonAddress(item.counterparty, network, false);
 
   return (
     <PhoneFrame>
@@ -84,9 +91,6 @@ export function TxDetailScreen({
             incoming ? 'bg-positive-bg' : 'bg-surface'
           }`}
         >
-          <p className="text-[13px] font-semibold text-ink-2">
-            {incoming ? 'Received' : 'Sent'} · {activityStatusLabel(item)}
-          </p>
           <p className="tabular flex items-baseline justify-center gap-1">
             <span
               className={`text-[36px] font-extrabold leading-none tracking-[-0.03em] ${
@@ -97,7 +101,7 @@ export function TxDetailScreen({
               {guard(whole)}
             </span>
             <span className="text-[18px] font-bold tracking-[-0.01em] text-ink-2">
-              {fraction} {item.symbol}
+              {fraction} {displaySymbol(item.symbol)}
             </span>
           </p>
           <span className="rounded-full bg-surface-secondary px-3 py-1 text-[12px] font-semibold text-ink-2">
@@ -142,7 +146,7 @@ export function TxDetailScreen({
         <Card className="flex flex-col gap-2 p-4 text-[13px]">
           <div className="flex items-center justify-between">
             <span className="text-ink-2">{t('tx.fee')}</span>
-            <span className="tabular font-semibold text-ink">{guard(item.fee)} TON</span>
+            <span className="tabular font-semibold text-ink">{guard(item.fee)} GRAM</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-ink-2">Network</span>

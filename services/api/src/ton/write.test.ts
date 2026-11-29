@@ -10,6 +10,7 @@ const CONFIG: ServerConfig = {
   provider: 'toncenter',
   network: 'testnet',
   requireTelegramAuth: false,
+  signingDisabled: false,
   toncenterTestnetApiKey: 'k',
 };
 

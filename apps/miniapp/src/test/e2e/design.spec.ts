@@ -110,10 +110,12 @@ async function mockTonApi(page: Page): Promise<void> {
         contentType: 'application/json',
         body: JSON.stringify({
           network: 'testnet',
-          swapEnabled: false,
-          stakingEnabled: false,
+          swapEnabled: true,
+          stakingEnabled: true,
           swapFeeBps: 0,
           referralConfigured: false,
+          maintenanceBanner: null,
+          signingDisabled: false,
         }),
       });
       return;
@@ -311,10 +313,10 @@ test.describe('design system', () => {
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
   });
 
-  test('floating navigation exposes all four tabs', async ({ page }) => {
+  test('floating navigation exposes only working tabs', async ({ page }) => {
     await mockTonApi(page);
     await createWallet(page);
-    for (const name of ['Wallet', 'Market', 'Assistant', 'Settings']) {
+    for (const name of ['Wallet', 'Settings']) {
       await expect(page.getByRole('tab', { name })).toBeVisible();
     }
     await page.getByRole('tab', { name: 'Wallet' }).click();
@@ -348,9 +350,9 @@ test.describe('design system', () => {
     await page.getByLabel('You sell amount').fill('1');
     await expect(page.getByText('Minimum received').first()).toBeVisible();
     await expect(page.getByText('0.35%').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Review transfer' }).click();
+    await page.getByRole('button', { name: 'Review swap' }).click();
     await expect(page.getByRole('heading', { name: 'Review swap' })).toBeVisible();
-    await expect(page.getByText(/~0.031 TON/)).toBeVisible();
+    await expect(page.getByText(/~0.031 GRAM/)).toBeVisible();
     await page.getByRole('button', { name: 'Confirm & Swap' }).click();
     await expect(page.getByRole('heading', { name: 'Swap submitted' })).toBeVisible();
     expect(cspViolations).toEqual([]);
@@ -363,17 +365,14 @@ test.describe('design system', () => {
     await expect(page.getByRole('button', { name: 'Review stake' })).toBeDisabled();
   });
 
-  test('Market and Assistant are clearly tagged preview shells', async ({ page }) => {
+  test('Market and Assistant stay out of live navigation', async ({ page }) => {
     await mockTonApi(page);
     await createWallet(page);
-    await page.getByRole('tab', { name: 'Market' }).click();
-    await expect(page.getByRole('heading', { name: 'Market' })).toBeVisible();
-    await expect(page.getByText(/Live market data coming soon/)).toBeVisible();
-
-    await page.getByRole('tab', { name: 'Assistant' }).click();
-    await expect(page.getByRole('heading', { name: 'Assistant' })).toBeVisible();
-    await expect(page.getByText('Coming soon').first()).toBeVisible();
-    await expect(page.getByLabel('Message the assistant')).toBeDisabled();
+    // Inert preview tabs are feature-flagged off; only working destinations are offered.
+    await expect(page.getByRole('tab', { name: 'Wallet' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Market' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Assistant' })).toHaveCount(0);
   });
 
   test('coin icons are inline SVGs and unknown jettons use a monogram', async ({ page }) => {
@@ -397,8 +396,8 @@ test.describe('design system', () => {
     ).toEqual([]);
 
     await page.getByTestId('asset-TON').click();
-    await expect(page.getByRole('heading', { name: 'Toncoin' })).toBeVisible();
-    await expect(page.getByTestId('coin-balance')).toHaveText('1.5 TON');
+    await expect(page.getByRole('heading', { name: 'Gram' })).toBeVisible();
+    await expect(page.getByTestId('coin-balance')).toHaveText('1.5 GRAM');
     expect(await page.locator('img').count()).toBe(0);
   });
 
@@ -406,9 +405,8 @@ test.describe('design system', () => {
     await mockTonApi(page);
     await createWallet(page);
     await page.getByTestId('asset-TON').click();
-    await expect(page.getByRole('heading', { name: 'Toncoin' })).toBeVisible();
-    await expect(page.getByTestId('coin-balance')).toHaveText('1.5 TON');
-    await expect(page.getByText(/Preview — static data/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Gram' })).toBeVisible();
+    await expect(page.getByTestId('coin-balance')).toHaveText('1.5 GRAM');
     await page.getByRole('button', { name: 'Back' }).click();
 
     await page.getByRole('button', { name: 'Deposit' }).click();

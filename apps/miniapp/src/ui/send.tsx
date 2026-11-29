@@ -18,7 +18,6 @@ import {
   isProbablyTonAddress,
   maxTonAmountRaw,
   parseDecimal,
-  SEND_MODE_MAX,
   isTestnetUserFriendlyAddress,
   type TonNetwork,
   type BuiltTransfer,
@@ -27,6 +26,7 @@ import {
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
 import { t } from '../i18n';
+import { displaySymbol } from './asset';
 import type { EmulationPayload, TonReadApi, TonWriteApi } from '../ton/api';
 import {
   Button,
@@ -37,10 +37,15 @@ import {
   PhoneFrame,
   PhraseInput,
   ScreenHeader,
-  Segmented,
 } from './common';
 import { useToast } from './toast';
-import { activeTonAddress, displayTonAddress, explorerHost, explorerMessageUrl } from './network';
+import {
+  activeTonAddress,
+  displayTonAddress,
+  explorerHost,
+  explorerMessageUrl,
+  submittedBody,
+} from './network';
 import { TokenAvatar } from './common';
 
 const MAX_COMMENT = 120;
@@ -86,9 +91,11 @@ export function SendScreen({
   api,
   network,
   prefill,
+  signingDisabled = false,
   onBack,
   onSubmitted,
 }: {
+  signingDisabled?: boolean | undefined;
   manager: VaultManager;
   info: PublicAccountInfo;
   portfolio: TonPortfolio;
@@ -102,7 +109,6 @@ export function SendScreen({
   ) => void;
 }) {
   const toast = useToast();
-  const [mode, setMode] = useState<'send' | 'sell'>('send');
   const assets = portfolio.assets.filter(
     (asset) => asset.standard === 'native' || asset.jettonWalletAddress !== undefined,
   );
@@ -120,7 +126,6 @@ export function SendScreen({
     () => assets.find((entry) => entry.id === assetId) ?? assets[0],
     [assets, assetId],
   );
-  const nativeAsset = assets.find((entry) => entry.standard === 'native');
   const usdValue = asset && asset.standard === 'native' ? usdFor(amount, portfolio.priceUsd) : null;
 
   const validate = (): string | null => {
@@ -155,6 +160,10 @@ export function SendScreen({
 
   const review = async (): Promise<void> => {
     if (!asset || busy) return;
+    if (signingDisabled) {
+      setError('Signing is temporarily disabled by the operator.');
+      return;
+    }
     const invalid = validate();
     if (invalid) {
       setError(invalid);
@@ -193,9 +202,9 @@ export function SendScreen({
               bounce: addressRequiresBounce(destination),
               ...(comment.trim() === '' ? {} : { comment: comment.trim() }),
               deploy: state.status === 'uninit',
-              ...(nativeAsset && rawAmount === BigInt(maxTonAmountRaw(nativeAsset.balanceRaw))
-                ? { sendMode: SEND_MODE_MAX }
-                : {}),
+              // The Amount field always reflects the exact value broadcast: Max fills
+              // balance - 0.05 TON gas buffer and is sent as a plain transfer, never as a
+              // CARRY_ALL_BALANCE sweep the review could not show.
             },
             sign,
           )
@@ -219,7 +228,7 @@ export function SendScreen({
         built,
         decoded,
         emulation,
-        symbol: asset.symbol,
+        symbol: displaySymbol(asset.symbol),
         decimals: asset.decimals,
       });
     } catch {
@@ -230,12 +239,16 @@ export function SendScreen({
   };
 
   const broadcast = async (): Promise<void> => {
+    if (signingDisabled) {
+      setError('Signing is temporarily disabled by the operator.');
+      return;
+    }
     if (step.kind !== 'review' || busy) return;
     setBusy(true);
     setError(null);
     try {
       const result = await api.broadcast(step.built.boc, network);
-      onSubmitted(step.decoded, { symbol: step.symbol, decimals: step.decimals });
+      onSubmitted(step.decoded, { symbol: displaySymbol(step.symbol), decimals: step.decimals });
       setStep({
         kind: 'sent',
         hashHex: result.messageHash.hex,
@@ -260,11 +273,11 @@ export function SendScreen({
             ✓
           </div>
           <p className="text-center text-[13px] leading-relaxed text-ink-2">
-            {t('send.submittedBody')}
+            {submittedBody(network)}
           </p>
           <Card className="w-full p-4 text-center">
             <p className="tabular text-[22px] font-extrabold tracking-[-0.02em] text-ink">
-              {formatDecimal(step.decoded.amountRaw, step.decimals)} {step.symbol}
+              {formatDecimal(step.decoded.amountRaw, step.decimals)} {displaySymbol(step.symbol)}
             </p>
             <a
               className="mt-2 block break-all text-[11.5px] font-medium text-accent-link underline"
@@ -315,7 +328,7 @@ export function SendScreen({
                 {t('send.amount')}
               </p>
               <p className="tabular mt-1 text-[15px] font-semibold text-ink">
-                {formatDecimal(decoded.amountRaw, step.decimals)} {step.symbol}
+                {formatDecimal(decoded.amountRaw, step.decimals)} {displaySymbol(step.symbol)}
               </p>
             </div>
             {decoded.comment ? (
@@ -335,7 +348,7 @@ export function SendScreen({
             <div className="flex items-center justify-between">
               <span className="text-[13px] text-ink-2">Network fee (est.)</span>
               <span className="tabular text-[13px] font-semibold text-ink">
-                ~{formatDecimalShort(emulation.estimatedFeeRaw, 9, 6)} TON
+                ~{formatDecimalShort(emulation.estimatedFeeRaw, 9, 6)} GRAM
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -373,7 +386,7 @@ export function SendScreen({
             >
               {t('settings.back')}
             </Button>
-            <Button onClick={() => void broadcast()} disabled={busy || fatal}>
+            <Button onClick={() => void broadcast()} disabled={busy || fatal || signingDisabled}>
               {busy ? t('common.working') : t('send.confirm')}
             </Button>
           </div>
@@ -384,171 +397,103 @@ export function SendScreen({
 
   return (
     <PhoneFrame>
-      <ScreenHeader
-        title={mode === 'send' ? t('send.title') : t('send.sellTitle')}
-        onBack={onBack}
-      />
+      <ScreenHeader title={t('send.title')} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
-        <Segmented
-          label="Send or sell"
-          value={mode}
-          options={[
-            { value: 'send', label: t('send.modeSend') },
-            { value: 'sell', label: t('send.modeSell') },
-          ]}
-          onChange={setMode}
-        />
-
-        {mode === 'sell' ? (
-          <SellShell />
-        ) : (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="send-asset" className="px-1 text-[12.5px] font-semibold text-ink-2">
-                {t('send.asset')}
-              </label>
-              <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
-                <TokenAvatar symbol={asset?.symbol ?? 'TON'} size={40} />
-                <select
-                  id="send-asset"
-                  className="min-h-10 flex-1 bg-transparent text-[15px] font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
-                  value={assetId}
-                  onChange={(event) => {
-                    setAssetId(event.target.value);
-                    setAmount('');
-                    setError(null);
-                  }}
-                >
-                  {assets.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.symbol} — {entry.balance}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <Field
-              id="send-recipient"
-              label={t('send.recipient')}
-              value={recipient}
-              onChange={(event) => {
-                setRecipient(event.target.value);
-                setError(null);
-              }}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="0Q… / kQ… / 0:…"
-            />
-
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between px-1">
-                <label htmlFor="send-amount" className="text-[12.5px] font-semibold text-ink-2">
-                  {t('send.amount')}
-                </label>
-                <button
-                  type="button"
-                  onClick={maxAmount}
-                  className="pressable rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-bold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
-                >
-                  {t('send.max')}
-                </button>
-              </div>
-              <input
-                id="send-amount"
-                value={amount}
+        <>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="send-asset" className="px-1 text-[12.5px] font-semibold text-ink-2">
+              {t('send.asset')}
+            </label>
+            <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
+              <TokenAvatar
+                symbol={displaySymbol(asset?.symbol ?? 'GRAM')}
+                address={asset?.standard === 'jetton' ? asset.id : undefined}
+                size={40}
+              />
+              <select
+                id="send-asset"
+                className="min-h-10 flex-1 bg-transparent text-[15px] font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+                value={assetId}
                 onChange={(event) => {
-                  setAmount(event.target.value);
+                  setAssetId(event.target.value);
+                  setAmount('');
                   setError(null);
                 }}
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="0.0"
-                className="tabular min-h-16 w-full rounded-2xl border border-hairline bg-surface px-4 font-mono text-[22px] font-semibold text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
-              />
-              <p className="px-1 text-[12px] text-ink-muted">
-                {usdValue === null
-                  ? `${asset?.balance ?? '—'} ${asset?.symbol ?? ''} available`
-                  : `≈ ${formatUsd(usdValue)}`}
-              </p>
+              >
+                {assets.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {displaySymbol(entry.symbol)} — {entry.balance}
+                  </option>
+                ))}
+              </select>
             </div>
+          </div>
 
-            <PhraseInput
-              id="send-comment"
-              label={t('send.comment')}
-              hint={`${String(comment.length)}/${String(MAX_COMMENT)}`}
-              value={comment}
+          <Field
+            id="send-recipient"
+            label={t('send.recipient')}
+            value={recipient}
+            onChange={(event) => {
+              setRecipient(event.target.value);
+              setError(null);
+            }}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="0Q… / kQ… / 0:…"
+          />
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between px-1">
+              <label htmlFor="send-amount" className="text-[12.5px] font-semibold text-ink-2">
+                {t('send.amount')}
+              </label>
+              <button
+                type="button"
+                onClick={maxAmount}
+                className="pressable rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-bold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+              >
+                {t('send.max')}
+              </button>
+            </div>
+            <input
+              id="send-amount"
+              value={amount}
               onChange={(event) => {
-                setComment(event.target.value.slice(0, MAX_COMMENT));
+                setAmount(event.target.value);
+                setError(null);
               }}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0.0"
+              className="tabular min-h-16 w-full rounded-2xl border border-hairline bg-surface px-4 font-mono text-[22px] font-semibold text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
             />
+            <p className="px-1 text-[12px] text-ink-muted">
+              {usdValue === null
+                ? `${asset?.balance ?? '—'} ${asset?.symbol ?? ''} available`
+                : `≈ ${formatUsd(usdValue)}`}
+            </p>
+          </div>
 
-            {error ? <ErrorText>{error}</ErrorText> : null}
+          <PhraseInput
+            id="send-comment"
+            label={t('send.comment')}
+            hint={`${String(comment.length)}/${String(MAX_COMMENT)}`}
+            value={comment}
+            onChange={(event) => {
+              setComment(event.target.value.slice(0, MAX_COMMENT));
+            }}
+          />
 
-            <div className="mt-auto flex flex-col gap-2.5 pt-2">
-              <Button onClick={() => void review()} disabled={busy || !asset}>
-                {busy ? t('common.working') : t('send.reviewAction')}
-              </Button>
-              <p className="text-center text-[11.5px] text-ink-muted">{t('home.notice')}</p>
-            </div>
-          </>
-        )}
+          {error ? <ErrorText>{error}</ErrorText> : null}
+
+          <div className="mt-auto flex flex-col gap-2.5 pt-2">
+            <Button onClick={() => void review()} disabled={busy || !asset}>
+              {busy ? t('common.working') : t('send.reviewAction')}
+            </Button>
+            <p className="text-center text-[11.5px] text-ink-muted">{t('home.notice')}</p>
+          </div>
+        </>
       </main>
     </PhoneFrame>
-  );
-}
-
-function SellShell() {
-  const toast = useToast();
-  const [amount, setAmount] = useState('');
-  return (
-    <>
-      <div className="rounded-[24px] bg-surface p-4 shadow-card">
-        <div className="flex items-center justify-between">
-          <span className="text-[12.5px] font-semibold text-ink-2">You Sell</span>
-          <span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-semibold text-ink-2">
-            TON
-          </span>
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <input
-            aria-label="Sell amount"
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value);
-            }}
-            placeholder="0.0"
-            className="tabular min-w-0 flex-1 bg-transparent font-mono text-[26px] font-bold text-ink placeholder:text-ink-muted focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              toast.show('Payout — coming soon');
-            }}
-            className="pressable rounded-full bg-surface-secondary px-3 py-1.5 text-[11.5px] font-bold text-accent-link"
-          >
-            Max
-          </button>
-        </div>
-      </div>
-
-      <div className="rounded-[24px] bg-surface p-4 shadow-card">
-        <div className="flex items-center justify-between">
-          <span className="text-[12.5px] font-semibold text-ink-2">Payout</span>
-          <span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-semibold text-ink-2">
-            Bank transfer
-          </span>
-        </div>
-        <p className="mt-3 text-[22px] font-extrabold tracking-[-0.02em] text-ink-muted">—</p>
-        <p className="mt-1 text-[12px] text-ink-muted">
-          A licensed off-ramp provider will be added in a later phase.
-        </p>
-      </div>
-
-      <div className="mt-auto pt-2">
-        <Button disabled>Coming soon</Button>
-      </div>
-    </>
   );
 }

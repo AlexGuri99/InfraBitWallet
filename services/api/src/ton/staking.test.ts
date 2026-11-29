@@ -13,11 +13,13 @@ const MAINNET: ServerConfig = {
   provider: 'toncenter',
   network: 'mainnet',
   requireTelegramAuth: false,
+  signingDisabled: false,
 };
 const TESTNET: ServerConfig = {
   provider: 'toncenter',
   network: 'testnet',
   requireTelegramAuth: false,
+  signingDisabled: false,
 };
 
 function poolBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
