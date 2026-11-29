@@ -25,15 +25,12 @@ import {
   EyeIcon,
   FingerprintIcon,
   FullscreenEnterIcon,
-  GridIcon,
   KeyIcon,
   LayersIcon,
   LockIcon,
   MoonIcon,
   SunIcon,
   TrashIcon,
-  BellIcon,
-  GlobeIcon,
 } from './icons';
 
 function rateLimitedText(ms: number): string {
@@ -406,10 +403,6 @@ export function SettingsTab({
     [],
   );
 
-  const comingSoon = (label: string): void => {
-    toast.show(`${label} — coming soon`);
-  };
-
   return (
     <PhoneFrame>
       <main className="flex flex-1 flex-col gap-4 px-4 pb-[96px] pt-4">
@@ -433,7 +426,7 @@ export function SettingsTab({
           </button>
         </section>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <button
             type="button"
             onClick={onManageWallets}
@@ -444,18 +437,6 @@ export function SettingsTab({
               <LayersIcon size={16} />
             </span>
             <span className="text-[12.5px] font-semibold text-ink">{t('home.wallets')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              comingSoon('Portfolio');
-            }}
-            className="pressable flex items-center gap-2 rounded-[20px] bg-surface px-3.5 py-3 text-left shadow-card"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-surface-secondary text-ink">
-              <GridIcon size={16} />
-            </span>
-            <span className="text-[12.5px] font-semibold text-ink">Portfolio</span>
           </button>
         </div>
 
@@ -482,21 +463,6 @@ export function SettingsTab({
               onClick={fullscreen.toggle}
             />
           ) : null}
-          <SettingsRow
-            icon={<BellIcon size={15} />}
-            iconTone="bg-swap-bg text-swap"
-            title="Sounds"
-            badge="Coming soon"
-            disabled
-          />
-          <SettingsRow
-            icon={<GlobeIcon size={15} />}
-            iconTone="bg-positive-bg text-positive"
-            title="Language"
-            value="English"
-            badge="Coming soon"
-            disabled
-          />
         </SettingsGroup>
 
         <SettingsGroup title="Security">
@@ -561,16 +527,6 @@ export function SettingsTab({
               setError(null);
               setSheet('wipe');
             }}
-          />
-        </SettingsGroup>
-
-        <SettingsGroup title="More">
-          <SettingsRow
-            icon={<LayersIcon size={15} />}
-            iconTone="bg-swap-bg text-swap"
-            title="Assets & Activity"
-            badge="Coming soon"
-            disabled
           />
         </SettingsGroup>
 

@@ -22,6 +22,8 @@ const MAINNET: TonConfig = {
   stakingEnabled: true,
   swapFeeBps: 35,
   referralConfigured: true,
+  maintenanceBanner: null,
+  signingDisabled: false,
 };
 
 const TESTNET: TonConfig = {
@@ -30,6 +32,8 @@ const TESTNET: TonConfig = {
   stakingEnabled: false,
   swapFeeBps: 0,
   referralConfigured: false,
+  maintenanceBanner: null,
+  signingDisabled: false,
 };
 
 function portfolio(network: 'mainnet' | 'testnet'): TonPortfolio {
@@ -155,7 +159,7 @@ describe('mainnet network wiring', () => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
     });
     await user.click(screen.getByRole('button', { name: 'Send / Sell' }));
-    await screen.findByRole('heading', { name: 'Send TON' });
+    await screen.findByRole('heading', { name: 'Send GRAM' });
     await user.type(screen.getByLabelText('Amount'), '0.1');
 
     // A testnet-only address is rejected on mainnet.
@@ -191,7 +195,7 @@ describe('mainnet network wiring', () => {
     expect(calls.portfolio[0]?.network).toBe('testnet');
 
     await user.click(screen.getByRole('button', { name: 'Send / Sell' }));
-    await screen.findByRole('heading', { name: 'Send TON' });
+    await screen.findByRole('heading', { name: 'Send GRAM' });
     await user.type(screen.getByLabelText('Amount'), '0.1');
     await user.type(
       screen.getByLabelText('Recipient'),

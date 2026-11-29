@@ -52,5 +52,7 @@ export default function handler(req: ApiRequest, res: ApiResponse): void {
     stakingEnabled: stakingEnabledFor(config),
     swapFeeBps: collectableSwapFeeBps(config),
     referralConfigured: isReferralConfigured(config),
+    maintenanceBanner: config.maintenanceBanner ?? null,
+    signingDisabled: config.signingDisabled,
   });
 }

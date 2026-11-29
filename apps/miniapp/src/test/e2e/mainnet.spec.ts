@@ -24,6 +24,8 @@ function configBody(network: Network): Record<string, unknown> {
     stakingEnabled: network === 'mainnet',
     swapFeeBps: network === 'mainnet' ? 35 : 0,
     referralConfigured: network === 'mainnet',
+    maintenanceBanner: null,
+    signingDisabled: false,
   };
 }
 

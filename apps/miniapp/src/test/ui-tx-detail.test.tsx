@@ -41,14 +41,14 @@ describe('Transaction Detail (pending)', () => {
     );
     const text = container.textContent;
     // 48-char user-friendly testnet form (kQ… bounceable), no raw workchain address.
-    expect(text).toMatch(/kQ[0-9A-Za-z_-]{46}/);
+    expect(text).toMatch(/0Q[0-9A-Za-z_-]{46}/);
     expect(text).not.toContain('0:debd442a');
     expect(screen.getByRole('heading', { name: 'Pending' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy address' })).toBeInTheDocument();
   });
 
   it('leaves an already friendly recipient untouched', () => {
-    const friendly = toTestnetDisplayAddress(RAW_RECIPIENT, true);
+    const friendly = toTestnetDisplayAddress(RAW_RECIPIENT, false);
     const { container } = renderWithProviders(
       <TxDetailScreen
         item={{ ...PENDING, counterparty: friendly }}

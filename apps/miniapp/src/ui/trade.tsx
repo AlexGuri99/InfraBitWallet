@@ -50,7 +50,13 @@ import {
 } from './common';
 import { ChevronDownIcon, SwapIcon } from './icons';
 import { useToast } from './toast';
-import { activeTonAddress, displayTonAddress, explorerHost, explorerMessageUrl } from './network';
+import {
+  activeTonAddress,
+  displayTonAddress,
+  explorerHost,
+  explorerMessageUrl,
+  submittedBody,
+} from './network';
 
 /** Reserved nanoTON for the swap's attached value while using Max on the native side. */
 const NATIVE_SWAP_GAS_RESERVE_RAW = 400_000_000n;
@@ -104,9 +110,11 @@ export function TradeScreen({
   portfolio,
   api,
   network,
+  signingDisabled = false,
   onBack,
   onSubmitted,
 }: {
+  signingDisabled?: boolean | undefined;
   manager: VaultManager;
   info: PublicAccountInfo;
   portfolio: TonPortfolio;
@@ -247,6 +255,10 @@ export function TradeScreen({
 
   const review = async (): Promise<void> => {
     if (!offer || !ask || quote.kind !== 'ready' || busy) return;
+    if (signingDisabled) {
+      setError('Signing is temporarily disabled by the operator.');
+      return;
+    }
     const units = parseDecimal(amount.trim(), offer.decimals);
     if (units === null || units <= 0n) {
       setError('Enter a positive amount');
@@ -322,6 +334,10 @@ export function TradeScreen({
   };
 
   const broadcast = async (): Promise<void> => {
+    if (signingDisabled) {
+      setError('Signing is temporarily disabled by the operator.');
+      return;
+    }
     if (step.kind !== 'review' || busy) return;
     setBusy(true);
     setError(null);
@@ -355,7 +371,7 @@ export function TradeScreen({
             ✓
           </div>
           <p className="text-center text-[13px] leading-relaxed text-ink-2">
-            {t('send.submittedBody')}
+            {submittedBody(network)}
           </p>
           <Card className="w-full p-4 text-center">
             <p className="tabular text-[22px] font-extrabold tracking-[-0.02em] text-ink">
@@ -425,7 +441,7 @@ export function TradeScreen({
           <Card className="flex flex-col gap-2 p-4">
             <Row
               label="Network fee (est.)"
-              value={`~${formatDecimalShort(step.emulation.estimatedFeeRaw, 9, 6)} TON`}
+              value={`~${formatDecimalShort(step.emulation.estimatedFeeRaw, 9, 6)} GRAM`}
             />
             <Row label="Price impact" value={formatImpact(step.quote.priceImpact)} />
             <Row
@@ -457,7 +473,7 @@ export function TradeScreen({
             >
               {t('settings.back')}
             </Button>
-            <Button onClick={() => void broadcast()} disabled={busy || fatal}>
+            <Button onClick={() => void broadcast()} disabled={busy || fatal || signingDisabled}>
               {busy ? t('common.working') : 'Confirm & Swap'}
             </Button>
           </div>
@@ -563,6 +579,7 @@ export function TradeScreen({
           </p>
         </Card>
 
+        <p className="px-1 text-[12px] font-semibold text-ink-2">Slippage tolerance</p>
         <Segmented
           label="Slippage tolerance"
           value={String(slippageBps)}
@@ -583,7 +600,7 @@ export function TradeScreen({
               label="Minimum received"
               value={`${formatDecimalShort(quoteValue.minReceivedRaw, ask?.decimals ?? 9, 6)} ${ask?.symbol ?? ''}`}
             />
-            <Row label="Network fee" value={`~${gasTon(quoteValue)} TON`} />
+            <Row label="Network fee" value={`~${gasTon(quoteValue)} GRAM`} />
             <Row label="Swap fee" value={`${(quoteValue.feeBps / 100).toFixed(2)}%`} />
           </Card>
         ) : null}
@@ -601,7 +618,7 @@ export function TradeScreen({
               ? t('common.working')
               : quote.kind === 'loading'
                 ? 'Getting quote…'
-                : t('send.reviewAction')}
+                : 'Review swap'}
           </Button>
           <p className="mt-2 text-center text-[11.5px] text-ink-muted">
             Simulated before signing · 0.35% swap fee when configured
@@ -631,7 +648,11 @@ function AssetSelect({
   const options = assets.slice(0, MAX_VISIBLE_ASSETS);
   return (
     <div className="flex items-center gap-1.5 rounded-full bg-surface-secondary pl-1.5 pr-2.5">
-      <TokenAvatar symbol={loading ? '—' : (asset?.symbol ?? '—')} size={20} />
+      <TokenAvatar
+        symbol={loading ? '—' : (asset?.symbol ?? '—')}
+        address={asset?.kind === 'jetton' ? asset.contractAddress : undefined}
+        size={20}
+      />
       <select
         aria-label={label}
         disabled={loading}

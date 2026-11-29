@@ -41,6 +41,10 @@ export interface ServerConfig {
   requireTelegramAuth: boolean;
   /** Bot token used only to verify `initData`; never logged or returned. */
   telegramBotToken?: string | undefined;
+  /** Operator-set banner shown at the top of the Mini App (already safe, app-owned copy). */
+  maintenanceBanner?: string | undefined;
+  /** Emergency stop switch: the API refuses to broadcast while true. */
+  signingDisabled: boolean;
 }
 
 /** Documented mainnet REST API base URL (docs.ston.fi / api.ston.fi). */
@@ -87,6 +91,16 @@ const envSchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.string().trim().min(1).optional(),
   ),
+  MAINTENANCE_BANNER: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().max(200).optional(),
+  ),
+  SIGNING_DISABLED: z
+    .preprocess(
+      (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+      z.enum(['true', 'false']).optional(),
+    )
+    .transform((value) => value === 'true'),
 });
 
 let warnedQuotedBotToken = false;
@@ -134,6 +148,8 @@ export function loadServerConfig(
     STON_ALLOWED_ROUTERS: env['STON_ALLOWED_ROUTERS'],
     REQUIRE_TELEGRAM_AUTH: env['REQUIRE_TELEGRAM_AUTH'],
     TELEGRAM_BOT_TOKEN: normalizeBotToken(env['TELEGRAM_BOT_TOKEN']),
+    MAINTENANCE_BANNER: env['MAINTENANCE_BANNER'],
+    SIGNING_DISABLED: env['SIGNING_DISABLED'],
   });
   if (!parsed.success) return { ok: false, error: 'INVALID_SERVER_ENV' };
   const routers = parsed.data.STON_ALLOWED_ROUTERS?.split(',')
@@ -150,7 +166,11 @@ export function loadServerConfig(
     stonReferralAddress: parsed.data.STON_REFERRAL_ADDRESS,
     ...(routers && routers.length > 0 ? { stonAllowedRouters: routers } : {}),
     requireTelegramAuth: parsed.data.REQUIRE_TELEGRAM_AUTH,
+    signingDisabled: parsed.data.SIGNING_DISABLED,
     ...(parsed.data.TELEGRAM_BOT_TOKEN ? { telegramBotToken: parsed.data.TELEGRAM_BOT_TOKEN } : {}),
+    ...(parsed.data.MAINTENANCE_BANNER
+      ? { maintenanceBanner: parsed.data.MAINTENANCE_BANNER }
+      : {}),
   };
   // Fail closed: demanding auth without a token would reject every request anyway, so refuse to
   // start with a clear (secret-free) error instead.

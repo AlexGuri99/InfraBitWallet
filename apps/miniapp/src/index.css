@@ -172,3 +172,10 @@ body {
   -webkit-user-select: none;
   user-select: none;
 }
+
+/* Native <select> popups (Windows Chromium/Safari) do not inherit the page palette and can
+ * render white-on-white in dark mode; pin both the closed control and its options. */
+select option {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}

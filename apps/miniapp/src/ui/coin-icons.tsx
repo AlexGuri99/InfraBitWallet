@@ -9,6 +9,7 @@
  * derived only from their symbol.
  */
 import type { ComponentType } from 'react';
+import { tonAddressEquals } from '@onezerowallet/chain-ton';
 import { EthCircle, Ton, Trx, UsdtCircle } from 'react-web3-icons/coin';
 
 type IconComponent = ComponentType<{
@@ -17,12 +18,48 @@ type IconComponent = ComponentType<{
   'aria-hidden'?: boolean | 'true' | 'false';
 }>;
 
+/** Canonical mainnet contract addresses; identity is by address, never by a mutable symbol. */
+export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+const NATIVE_TON_ADDRESS = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
+
+/** Small, self-authored marks (inline SVG keeps CSP `img-src 'self'`). */
+function mark(bg: string, fg: string, text: string): IconComponent {
+  return function Mark({ size = 40 }: { size?: number | string }) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="20" fill={bg} />
+        <text
+          x="20"
+          y="20"
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontFamily="Plus Jakarta Sans Variable, sans-serif"
+          fontSize={text.length > 2 ? 10 : 13}
+          fontWeight="800"
+          fill={fg}
+        >
+          {text}
+        </text>
+      </svg>
+    );
+  };
+}
+
+const TsTon = mark('#0f766e', '#ffffff', 'ts');
+const Not = mark('#111814', '#ffffff', 'NOT');
+const Dogs = mark('#f59e0b', '#111814', 'DOG');
+const Ston = mark('#2563eb', '#ffffff', 'STON');
+
 /** Every brand we ship today. Add an entry here only when the coin is supported. */
 const KNOWN_ICONS: Record<string, IconComponent> = {
   TON: Ton,
   USDT: UsdtCircle,
   TRX: Trx,
   ETH: EthCircle,
+  TSTON: TsTon,
+  NOT: Not,
+  DOGS: Dogs,
+  STON: Ston,
 };
 
 /** Aliases that appear in the UI but resolve to a known coin brand. */
@@ -33,6 +70,7 @@ const ALIASES: Record<string, string> = {
   EVM: 'ETH',
   ETHEREUM: 'ETH',
   TETHER: 'USDT',
+  'USD₮': 'USDT',
 };
 
 const MONOGRAM_TONES = [
@@ -61,16 +99,27 @@ function monogramText(symbol: string): string {
   return (cleaned.length > 0 ? cleaned : '?').slice(0, 2).toUpperCase();
 }
 
+/** Resolve a canonical contract address to a brand, before ever trusting the symbol. */
+function addressBrand(address: string | undefined): string | null {
+  if (!address) return null;
+  if (tonAddressEquals(address, MAINNET_USDT_ADDRESS)) return 'USDT';
+  if (tonAddressEquals(address, NATIVE_TON_ADDRESS)) return 'TON';
+  return null;
+}
+
 export function CoinIcon({
   symbol,
+  address,
   size = 40,
   className = '',
 }: {
   symbol: string;
+  /** Contract address (jetton master) or native asset address when known. */
+  address?: string | undefined;
   size?: number;
   className?: string;
 }) {
-  const key = normalize(symbol);
+  const key = addressBrand(address) ?? normalize(symbol);
   const Icon = KNOWN_ICONS[key];
 
   if (Icon) {

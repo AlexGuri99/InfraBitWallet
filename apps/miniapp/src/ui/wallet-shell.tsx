@@ -31,6 +31,7 @@ import { SettingsTab } from './wallet';
 import { WalletManagerScreen } from './wallets';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
 import type { BiometryApi } from '../adapters/biometry';
+import { FEATURES } from './features';
 import { useToast } from './toast';
 import { FullscreenProvider } from '../telegram/fullscreen';
 import { t } from '../i18n';
@@ -251,6 +252,7 @@ function WalletShellContent({
   if (route.kind === 'send' && info && portfolioReady) {
     return (
       <SendScreen
+        signingDisabled={tonConfig.signingDisabled}
         manager={manager}
         info={info}
         portfolio={portfolioReady}
@@ -267,6 +269,7 @@ function WalletShellContent({
   if (route.kind === 'trade' && info && portfolioReady) {
     return (
       <TradeScreen
+        signingDisabled={tonConfig.signingDisabled}
         manager={manager}
         info={info}
         portfolio={portfolioReady}
@@ -282,6 +285,7 @@ function WalletShellContent({
   if (route.kind === 'earn' && info && portfolioReady) {
     return (
       <EarnScreen
+        signingDisabled={tonConfig.signingDisabled}
         manager={manager}
         info={info}
         portfolio={portfolioReady}
@@ -333,6 +337,14 @@ function WalletShellContent({
 
   return (
     <div className="min-h-[100dvh] bg-canvas">
+      {tonConfig.maintenanceBanner ? (
+        <div
+          role="status"
+          className="sticky top-0 z-50 bg-hero px-4 py-2 text-center text-[12px] font-semibold text-hero-ink"
+        >
+          {tonConfig.maintenanceBanner}
+        </div>
+      ) : null}
       {tab === 'wallet' ? (
         <PhoneFrame>
           <main className="flex-1">
@@ -356,6 +368,8 @@ function WalletShellContent({
               onOpenSend={() => {
                 openSend({});
               }}
+              swapEnabled={tonConfig.swapEnabled}
+              stakingEnabled={tonConfig.stakingEnabled}
               onOpenTrade={() => {
                 setRoute({ kind: 'trade' });
               }}
@@ -375,8 +389,8 @@ function WalletShellContent({
         </PhoneFrame>
       ) : null}
 
-      {tab === 'market' ? <MarketScreen /> : null}
-      {tab === 'assistant' ? <AssistantScreen /> : null}
+      {FEATURES.marketTab && tab === 'market' ? <MarketScreen /> : null}
+      {FEATURES.assistantTab && tab === 'assistant' ? <AssistantScreen /> : null}
       {tab === 'settings' ? (
         <SettingsTab
           manager={manager}

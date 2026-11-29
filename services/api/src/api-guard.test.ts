@@ -15,6 +15,7 @@ function config(overrides: Partial<ServerConfig> = {}): ServerConfig {
     provider: 'toncenter',
     network: 'mainnet',
     requireTelegramAuth: true,
+    signingDisabled: false,
     telegramBotToken: TOKEN,
     ...overrides,
   };

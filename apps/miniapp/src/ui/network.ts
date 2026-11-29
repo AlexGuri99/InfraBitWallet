@@ -15,6 +15,10 @@ export interface TonConfig {
   stakingEnabled: boolean;
   swapFeeBps: number;
   referralConfigured: boolean;
+  /** Operator-set maintenance copy shown at the top of the app, or null. */
+  maintenanceBanner: string | null;
+  /** Emergency stop: signing and broadcast are blocked while true. */
+  signingDisabled: boolean;
 }
 
 /**
@@ -27,6 +31,8 @@ export const DEFAULT_TON_CONFIG: TonConfig = {
   stakingEnabled: false,
   swapFeeBps: 0,
   referralConfigured: false,
+  maintenanceBanner: null,
+  signingDisabled: false,
 };
 
 /** The receive/query address for the active network (non-bounceable by default). */
@@ -57,6 +63,16 @@ export function activeTonAddress(
 /** Render a raw `0:…` address in the active network's user-friendly form. */
 export function displayTonAddress(raw: string, network: TonNetwork, bounceable = true): string {
   return tonDisplayAddressForNetwork(raw, network, bounceable);
+}
+
+/** Human-readable network name used in user-facing copy (TON on mainnet, TON Testnet on testnet). */
+export function networkLabel(network: TonNetwork): string {
+  return network === 'mainnet' ? 'TON' : 'TON Testnet';
+}
+
+/** Network-aware submitted copy shared by send, swap and stake. */
+export function submittedBody(network: TonNetwork): string {
+  return `Your transaction was submitted to ${networkLabel(network)}. It will appear in Activity when confirmed.`;
 }
 
 export function explorerBase(network: TonNetwork): string {

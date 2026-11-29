@@ -1,21 +1,23 @@
 /**
- * Coin Detail (DESIGN.md §5.4) — live balance and activity, static preview chart.
+ * Coin Detail (DESIGN.md §5.4) — live balance and activity only.
  *
- * The chart and tokenomics are clearly labelled preview data and never overwrite the user's real
- * balance. Activity is filtered to the selected token only.
+ * Inert previews (fake chart, tokenomics, Buy/Sell) were removed: every action shown here works.
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { formatChange, formatUsd, type TonActivityItem } from '@onezerowallet/chain-ton';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
-import { activityStatusLabel, clockTime, dateLabel, groupActivity, shortAddress } from './asset';
+import {
+  activityStatusLabel,
+  clockTime,
+  dateLabel,
+  displaySymbol,
+  groupActivity,
+  shortAddress,
+} from './asset';
 import { usePreferences } from './preferences';
-import { useToast } from './toast';
-import { Button, Card, PhoneFrame, ScreenHeader, SectionHeader, TokenAvatar } from './common';
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, SendIcon, SwapIcon } from './icons';
-
-const TIMEFRAMES = ['All', 'Y', '3M', 'M', 'W', 'D'] as const;
-type Timeframe = (typeof TIMEFRAMES)[number];
+import { Card, PhoneFrame, ScreenHeader, SectionHeader, TokenAvatar } from './common';
+import { SendIcon, SwapIcon } from './icons';
 
 export function CoinDetailScreen({
   asset,
@@ -35,14 +37,12 @@ export function CoinDetailScreen({
   onOpenTx: (item: TonActivityItem) => void;
 }) {
   const { guard, masked } = usePreferences();
-  const toast = useToast();
-  const [timeframe, setTimeframe] = useState<Timeframe>('M');
 
   const filtered = useMemo(
     () =>
       activity.filter(
         (item) =>
-          item.symbol.toUpperCase() === asset.symbol.toUpperCase() &&
+          displaySymbol(item.symbol).toUpperCase() === asset.symbol.toUpperCase() &&
           (asset.chain === 'ton' || asset.standard === 'tron' || asset.standard === 'evm'),
       ),
     [activity, asset.symbol, asset.chain, asset.standard],
@@ -57,7 +57,11 @@ export function CoinDetailScreen({
       <ScreenHeader title={asset.name} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
         <section className="flex flex-col items-center gap-2 pt-1 text-center">
-          <TokenAvatar symbol={asset.symbol} size={56} />
+          <TokenAvatar
+            symbol={asset.symbol}
+            address={asset.chain === 'ton' && asset.standard !== 'native' ? asset.id : undefined}
+            size={56}
+          />
           <p
             data-testid="coin-balance"
             className="tabular text-[34px] font-extrabold tracking-[-0.025em] text-ink"
@@ -80,26 +84,15 @@ export function CoinDetailScreen({
           </div>
         </section>
 
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {(
             [
               {
-                id: 'buy',
-                label: 'Buy',
-                icon: <ArrowDownIcon size={19} />,
-                run: () => {
-                  toast.show('Buy — coming soon');
-                },
+                id: 'receive',
+                label: 'Receive',
+                icon: <SwapIcon size={19} />,
+                run: onDeposit,
               },
-              {
-                id: 'sell',
-                label: 'Sell',
-                icon: <ArrowUpIcon size={19} />,
-                run: () => {
-                  toast.show('Sell — coming soon');
-                },
-              },
-              { id: 'fund', label: 'Fund', icon: <SwapIcon size={19} />, run: onDeposit },
               {
                 id: 'send',
                 label: 'Send',
@@ -124,40 +117,6 @@ export function CoinDetailScreen({
             </button>
           ))}
         </div>
-
-        <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-[12.5px] font-semibold text-ink-2">{timeframe} chart</span>
-            <span className="rounded-full bg-surface-secondary px-2 py-1 text-[10px] font-bold uppercase tracking-[0.02em] text-ink-muted">
-              Preview — static data
-            </span>
-          </div>
-          <PreviewChart />
-          <div className="mt-2 flex items-center justify-between text-[11.5px] font-medium text-ink-muted">
-            <span>Start</span>
-            <span>Now</span>
-          </div>
-          <div className="no-scrollbar mt-3 flex gap-1 overflow-x-auto">
-            {TIMEFRAMES.map((value) => {
-              const active = value === timeframe;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setTimeframe(value);
-                  }}
-                  className={`pressable min-h-7 flex-1 rounded-full px-2 text-[11.5px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
-                    active ? 'bg-accent-primary text-accent-ink' : 'bg-surface-secondary text-ink-2'
-                  }`}
-                >
-                  {value}
-                </button>
-              );
-            })}
-          </div>
-        </Card>
 
         <Card className="flex flex-col gap-3 p-4">
           <div className="flex items-center justify-between">
@@ -239,7 +198,7 @@ export function CoinDetailScreen({
                           }`}
                         >
                           {item.direction === 'in' ? '+' : '-'}
-                          {guard(item.amount)} {item.symbol}
+                          {guard(item.amount)} {displaySymbol(item.symbol)}
                         </span>
                       </button>
                     </div>
@@ -255,47 +214,7 @@ export function CoinDetailScreen({
             Balances are hidden by privacy mode.
           </p>
         ) : null}
-
-        <Button
-          variant="secondary"
-          onClick={() => {
-            toast.show('Market data — coming soon');
-          }}
-        >
-          <ChevronRightIcon size={15} />
-          View live market data
-        </Button>
       </main>
     </PhoneFrame>
-  );
-}
-
-function PreviewChart() {
-  return (
-    <svg
-      viewBox="0 0 320 120"
-      role="img"
-      aria-label="Static preview price chart"
-      className="mt-3 h-[120px] w-full"
-      preserveAspectRatio="none"
-    >
-      <defs>
-        <linearGradient id="coin-area" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--status-positive)" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="var(--status-positive)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M0 92 C 24 88, 36 74, 56 78 C 78 82, 88 58, 110 60 C 132 62, 142 40, 166 46 C 188 52, 198 30, 220 34 C 244 38, 252 22, 274 24 C 294 26, 304 14, 320 12 L320 120 L0 120 Z"
-        fill="url(#coin-area)"
-      />
-      <path
-        d="M0 92 C 24 88, 36 74, 56 78 C 78 82, 88 58, 110 60 C 132 62, 142 40, 166 46 C 188 52, 198 30, 220 34 C 244 38, 252 22, 274 24 C 294 26, 304 14, 320 12"
-        fill="none"
-        stroke="var(--status-positive)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-    </svg>
   );
 }

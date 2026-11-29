@@ -27,7 +27,7 @@ interface ApiResponse {
 function send(res: ApiResponse, status: number, body: unknown): void {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.setHeader('cache-control', 'no-store');
+  res.setHeader('cache-control', 'private, no-store');
   res.end(JSON.stringify(body));
 }
 
@@ -57,6 +57,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
   if (!guardTonRequest(req, res, loaded.config, 'heavy').ok) return;
+  // Kill switch: enforced server-side so a stale client cannot broadcast during an incident.
+  if (loaded.config.signingDisabled) {
+    send(res, 503, { error: 'signing_disabled' });
+    return;
+  }
   const body = readBody(req.body);
   const boc = validateBocBase64(body?.['boc']);
   if (!boc) {

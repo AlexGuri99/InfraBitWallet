@@ -595,3 +595,23 @@ Branch `fix/swap-assets-and-quote`. Trade froze on a 3.9 MB asset dump and quote
 | Trade: loading selectors, 50-option UI cap, USDT-by-address default, 350 ms debounce, abortable quotes | DONE   | `ui/trade.tsx`, `ui/trade-defaults.ts`           |
 | Quote: 400/404/422 → fast `no_route` (404), 5xx/timeout → `swap_unavailable` (503)                     | DONE   | `swap.ts`, `apps/miniapp/api/ton/swap/quote.ts`  |
 | One safe `console.warn` per quote failure (`stage`, `status`, `ms`, `code` only)                       | DONE   | `swap.ts`, `swap.test.ts`                        |
+
+---
+
+### P11: Mainnet smoke-test fixes, Gram rebrand and live-UI cleanup (2026-11-29)
+
+Branch `fix/mainnet-pr1-polish`. First live mainnet pass verified receive, send, swap and 0.35%
+fee accrual (STON.fi vault `balance: 1016` micro-USDT).
+
+| Area                                                                                  | Status | Evidence                                             |
+| ------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------- |
+| Authenticated `/api/ton/*` responses are `Cache-Control: private, no-store`           | DONE   | `apps/miniapp/api/ton/**`                            |
+| Network-aware submitted/empty copy (no hardcoded "TON Testnet")                       | DONE   | `ui/network.ts`, send/trade/earn                     |
+| Receipt: single header label; non-bounceable UQ… counterparty                         | DONE   | `ui/tx-detail.tsx`                                   |
+| MAX sends the exact displayed amount (no hidden CARRY_ALL sweep)                      | DONE   | `ui/send.tsx`                                        |
+| Swap assets: thin-query union, tolerant parsing, honest Trade polish                  | DONE   | `services/api/src/ton/swap.ts`, `ui/trade.tsx`       |
+| Token icons resolve by canonical address; local GRAM/USDT/tsTON/NOT/DOGS/STON marks   | DONE   | `ui/coin-icons.tsx`                                  |
+| Native coin rebranded Gram/GRAM in the UI (network stays TON)                         | DONE   | `ui/asset.ts`, send/tx/home/coin-detail              |
+| Market/Assistant tabs behind feature flags (off); inert Sell/chart/settings rows gone | DONE   | `ui/features.ts`, `ui/nav.tsx`, screens              |
+| `maintenanceBanner` + `signingDisabled` in `/api/ton/config`; broadcast fails closed  | DONE   | `services/api/src/config.ts`, `api/ton/broadcast.ts` |
+| CI triggers on `master`; home-test wait hardened                                      | DONE   | `.github/workflows/ci.yml`, `ui-home.test.tsx`       |

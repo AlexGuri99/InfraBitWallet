@@ -18,7 +18,9 @@ function isTonConfig(value: unknown): value is TonConfig {
     typeof record['swapFeeBps'] === 'number' &&
     Number.isInteger(record['swapFeeBps']) &&
     record['swapFeeBps'] >= 0 &&
-    typeof record['referralConfigured'] === 'boolean'
+    typeof record['referralConfigured'] === 'boolean' &&
+    (record['maintenanceBanner'] === null || typeof record['maintenanceBanner'] === 'string') &&
+    typeof record['signingDisabled'] === 'boolean'
   );
 }
 

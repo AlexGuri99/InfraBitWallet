@@ -25,6 +25,7 @@ const CONFIG: ServerConfig = {
   provider: 'toncenter',
   network: 'testnet',
   requireTelegramAuth: false,
+  signingDisabled: false,
   stonTestnetApiBaseUrl: 'https://ston.test',
 };
 
@@ -267,6 +268,7 @@ describe('assets', () => {
     provider: 'toncenter',
     network: 'mainnet',
     requireTelegramAuth: false,
+    signingDisabled: false,
     stonApiBaseUrl: 'https://ston.test',
   };
 
@@ -356,8 +358,8 @@ describe('assets', () => {
     expect(sent).toMatchObject({
       condition: 'asset:essential | asset:popular',
       limit: MAX_SWAP_ASSETS,
-      offset: 0,
     });
+    expect(sent).not.toHaveProperty('offset');
 
     expect(assets.length).toBe(MAX_SWAP_ASSETS);
     expect(assets[0]).toMatchObject({ kind: 'native', id: 'native', symbol: 'GRAM', decimals: 9 });
@@ -369,6 +371,29 @@ describe('assets', () => {
 
     // The whole response is well under the 30 kB budget.
     expect(JSON.stringify({ assets }).length).toBeLessThan(30_000);
+  });
+
+  it('unions a thin query result with the full list so real jettons load', async () => {
+    const thin = assetList()
+      .slice(0, 2)
+      .map((entry) => ({
+        ...(entry as Record<string, unknown>),
+        // Lower-case kind and string decimals: real provider shapes.
+        kind: (entry as Record<string, unknown>)['kind'] === 'Ton' ? 'ton' : 'jetton',
+        decimals: String((entry as Record<string, unknown>)['decimals']),
+      }));
+    const { fetchImpl, calls } = mock((url) =>
+      url.includes('/v1/assets/query')
+        ? { ok: true, status: 200, body: { asset_list: thin } }
+        : { ok: true, status: 200, body: { assets: assetList() } },
+    );
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+
+    expect(calls).toHaveLength(2);
+    expect(assets.length).toBe(MAX_SWAP_ASSETS);
+    expect(assets[0]?.kind).toBe('native');
+    expect(assets[1]?.contractAddress).toBe(MAINNET_USDT_ADDRESS);
+    expect(assets.some((asset) => asset.symbol.startsWith('JUNK'))).toBe(true);
   });
 
   it('falls back to the full list but still filters, caps and keeps the essentials', async () => {

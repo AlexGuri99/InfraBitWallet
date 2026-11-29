@@ -35,6 +35,9 @@ export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2I
 /** Hard cap on swappable assets returned to the Mini App (keeps the payload < 30 kB). */
 export const MAX_SWAP_ASSETS = 50;
 
+/** Below this, the query result is treated as incomplete and unioned with the full list. */
+export const MIN_QUERY_ASSETS = 5;
+
 export type SwapErrorCode = 'invalid_request' | 'swap_unavailable' | 'unsupported_dex' | 'no_route';
 
 export class SwapError extends Error {
@@ -163,20 +166,23 @@ export class SwapService {
   }
 
   private async fetchAssetEntries(): Promise<unknown[]> {
+    let queried: unknown[] = [];
     try {
       const json = await this.postBody('/v1/assets/query', {
         // Verified live against api.ston.fi (2026-11-29): `asset_tag == 'essential'` answers 500;
         // the documented tag query `asset:essential | asset:popular` answers 200.
         condition: 'asset:essential | asset:popular',
         limit: MAX_SWAP_ASSETS,
-        offset: 0,
       });
-      const list = readAssetList(json);
-      if (list.length > 0) return list;
+      queried = readAssetList(json);
     } catch {
       // Query endpoint unavailable or shape changed: fall back to the full list below.
     }
-    return readAssetList(await this.get<unknown>('/v1/assets'));
+    // Production fell back to [TON, USDT] because the query answered with only the essentials.
+    // If the popular list is thin, union it with the filtered full list so real jettons load.
+    if (queried.length >= MIN_QUERY_ASSETS) return queried;
+    const full = readAssetList(await this.get<unknown>('/v1/assets'));
+    return full.length === 0 ? queried : [...queried, ...full];
   }
 
   async quote(request: {
@@ -343,10 +349,15 @@ function warnQuoteFailure(stage: string, status: number | null, ms: number, code
   );
 }
 
+/** Accepts the documented `asset_list` plus the alternate keys STON has returned. */
 function readAssetList(json: unknown): unknown[] {
   if (typeof json !== 'object' || json === null) return [];
-  const list = (json as Record<string, unknown>)['asset_list'];
-  return Array.isArray(list) ? list : [];
+  const record = json as Record<string, unknown>;
+  for (const key of ['asset_list', 'assets', 'result', 'items']) {
+    const list = record[key];
+    if (Array.isArray(list)) return list;
+  }
+  return [];
 }
 
 /** Normalized raw address (or "native"/the raw contract) used for identity and de-duplication. */
@@ -398,19 +409,38 @@ export function normalizeAssetEntries(
     const asset = entry as Record<string, unknown>;
     const contract = typeof asset['contract_address'] === 'string' ? asset['contract_address'] : '';
     const symbol = typeof asset['symbol'] === 'string' ? asset['symbol'] : '';
-    const decimals = typeof asset['decimals'] === 'number' ? asset['decimals'] : null;
-    const kindRaw = asset['kind'];
+    // Decimals have been seen as a numeric string; accept both shapes.
+    const decimalsRaw = asset['decimals'];
+    const decimals =
+      typeof decimalsRaw === 'number'
+        ? decimalsRaw
+        : typeof decimalsRaw === 'string' && /^\d{1,2}$/.test(decimalsRaw)
+          ? Number.parseInt(decimalsRaw, 10)
+          : null;
+    const kindRaw = typeof asset['kind'] === 'string' ? asset['kind'].toLowerCase() : '';
     if (!contract || !symbol || decimals === null) continue;
-    if (kindRaw !== 'Ton' && kindRaw !== 'Wton' && kindRaw !== 'Jetton') continue;
+    if (kindRaw !== 'ton' && kindRaw !== 'wton' && kindRaw !== 'jetton') continue;
     // Community/unverified, blacklisted and deprecated listings never reach the selector.
-    if (asset['community'] === true) continue;
-    if (asset['blacklisted'] === true || asset['deprecated'] === true) continue;
+    const tags = Array.isArray(asset['tags'])
+      ? asset['tags']
+          .filter((tag): tag is string => typeof tag === 'string')
+          .map((t) => t.toLowerCase())
+      : [];
+    if (asset['community'] === true || tags.includes('community')) continue;
+    if (
+      asset['blacklisted'] === true ||
+      asset['deprecated'] === true ||
+      tags.includes('blacklisted') ||
+      tags.includes('deprecated')
+    ) {
+      continue;
+    }
     const name =
       typeof asset['display_name'] === 'string' && asset['display_name'] !== ''
         ? asset['display_name']
         : symbol;
     const imageUrl = typeof asset['image_url'] === 'string' ? asset['image_url'] : null;
-    const isNative = kindRaw === 'Ton';
+    const isNative = kindRaw === 'ton';
     const candidate: SwapAsset = {
       id: isNative ? 'native' : contract,
       symbol,

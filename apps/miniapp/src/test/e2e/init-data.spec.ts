@@ -112,6 +112,8 @@ async function mockTonApi(page: Page, seen: SeenRequest[]): Promise<void> {
           stakingEnabled: false,
           swapFeeBps: 0,
           referralConfigured: false,
+          maintenanceBanner: null,
+          signingDisabled: false,
         }),
       });
       return;

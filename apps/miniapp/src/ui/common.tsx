@@ -393,12 +393,15 @@ export function Segmented<T extends string>({
 /** Circular coin avatar: branded SVG for known coins, deterministic monogram for jettons. */
 export function TokenAvatar({
   symbol,
+  address,
   size = 40,
   className = '',
 }: {
   symbol: string;
+  /** Canonical contract address, resolved before the symbol. */
+  address?: string | undefined;
   size?: number;
   className?: string;
 }) {
-  return <CoinIcon symbol={symbol} size={size} className={className} />;
+  return <CoinIcon symbol={symbol} address={address} size={size} className={className} />;
 }

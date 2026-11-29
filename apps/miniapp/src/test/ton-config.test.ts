@@ -11,6 +11,8 @@ const MAINNET = {
   stakingEnabled: true,
   swapFeeBps: 35,
   referralConfigured: true,
+  maintenanceBanner: null,
+  signingDisabled: false,
 };
 
 function stubFetch(handler: () => Promise<Response> | Response): void {

@@ -27,7 +27,7 @@ interface ApiResponse {
 function send(res: ApiResponse, status: number, body: unknown): void {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.setHeader('cache-control', 'no-store');
+  res.setHeader('cache-control', 'private, no-store');
   res.end(JSON.stringify(body));
 }
 

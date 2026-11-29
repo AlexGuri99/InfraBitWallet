@@ -32,7 +32,7 @@ function first(value: string | string[] | undefined): string | undefined {
 function send(res: ApiResponse, status: number, body: unknown): void {
   res.statusCode = status;
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  res.setHeader('cache-control', 'public, s-maxage=30, stale-while-revalidate=30');
+  res.setHeader('cache-control', 'private, no-store');
   res.end(JSON.stringify(body));
 }
 

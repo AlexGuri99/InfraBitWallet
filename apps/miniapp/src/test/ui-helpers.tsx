@@ -11,7 +11,7 @@ import { PreferencesProvider } from '../ui/preferences';
 import { ToastProvider } from '../ui/toast';
 import { WalletShell } from '../ui/wallet-shell';
 import type { WalletTab } from '../ui/nav';
-import type { TonConfig } from '../ui/network';
+import { DEFAULT_TON_CONFIG, type TonConfig } from '../ui/network';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
 import { App } from '../App';
 import type { BiometryApi } from '../adapters/biometry';
@@ -78,7 +78,13 @@ export function renderShell(
       manager={vault.manager}
       api={api}
       biometry={vault.biometry}
-      tonConfig={options.tonConfig}
+      tonConfig={
+        options.tonConfig ?? {
+          ...DEFAULT_TON_CONFIG,
+          swapEnabled: true,
+          stakingEnabled: true,
+        }
+      }
       tab={options.tab ?? 'wallet'}
       onTabChange={options.onTabChange ?? (() => {})}
       onLock={options.onLock ?? (() => {})}

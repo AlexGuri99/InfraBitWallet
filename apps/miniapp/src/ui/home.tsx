@@ -15,7 +15,14 @@ import {
 } from '@onezerowallet/chain-ton';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
-import { activityKind, activityStatusLabel, clockTime, groupActivity, shortAddress } from './asset';
+import {
+  activityKind,
+  activityStatusLabel,
+  clockTime,
+  displaySymbol,
+  groupActivity,
+  shortAddress,
+} from './asset';
 import { usePreferences } from './preferences';
 import { useFullscreenControl } from '../telegram/fullscreen';
 import { useToast } from './toast';
@@ -100,7 +107,7 @@ function ActivityRow({
 }) {
   const kind = activityKind(item);
   const sign = kind === 'in' || kind === 'bounce' ? '+' : '-';
-  const amount = `${sign}${guard(item.amount)} ${item.symbol}`;
+  const amount = `${sign}${guard(item.amount)} ${displaySymbol(item.symbol)}`;
   // Status and the optional comment live on the left; the time stays under the amount, unclipped.
   const detail = [relativeStatus(item), item.comment ? `“${item.comment.slice(0, 22)}”` : '']
     .filter((part) => part !== '')
@@ -178,7 +185,10 @@ function AssetRowView({
       }}
       className="pressable flex w-full items-center gap-3 px-4 py-[14px] text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--accent-link)]"
     >
-      <TokenAvatar symbol={asset.symbol} />
+      <TokenAvatar
+        symbol={asset.symbol}
+        address={asset.chain === 'ton' && asset.standard !== 'native' ? asset.id : undefined}
+      />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
           {asset.name}
@@ -205,6 +215,9 @@ export interface WalletHomeProps extends HomeActions {
   pending: TonActivityItem | null;
   assets: AssetView[];
   onRefresh: () => void;
+  /** Server-driven feature flags: inert tiles are honestly disabled, not silently broken. */
+  swapEnabled?: boolean;
+  stakingEnabled?: boolean;
 }
 
 export function WalletHome({
@@ -223,11 +236,13 @@ export function WalletHome({
   onOpenEarn,
   onOpenCoin,
   onOpenTx,
+  swapEnabled = true,
+  stakingEnabled = true,
 }: WalletHomeProps) {
   const { theme, toggleTheme, masked, toggleMasked, guard } = usePreferences();
   const fullscreen = useFullscreenControl();
   const toast = useToast();
-  const [currency, setCurrency] = useState<'USD' | 'TON'>('USD');
+  const [currency, setCurrency] = useState<'USD' | 'GRAM'>('USD');
   const [sheet, setSheet] = useState<'qr' | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -239,8 +254,8 @@ export function WalletHome({
     if (portfolio.state === 'loading') return '…';
     if (portfolio.state === 'error') return '—';
     if (masked) return '••••';
-    if (currency === 'TON') {
-      return `${formatDecimalShort(portfolio.value.balanceRaw, 9, 4)} TON`;
+    if (currency === 'GRAM') {
+      return `${formatDecimalShort(portfolio.value.balanceRaw, 9, 4)} GRAM`;
     }
     return formatUsd(portfolio.value.totalUsd);
   }, [portfolio, masked, currency]);
@@ -249,7 +264,7 @@ export function WalletHome({
     if (!portfolioReady) {
       return portfolio.state === 'error' ? t('home.offlineShort') : t('home.syncing');
     }
-    return `${formatDecimalShort(portfolioReady.balanceRaw, 9, 4)} TON`;
+    return `${formatDecimalShort(portfolioReady.balanceRaw, 9, 4)} GRAM`;
   }, [portfolioReady, portfolio.state]);
 
   const deltaTone =
@@ -373,7 +388,7 @@ export function WalletHome({
             <button
               type="button"
               onClick={() => {
-                setCurrency((current) => (current === 'USD' ? 'TON' : 'USD'));
+                setCurrency((current) => (current === 'USD' ? 'GRAM' : 'USD'));
               }}
               aria-label={`Display currency: ${currency}. Tap to change.`}
               className="pressable flex items-center gap-1 rounded-full bg-hero-pill px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.02em] text-hero-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-hero-ink"
@@ -435,9 +450,24 @@ export function WalletHome({
                 id: 'trade',
                 label: t('home.trade'),
                 icon: <SwapIcon size={20} />,
-                run: onOpenTrade,
+                run: swapEnabled
+                  ? onOpenTrade
+                  : () => {
+                      toast.show('Swaps are unavailable on this network.');
+                    },
+                disabled: !swapEnabled,
               },
-              { id: 'earn', label: t('home.earn'), icon: <EarnIcon size={20} />, run: onOpenEarn },
+              {
+                id: 'earn',
+                label: t('home.earn'),
+                icon: <EarnIcon size={20} />,
+                run: stakingEnabled
+                  ? onOpenEarn
+                  : () => {
+                      toast.show('Staking is unavailable on this network.');
+                    },
+                disabled: !stakingEnabled,
+              },
             ] as const
           ).map((action) => (
             <button
@@ -445,7 +475,10 @@ export function WalletHome({
               type="button"
               onClick={action.run}
               aria-label={action.label}
-              className="pressable flex flex-col items-center gap-1.5 rounded-2xl py-1 text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+              aria-disabled={'disabled' in action ? action.disabled : false}
+              className={`pressable flex flex-col items-center gap-1.5 rounded-2xl py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
+                'disabled' in action && action.disabled ? 'text-ink-muted opacity-60' : 'text-ink'
+              }`}
             >
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-secondary text-ink">
                 {action.icon}

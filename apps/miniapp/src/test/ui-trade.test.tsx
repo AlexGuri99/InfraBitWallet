@@ -188,10 +188,10 @@ describe('Trade (live swap)', () => {
     expect(await screen.findByText('Minimum received')).toBeInTheDocument();
     expect(screen.getAllByText('0.35%').length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'Review transfer' }));
+    await user.click(screen.getByRole('button', { name: 'Review swap' }));
     expect(await screen.findByRole('heading', { name: 'Review swap' })).toBeInTheDocument();
     // Review renders the decoded payload and the emulated fee.
-    expect(screen.getByText(/~0\.031 TON/)).toBeInTheDocument();
+    expect(screen.getByText(/~0\.031 GRAM/)).toBeInTheDocument();
     expect(screen.getAllByText(/2\.475 USDT/).length).toBeGreaterThan(0);
     expect(document.body.textContent).toMatch(/kQ[0-9A-Za-z_-]{46}/);
 
@@ -211,6 +211,6 @@ describe('Trade (live swap)', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Trade' }));
     expect(await screen.findByText(/Swaps are unavailable on this network/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Review transfer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Review swap' })).toBeDisabled();
   });
 });

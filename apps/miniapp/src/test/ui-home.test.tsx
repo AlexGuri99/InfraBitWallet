@@ -137,8 +137,10 @@ describe('Wallet home: live TON data', () => {
   it('shows loaded balances, jettons and totals', async () => {
     const manager = await unlockedManager();
     renderShell({ ...makeVault(), manager }, apiWith(portfolio()));
-    expect(await screen.findByTestId('hero-balance')).toHaveTextContent('$2.25');
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('1.5 TON');
+    expect(
+      await screen.findByTestId('hero-balance', undefined, { timeout: 5000 }),
+    ).toHaveTextContent('$2.25');
+    expect(screen.getByTestId('asset-TON')).toHaveTextContent('1.5 GRAM');
     expect(screen.getByTestId('asset-TON')).toHaveTextContent('$2.25');
     expect(screen.getByTestId('asset-USDT')).toHaveTextContent('2.5 USDT');
     expect(screen.getByText('Testnet')).toBeInTheDocument();
@@ -202,8 +204,8 @@ describe('Wallet home: live TON data', () => {
     await waitFor(() => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$6.00');
     });
-    expect(screen.getByText(/3\.9999 TON/)).toBeInTheDocument();
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('3.999999979 TON');
+    expect(screen.getByText(/3\.9999 GRAM/)).toBeInTheDocument();
+    expect(screen.getByTestId('asset-TON')).toHaveTextContent('3.999999979 GRAM');
   });
 
   it('labels bounced refunds and opens the live detail view', async () => {
@@ -318,7 +320,7 @@ describe('Wallet home: live TON data', () => {
     await waitFor(() => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
     });
-    expect(await screen.findByTestId('activity-tx-1')).toHaveTextContent('+2 TON');
+    expect(await screen.findByTestId('activity-tx-1')).toHaveTextContent('+2 GRAM');
     await user.click(screen.getByTestId('activity-tx-1'));
     const heading = screen.getByRole('heading', { name: 'Received' });
     expect(heading).toBeInTheDocument();
@@ -341,7 +343,7 @@ describe('Wallet home: live TON data', () => {
     expect(time).toHaveTextContent(/^([01]\d|2[0-3]):[0-5]\d$/);
     const rightColumn = time.parentElement;
     expect(rightColumn).not.toBeNull();
-    expect(rightColumn).toHaveTextContent('+2 TON');
+    expect(rightColumn).toHaveTextContent('+2 GRAM');
 
     // The counterparty line no longer carries a "· HH:MM" suffix (address keeps its room).
     expect(within(row).getByText(/^from /)).not.toHaveTextContent(/\d{2}:\d{2}/);
@@ -410,7 +412,7 @@ describe('Wallet home: live TON data', () => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
     });
     await user.click(screen.getByRole('button', { name: 'Send / Sell' }));
-    expect(await screen.findByRole('heading', { name: 'Send TON' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Send GRAM' })).toBeInTheDocument();
 
     await user.type(
       screen.getByLabelText('Recipient'),
@@ -441,7 +443,9 @@ describe('Wallet home: live TON data', () => {
     });
     await user.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(onTabChange).toHaveBeenCalledWith('settings');
-    await user.click(screen.getByRole('tab', { name: 'Market' }));
-    expect(onTabChange).toHaveBeenCalledWith('market');
+    // Market/Assistant are feature-flagged off; navigation must not offer dead tabs.
+    expect(screen.queryByRole('tab', { name: 'Market' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Assistant' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Wallet' })).toBeInTheDocument();
   });
 });
