@@ -75,6 +75,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
             kind: 'jetton',
             contractAddress: asset.id,
             imageUrl: null,
+            priceUsd: null,
             verified: true,
           });
         }

@@ -997,3 +997,24 @@ route and returns `404 { error: "no_route" }` immediately instead of waiting out
 and reporting `503 swap_unavailable`. Each failure logs one line with `stage`, `status`, `ms` and
 `code` — never addresses or initData. The UI defaults "You Buy" to canonical USDT by address
 (never the sell side), debounces input 350 ms and aborts superseded quotes.
+
+## Decision: pricing, trust and formatting sources (2026-11-29)
+
+Live STON.fi `/v1/assets/query` nests symbol/name/decimals/image under `meta` and prices under
+`dex_price_usd`; the parser reads `meta` first (flat fallback for `/v1/assets`) and orders the
+list by `popularity_index`. Jetton USD values come from that cached list, with a cached
+`GET /v1/assets/{address}` lookup for held jettons outside it — no extra API keys and no CSP
+change. Any non-native jetton using the native symbol (GRAM/TON) is flagged `isScam`, so spoofed
+tokens cannot impersonate Gram.
+
+Home renders amounts with exactly three decimals and `<0.001` for non-zero dust; Coin Detail and
+transaction detail keep the full on-chain precision.
+
+`.ton` names resolve server-side through TonAPI (`/v2/dns/{name}/resolve`) with a TON Center
+(`/api/v2/dnsResolve`) fallback, authenticated and uncached; only wallet records resolve.
+
+**V4R2 import is deferred from this pass.** Supporting it correctly requires a wallet-version
+field persisted in the sealed wallet record, threaded through the session/public-info API, the
+import UI with address preview, and every transfer builder. Shipping it half-wired would let a
+V4R2 user see a V5R1 address or sign with the wrong contract, so the chain-layer prototype was
+reverted and the work is tracked as its own change.

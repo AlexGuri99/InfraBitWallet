@@ -45,7 +45,7 @@ type Route =
   | { kind: 'wallets' }
   | { kind: 'deposit' }
   | { kind: 'send'; prefill: SendPrefill }
-  | { kind: 'trade' }
+  | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
   | { kind: 'tx'; item: TonActivityItem };
@@ -56,8 +56,8 @@ function placeholderAssets(state: 'loading' | 'error'): AssetView[] {
     {
       key: 'placeholder-ton',
       id: 'ton',
-      symbol: 'TON',
-      name: 'Toncoin',
+      symbol: 'GRAM',
+      name: 'Gram',
       decimals: 9,
       standard: 'native',
       balanceRaw: '0',
@@ -66,6 +66,7 @@ function placeholderAssets(state: 'loading' | 'error'): AssetView[] {
       chain: 'ton',
       badge: 'TON',
       live: false,
+      trust: 'verified',
       testId: 'asset-TON',
     },
     {
@@ -81,6 +82,7 @@ function placeholderAssets(state: 'loading' | 'error'): AssetView[] {
       chain: 'ton',
       badge: 'TON · Jetton',
       live: false,
+      trust: 'verified',
       testId: 'asset-USDT',
     },
   ];
@@ -312,6 +314,9 @@ function WalletShellContent({
         }}
         onSend={(asset) => {
           openSend({ assetId: asset.id });
+        }}
+        onSwap={(asset) => {
+          setRoute({ kind: 'trade', prefillOfferId: asset.id });
         }}
         onOpenTx={(item) => {
           setRoute({ kind: 'tx', item });

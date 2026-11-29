@@ -354,7 +354,7 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByText('Testnet', { exact: true })).toBeVisible();
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
     await expect(page.getByTestId('asset-TON')).toContainText('Gram');
-    await expect(page.getByTestId('asset-TON')).toContainText('1.5 GRAM');
+    await expect(page.getByTestId('asset-TON')).toContainText('1.500 GRAM');
     await expect(page.getByTestId('asset-USDT')).toContainText('TON · Jetton');
     // Focused TON v1: no TRON/Ethereum placeholder rows.
     await expect(page.getByTestId('asset-TRX')).toHaveCount(0);
@@ -448,7 +448,7 @@ test.describe('onboarding and unlock', () => {
     await createToPasscode(page);
     await finishCreate(page);
     const row = page.getByTestId('activity-e2e-tx');
-    await expect(row).toContainText('+2 GRAM');
+    await expect(row).toContainText('+2.000 GRAM');
     await row.click();
     await expect(page.getByRole('heading', { name: 'Received' })).toBeVisible();
     await expect(page.getByText('hello [link removed]')).toBeVisible();

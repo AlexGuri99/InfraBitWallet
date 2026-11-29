@@ -59,6 +59,8 @@ export interface SwapAsset {
   kind: 'native' | 'jetton';
   contractAddress: string;
   imageUrl: string | null;
+  /** STON.fi `dex_price_usd` when the provider supplies it; never guessed. */
+  priceUsd: number | null;
   /** False for community/blacklisted listings. */
   verified: boolean;
 }
@@ -162,6 +164,54 @@ export class SwapService {
     return cached(`ston:assets:${this.config.network}`, TTL.swapAssetsMs, async () => {
       const entries = await this.fetchAssetEntries();
       return normalizeAssetEntries(entries, this.config.network);
+    });
+  }
+
+  /**
+   * USD prices for the given jetton masters: the cached curated list first, then a per-address
+   * `GET /v1/assets/{address}` lookup (also cached) for held jettons outside the top list.
+   * Missing prices stay null; nothing is guessed.
+   */
+  async pricesFor(addresses: string[]): Promise<Map<string, number | null>> {
+    const prices = new Map<string, number | null>();
+    if (addresses.length === 0) return prices;
+    let list: SwapAsset[] = [];
+    try {
+      list = await this.assets();
+    } catch {
+      // The curated list is an optimisation; the per-address lookup below still works.
+    }
+    const listed = new Map<string, number | null>();
+    for (const asset of list) listed.set(assetKey(asset), asset.priceUsd);
+    for (const address of addresses) {
+      const key = normalizeTonAddress(address) ?? address;
+      if (listed.has(key)) {
+        prices.set(key, listed.get(key) ?? null);
+        continue;
+      }
+      try {
+        prices.set(key, await this.priceFor(address, key));
+      } catch {
+        prices.set(key, null);
+      }
+    }
+    return prices;
+  }
+
+  private priceFor(address: string, key: string): Promise<number | null> {
+    return cached(`ston:price:${this.config.network}:${key}`, TTL.swapAssetsMs, async () => {
+      const json = await this.get<unknown>(`/v1/assets/${encodeURIComponent(address)}`);
+      const record =
+        typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
+      const nested =
+        typeof record['asset'] === 'object' && record['asset'] !== null
+          ? (record['asset'] as Record<string, unknown>)
+          : record;
+      const meta =
+        typeof nested['meta'] === 'object' && nested['meta'] !== null
+          ? (nested['meta'] as Record<string, unknown>)
+          : {};
+      return readNumber(nested['dex_price_usd']) ?? readNumber(meta['dex_price_usd']);
     });
   }
 
@@ -377,6 +427,7 @@ function essentials(network: ServerConfig['network']): SwapAsset[] {
       kind: 'native',
       contractAddress: NATIVE_TON_ADDRESS,
       imageUrl: null,
+      priceUsd: null,
       verified: true,
     },
   ];
@@ -389,6 +440,7 @@ function essentials(network: ServerConfig['network']): SwapAsset[] {
       kind: 'jetton',
       contractAddress: MAINNET_USDT_ADDRESS,
       imageUrl: null,
+      priceUsd: null,
       verified: true,
     });
   }
@@ -404,13 +456,21 @@ export function normalizeAssetEntries(
   network: ServerConfig['network'],
 ): SwapAsset[] {
   const byKey = new Map<string, SwapAsset>();
+  const popularity = new Map<string, number>();
   for (const entry of entries) {
     if (typeof entry !== 'object' || entry === null) continue;
     const asset = entry as Record<string, unknown>;
+    // Live STON.fi nests symbol/display_name/decimals/image_url under `meta`; older shapes were
+    // flat. Read both, preferring `meta`.
+    const meta =
+      typeof asset['meta'] === 'object' && asset['meta'] !== null
+        ? (asset['meta'] as Record<string, unknown>)
+        : {};
+    const read = (key: string): unknown => meta[key] ?? asset[key];
     const contract = typeof asset['contract_address'] === 'string' ? asset['contract_address'] : '';
-    const symbol = typeof asset['symbol'] === 'string' ? asset['symbol'] : '';
+    const symbol = typeof read('symbol') === 'string' ? (read('symbol') as string) : '';
     // Decimals have been seen as a numeric string; accept both shapes.
-    const decimalsRaw = asset['decimals'];
+    const decimalsRaw = read('decimals');
     const decimals =
       typeof decimalsRaw === 'number'
         ? decimalsRaw
@@ -435,11 +495,11 @@ export function normalizeAssetEntries(
     ) {
       continue;
     }
-    const name =
-      typeof asset['display_name'] === 'string' && asset['display_name'] !== ''
-        ? asset['display_name']
-        : symbol;
-    const imageUrl = typeof asset['image_url'] === 'string' ? asset['image_url'] : null;
+    const displayName = read('display_name');
+    const name = typeof displayName === 'string' && displayName !== '' ? displayName : symbol;
+    const imageRaw = read('image_url');
+    const imageUrl = typeof imageRaw === 'string' ? imageRaw : null;
+    const priceUsd = readNumber(asset['dex_price_usd']);
     const isNative = kindRaw === 'ton';
     const candidate: SwapAsset = {
       id: isNative ? 'native' : contract,
@@ -449,10 +509,14 @@ export function normalizeAssetEntries(
       kind: isNative ? 'native' : 'jetton',
       contractAddress: contract,
       imageUrl,
+      priceUsd,
       verified: true,
     };
     const key = assetKey(candidate);
-    if (!byKey.has(key)) byKey.set(key, candidate);
+    if (!byKey.has(key)) {
+      byKey.set(key, candidate);
+      popularity.set(key, readNumber(asset['popularity_index']) ?? 0);
+    }
   }
 
   const result: SwapAsset[] = [];
@@ -461,7 +525,12 @@ export function normalizeAssetEntries(
     result.push(byKey.get(key) ?? essential);
     byKey.delete(key);
   }
-  const rest = [...byKey.values()].sort((a, b) => a.symbol.localeCompare(b.symbol));
+  // Popular (high-liquidity) listings first, then alphabetical for stability.
+  const rest = [...byKey.values()].sort(
+    (a, b) =>
+      (popularity.get(assetKey(b)) ?? 0) - (popularity.get(assetKey(a)) ?? 0) ||
+      a.symbol.localeCompare(b.symbol),
+  );
   // The essentials (native + USDT) already occupy the first slots.
   return [...result, ...rest].slice(0, MAX_SWAP_ASSETS);
 }

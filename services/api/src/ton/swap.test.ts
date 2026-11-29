@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertReferralFeeBps, minReceivedRaw, SWAP_FEE_BPS } from '@onezerowallet/swap-ton';
 import { clearCache } from './cache.js';
+import { normalizeTonAddress } from './validation.js';
 import {
   MAINNET_USDT_ADDRESS,
   MAX_SWAP_ASSETS,
@@ -84,6 +85,14 @@ function mock(
   };
   return { fetchImpl, calls };
 }
+
+const MAINNET: ServerConfig = {
+  provider: 'toncenter',
+  network: 'mainnet',
+  requireTelegramAuth: false,
+  signingDisabled: false,
+  stonApiBaseUrl: 'https://ston.test',
+};
 
 const QUOTE_REQUEST = {
   network: 'testnet',
@@ -264,14 +273,6 @@ describe('fail-closed behaviour', () => {
 });
 
 describe('assets', () => {
-  const MAINNET: ServerConfig = {
-    provider: 'toncenter',
-    network: 'mainnet',
-    requireTelegramAuth: false,
-    signingDisabled: false,
-    stonApiBaseUrl: 'https://ston.test',
-  };
-
   function assetList(): unknown[] {
     const junk = Array.from({ length: 70 }, (_, index) => ({
       contract_address: `0:${(index + 16).toString(16).padStart(64, '0')}`,
@@ -502,5 +503,129 @@ describe('quote failure classification & diagnostics', () => {
     expect(url.searchParams.get('dex_v2')).toBe('true');
     expect(url.searchParams.get('referral_fee_bps')).toBe('35');
     expect(url.searchParams.get('referral_address')).toBe(REFERRAL);
+  });
+});
+
+describe('live STON.fi asset shape', () => {
+  beforeEach(() => {
+    clearCache();
+  });
+
+  it('reads meta-nested metadata, tags and dex prices (live 2026-11-29 sample)', async () => {
+    const sample = [
+      {
+        contract_address: NATIVE_TON_ADDRESS,
+        kind: 'Ton',
+        meta: {
+          symbol: 'GRAM',
+          display_name: 'Gram',
+          image_url: 'https://asset.ston.fi/img/native.png',
+          decimals: 9,
+        },
+        pair_priority: 95,
+        popularity_index: 2147483647,
+        tags: ['default_symbol', 'asset:default_symbol', 'asset:essential'],
+        dex_price_usd: '0.97026999999999997',
+      },
+      {
+        contract_address: MAINNET_USDT_ADDRESS,
+        kind: 'Jetton',
+        meta: {
+          symbol: 'USD₮',
+          display_name: 'Tether USD',
+          image_url: 'https://asset.ston.fi/img/usdt.png',
+          decimals: 6,
+        },
+        pair_priority: 100,
+        popularity_index: 13.297610252,
+        tags: [
+          'high_liquidity',
+          'default_symbol',
+          'asset:popular',
+          'asset:liquidity:very_high',
+          'asset:default_symbol',
+          'asset:essential',
+        ],
+        dex_price_usd: '0.99933499999999997',
+      },
+    ];
+    const { fetchImpl } = mock(() => ({ ok: true, status: 200, body: { asset_list: sample } }));
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+
+    expect(assets[0]).toMatchObject({
+      id: 'native',
+      kind: 'native',
+      symbol: 'GRAM',
+      name: 'Gram',
+      decimals: 9,
+      priceUsd: 0.97027,
+    });
+    expect(assets[1]).toMatchObject({
+      kind: 'jetton',
+      contractAddress: MAINNET_USDT_ADDRESS,
+      symbol: 'USD₮',
+      name: 'Tether USD',
+      decimals: 6,
+      priceUsd: 0.999335,
+      imageUrl: 'https://asset.ston.fi/img/usdt.png',
+    });
+  });
+
+  it('orders popular jettons by provider popularity, not alphabetically', async () => {
+    const base = {
+      kind: 'Jetton',
+      tags: ['asset:popular'],
+      meta: { decimals: 9 },
+    };
+    const low = {
+      ...base,
+      contract_address: JETTON,
+      popularity_index: 1,
+      meta: { ...base.meta, symbol: 'AAA' },
+    };
+    const high = {
+      ...base,
+      contract_address: REFERRAL,
+      popularity_index: 99,
+      meta: { ...base.meta, symbol: 'ZZZ' },
+    };
+    const { fetchImpl } = mock(() => ({
+      ok: true,
+      status: 200,
+      body: { asset_list: [low, high] },
+    }));
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+    expect(assets.map((asset) => asset.symbol)).toEqual(['TON', 'USDT', 'ZZZ', 'AAA']);
+  });
+});
+
+describe('jetton price lookup', () => {
+  beforeEach(() => {
+    clearCache();
+  });
+
+  it('uses the curated list first and falls back to GET /v1/assets/{address}', async () => {
+    const listed = {
+      contract_address: MAINNET_USDT_ADDRESS,
+      kind: 'Jetton',
+      meta: { symbol: 'USD₮', display_name: 'Tether USD', decimals: 6 },
+      tags: ['asset:popular'],
+      dex_price_usd: '0.999335',
+      popularity_index: 10,
+    };
+    const { fetchImpl, calls } = mock((url) =>
+      url.includes('/v1/assets/query')
+        ? { ok: true, status: 200, body: { asset_list: [listed] } }
+        : url.includes(`/v1/assets/${encodeURIComponent(JETTON)}`)
+          ? { ok: true, status: 200, body: { asset: { dex_price_usd: '1.5' } } }
+          : { ok: true, status: 200, body: { asset_list: [listed] } },
+    );
+    const prices = await new SwapService({ config: MAINNET, fetchImpl }).pricesFor([
+      MAINNET_USDT_ADDRESS,
+      JETTON,
+    ]);
+    expect(prices.get(normalizeTonAddress(MAINNET_USDT_ADDRESS) ?? '')).toBe(0.999335);
+    expect(prices.get(JETTON)).toBe(1.5);
+    expect(calls.some((call) => call.url.includes('/v1/assets/0%3A'))).toBe(true);
   });
 });

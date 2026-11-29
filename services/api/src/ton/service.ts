@@ -12,6 +12,7 @@ import { cached, TTL } from './cache.js';
 import { ProviderError, type FetchLike } from './http.js';
 import { buildPortfolio, mapTonApiActivity, mapTonCenterActivity } from './normalize.js';
 import { TonApiClient, type TonApiJettonMeta, type TonApiPrice } from './tonapi.js';
+import { SwapService } from './swap.js';
 import { TonCenterClient } from './toncenter.js';
 import { NATIVE_TON, nativeAsset } from './token-registry.js';
 
@@ -103,6 +104,13 @@ export async function getTonPortfolio(
         const account = await tc.accountInfo(address);
         const wallets = await tc.jettonWallets(address);
         const [metadata, p] = await Promise.all([jettonMetadata(wallets, ta, now), price(ta, now)]);
+        // Live STON.fi USD prices for held jettons (cached server-side, no extra API keys).
+        const jettonPrices = await new SwapService({
+          config: options.config,
+          fetchImpl: options.fetchImpl,
+        })
+          .pricesFor(wallets.map((wallet) => wallet.jetton))
+          .catch(() => new Map<string, number | null>());
         return buildPortfolio({
           address,
           network,
@@ -111,6 +119,7 @@ export async function getTonPortfolio(
           jettonWallets: wallets,
           metadata,
           price: p,
+          jettonPrices,
           updatedAt: now(),
         });
       } catch (error) {
