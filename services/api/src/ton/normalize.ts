@@ -20,6 +20,7 @@ import {
 import type { TonApiEvent, TonApiJettonMeta, TonApiPrice } from './tonapi.js';
 import type { TonCenterMessage, TonCenterTransaction, TonCenterTransactions } from './toncenter.js';
 import { NATIVE_TON, jettonAsset, nativeAsset } from './token-registry.js';
+import { normalizeTonAddress } from './validation.js';
 
 interface DecodedBody {
   comment: string | null;
@@ -88,6 +89,8 @@ export function buildPortfolio(args: {
   jettonWallets: Array<{ address: string; jetton: string; balanceRaw: string }>;
   metadata: Record<string, TonApiJettonMeta | null>;
   price: TonApiPrice;
+  /** STON.fi USD prices keyed by normalized jetton master. */
+  jettonPrices?: Map<string, number | null> | undefined;
   updatedAt: number;
 }): TonPortfolio {
   const native = nativeAsset(args.balanceRaw, args.price.usd);
@@ -99,6 +102,7 @@ export function buildPortfolio(args: {
         wallet.balanceRaw,
         args.metadata[wallet.jetton] ?? null,
         wallet.address,
+        args.jettonPrices?.get(normalizeTonAddress(wallet.jetton) ?? wallet.jetton) ?? null,
       ),
     ),
   ];

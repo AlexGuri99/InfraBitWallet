@@ -35,9 +35,15 @@ export function jettonAsset(
   balanceRaw: string,
   meta: TonApiJettonMeta | null,
   jettonWalletAddress?: string,
+  priceUsd: number | null = null,
 ): TonAssetBalance {
   const symbol = meta?.symbol ?? 'JETTON';
   const decimals = meta?.decimals ?? 9;
+  const balance = formatDecimal(balanceRaw, decimals);
+  const numeric = Number.parseFloat(balance);
+  // A non-native jetton claiming the native coin's symbol is a spoof, never a price source.
+  const spoofedNative =
+    symbol.trim().toUpperCase() === 'TON' || symbol.trim().toUpperCase() === 'GRAM';
   return {
     id: master,
     symbol,
@@ -45,10 +51,10 @@ export function jettonAsset(
     decimals,
     standard: 'jetton',
     balanceRaw,
-    balance: formatDecimal(balanceRaw, decimals),
-    // Jetton USD prices are not part of the v1 registry; never guess "$1" for USDT.
-    usdValue: null,
-    isScam: meta?.isScam ?? false,
+    balance,
+    // Price comes from STON.fi's dex_price_usd when available; never guess "$1" for USDT.
+    usdValue: priceUsd === null || !Number.isFinite(numeric) ? null : numeric * priceUsd,
+    isScam: (meta?.isScam ?? false) || spoofedNative,
     jettonWalletAddress,
   };
 }

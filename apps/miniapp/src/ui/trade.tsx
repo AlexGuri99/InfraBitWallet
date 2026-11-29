@@ -37,6 +37,7 @@ import {
   type TonSwapApi,
   type TonWriteApi,
 } from '../ton/api';
+import { displaySymbol } from './asset';
 import { pickDefaultAsk } from './trade-defaults';
 import {
   Button,
@@ -110,6 +111,7 @@ export function TradeScreen({
   portfolio,
   api,
   network,
+  prefillOfferId,
   signingDisabled = false,
   onBack,
   onSubmitted,
@@ -120,6 +122,8 @@ export function TradeScreen({
   portfolio: TonPortfolio;
   api: SwapApi;
   network: TonNetwork;
+  /** Open the screen with a specific sell asset (e.g. from Coin Detail → Swap). */
+  prefillOfferId?: string | undefined;
   onBack: () => void;
   onSubmitted: (
     decoded: DecodedSignedTransfer,
@@ -128,7 +132,7 @@ export function TradeScreen({
 }) {
   const toast = useToast();
   const [assets, setAssets] = useState<AssetsState>({ kind: 'loading' });
-  const [offerId, setOfferId] = useState('native');
+  const [offerId, setOfferId] = useState(prefillOfferId ?? 'native');
   const [askId, setAskId] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [slippageBps, setSlippageBps] = useState(100);
@@ -175,10 +179,9 @@ export function TradeScreen({
   const offerBalanceRaw = offer ? balanceFor(portfolio, offer) : null;
   const offerBalance =
     offer && offerBalanceRaw !== null ? formatDecimal(offerBalanceRaw, offer.decimals) : null;
+  const offerUnitUsd = offer?.kind === 'native' ? portfolio.priceUsd : (offer?.priceUsd ?? null);
   const offerUsd =
-    offer?.kind === 'native' && portfolio.priceUsd !== null
-      ? (Number.parseFloat(amount || '0') || 0) * portfolio.priceUsd
-      : null;
+    offerUnitUsd === null ? null : (Number.parseFloat(amount || '0') || 0) * offerUnitUsd;
 
   useEffect(() => {
     if (!offer || !ask || offer.id === ask.id) {
@@ -532,7 +535,7 @@ export function TradeScreen({
           </div>
           <p className="mt-1 text-[12px] text-ink-muted">
             {offerUsd === null
-              ? `Balance ${offerBalance ?? '—'} ${offer?.symbol ?? ''}`
+              ? `Balance ${offerBalance ?? '—'} ${displaySymbol(offer?.symbol ?? '')}`
               : `≈ ${formatUsd(offerUsd)} · Balance ${offerBalance ?? '—'}`}
           </p>
         </Card>
@@ -570,6 +573,11 @@ export function TradeScreen({
                 ? '…'
                 : '0.0'}
           </p>
+          {quoteValue && ask?.priceUsd != null ? (
+            <p className="tabular mt-1 text-[12px] text-ink-muted">
+              ≈ {formatUsd((Number.parseFloat(quoteValue.ask.units) || 0) * ask.priceUsd)}
+            </p>
+          ) : null}
           <p className="mt-1 text-[12px] text-ink-muted">
             {quote.kind === 'error'
               ? quote.reason === 'no_route'
@@ -598,7 +606,7 @@ export function TradeScreen({
             <Row label="Price impact" value={formatImpact(quoteValue.priceImpact)} />
             <Row
               label="Minimum received"
-              value={`${formatDecimalShort(quoteValue.minReceivedRaw, ask?.decimals ?? 9, 6)} ${ask?.symbol ?? ''}`}
+              value={`${formatDecimalShort(quoteValue.minReceivedRaw, ask?.decimals ?? 9, 6)} ${displaySymbol(ask?.symbol ?? '')}`}
             />
             <Row label="Network fee" value={`~${gasTon(quoteValue)} GRAM`} />
             <Row label="Swap fee" value={`${(quoteValue.feeBps / 100).toFixed(2)}%`} />
@@ -669,7 +677,7 @@ function AssetSelect({
         ) : (
           options.map((entry) => (
             <option key={entry.id} value={entry.id}>
-              {entry.symbol}
+              {displaySymbol(entry.symbol)}
             </option>
           ))
         )}

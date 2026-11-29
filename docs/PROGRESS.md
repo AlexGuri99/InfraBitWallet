@@ -615,3 +615,19 @@ fee accrual (STON.fi vault `balance: 1016` micro-USDT).
 | Market/Assistant tabs behind feature flags (off); inert Sell/chart/settings rows gone | DONE   | `ui/features.ts`, `ui/nav.tsx`, screens              |
 | `maintenanceBanner` + `signingDisabled` in `/api/ton/config`; broadcast fails closed  | DONE   | `services/api/src/config.ts`, `api/ton/broadcast.ts` |
 | CI triggers on `master`; home-test wait hardened                                      | DONE   | `.github/workflows/ci.yml`, `ui-home.test.tsx`       |
+
+---
+
+### P12: Live pricing, trust badges, Home formatting, `.ton` DNS (2026-11-29)
+
+Branch `feat/mainnet-pr2-pricing-and-polish`.
+
+| Area                                                                                       | Status   | Evidence                                                                                  |
+| ------------------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------- |
+| STON.fi asset parser reads nested `meta.*` and `dex_price_usd`; popular-first ordering     | DONE     | `services/api/src/ton/swap.ts`, `swap.test.ts`                                            |
+| Jetton USD prices in `/api/ton/portfolio` and `totalUsd` (cached query map + per-asset)    | DONE     | `ton/pricing.test.ts`, `service.ts`, `token-registry.ts`                                  |
+| Home trust badges: Verified / Unverified / Scam; spoofed GRAM/TON jettons flagged          | DONE     | `ui/asset.ts`, `ui/home.tsx`                                                              |
+| Home amounts `x.xxx` with `<0.001` dust; Coin Detail / Receipt keep full precision         | DONE     | `ui/asset.ts`, `format-home.test.ts`                                                      |
+| `.ton` DNS: authenticated `/api/ton/dns` (TonAPI → TON Center), Send form + Review display | DONE     | `ton/dns.ts`, `api/ton/dns.ts`, `ui/send.tsx`                                             |
+| Coin Detail: Receive ↓ icon, working Swap action with Trade prefill                        | DONE     | `ui/coin-detail.tsx`, `ui/trade.tsx`, `wallet-shell.tsx`                                  |
+| Wallet V4R2 import/signing                                                                 | DEFERRED | Needs wallet-version persistence through seal/session and every builder; see DECISIONS.md |

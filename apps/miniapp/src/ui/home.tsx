@@ -20,6 +20,7 @@ import {
   activityStatusLabel,
   clockTime,
   displaySymbol,
+  formatHomeAmount,
   groupActivity,
   shortAddress,
 } from './asset';
@@ -107,7 +108,7 @@ function ActivityRow({
 }) {
   const kind = activityKind(item);
   const sign = kind === 'in' || kind === 'bounce' ? '+' : '-';
-  const amount = `${sign}${guard(item.amount)} ${displaySymbol(item.symbol)}`;
+  const amount = `${sign}${guard(formatHomeAmount(item.amount))} ${displaySymbol(item.symbol)}`;
   // Status and the optional comment live on the left; the time stays under the amount, unclipped.
   const detail = [relativeStatus(item), item.comment ? `“${item.comment.slice(0, 22)}”` : '']
     .filter((part) => part !== '')
@@ -173,7 +174,10 @@ function AssetRowView({
   onOpen: (asset: AssetView) => void;
   guard: (value: string) => string;
 }) {
-  const balance = asset.chain !== 'ton' ? asset.balance : `${asset.balance} ${asset.symbol}`;
+  const balance =
+    asset.chain !== 'ton'
+      ? formatHomeAmount(asset.balance)
+      : `${formatHomeAmount(asset.balance)} ${asset.symbol}`;
   const usd = asset.usdValue === null ? '—' : formatUsd(asset.usdValue);
   return (
     <button
@@ -193,8 +197,26 @@ function AssetRowView({
         <span className="block truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
           {asset.name}
         </span>
-        <span className="mt-0.5 inline-block rounded-full bg-surface-secondary px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] text-ink-2">
-          {asset.badge}
+        <span className="mt-0.5 inline-flex flex-wrap items-center gap-1">
+          <span className="inline-block rounded-full bg-surface-secondary px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] text-ink-2">
+            {asset.badge}
+          </span>
+          <span
+            data-testid={`trust-${asset.standard}`}
+            className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] ${
+              asset.trust === 'scam'
+                ? 'bg-negative/15 text-negative'
+                : asset.trust === 'unverified'
+                  ? 'bg-hero text-hero-ink'
+                  : 'bg-positive-bg text-positive'
+            }`}
+          >
+            {asset.trust === 'scam'
+              ? 'Scam'
+              : asset.trust === 'unverified'
+                ? 'Unverified'
+                : 'Verified'}
+          </span>
         </span>
       </span>
       <span className="tabular shrink-0 text-right">

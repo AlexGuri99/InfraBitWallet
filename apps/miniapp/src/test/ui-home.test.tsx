@@ -140,9 +140,9 @@ describe('Wallet home: live TON data', () => {
     expect(
       await screen.findByTestId('hero-balance', undefined, { timeout: 5000 }),
     ).toHaveTextContent('$2.25');
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('1.5 GRAM');
+    expect(screen.getByTestId('asset-TON')).toHaveTextContent('1.500 GRAM');
     expect(screen.getByTestId('asset-TON')).toHaveTextContent('$2.25');
-    expect(screen.getByTestId('asset-USDT')).toHaveTextContent('2.5 USDT');
+    expect(screen.getByTestId('asset-USDT')).toHaveTextContent('2.500 USDT');
     expect(screen.getByText('Testnet')).toBeInTheDocument();
     expect(screen.getByTestId('ton-address-pill')).toHaveTextContent(/^0Q/);
     expect(screen.getByRole('tab', { name: 'Wallet' })).toHaveAttribute('aria-selected', 'true');
@@ -205,7 +205,7 @@ describe('Wallet home: live TON data', () => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$6.00');
     });
     expect(screen.getByText(/3\.9999 GRAM/)).toBeInTheDocument();
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('3.999999979 GRAM');
+    expect(screen.getByTestId('asset-TON')).toHaveTextContent('4.000 GRAM');
   });
 
   it('labels bounced refunds and opens the live detail view', async () => {
@@ -320,7 +320,7 @@ describe('Wallet home: live TON data', () => {
     await waitFor(() => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
     });
-    expect(await screen.findByTestId('activity-tx-1')).toHaveTextContent('+2 GRAM');
+    expect(await screen.findByTestId('activity-tx-1')).toHaveTextContent('+2.000 GRAM');
     await user.click(screen.getByTestId('activity-tx-1'));
     const heading = screen.getByRole('heading', { name: 'Received' });
     expect(heading).toBeInTheDocument();
@@ -343,7 +343,7 @@ describe('Wallet home: live TON data', () => {
     expect(time).toHaveTextContent(/^([01]\d|2[0-3]):[0-5]\d$/);
     const rightColumn = time.parentElement;
     expect(rightColumn).not.toBeNull();
-    expect(rightColumn).toHaveTextContent('+2 GRAM');
+    expect(rightColumn).toHaveTextContent('+2.000 GRAM');
 
     // The counterparty line no longer carries a "· HH:MM" suffix (address keeps its room).
     expect(within(row).getByText(/^from /)).not.toHaveTextContent(/\d{2}:\d{2}/);
@@ -447,5 +447,54 @@ describe('Wallet home: live TON data', () => {
     expect(screen.queryByRole('tab', { name: 'Market' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Assistant' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Wallet' })).toBeInTheDocument();
+  });
+});
+
+describe('Send .ton resolution', () => {
+  it('resolves the name server-side and shows the address on Review', async () => {
+    const user = userEvent.setup();
+    const manager = await unlockedManager();
+    const info = manager.getSession()?.getPublicInfo(0);
+    expect(info).toBeDefined();
+    const requested: string[] = [];
+    const api = {
+      ...apiWith(portfolio()),
+      getWalletState: () =>
+        Promise.resolve({
+          address: info?.ton.addressTestnetNonBounceable ?? '',
+          network: 'testnet' as const,
+          status: 'uninit' as const,
+          seqno: 0,
+          balanceRaw: '1500000000',
+          source: 'toncenter' as const,
+        }),
+      emulate: () =>
+        Promise.resolve({
+          ok: true,
+          estimatedFeeRaw: '1000000',
+          balanceChanges: [{ assetId: 'ton', symbol: 'TON', deltaRaw: '-101000000', decimals: 9 }],
+          warnings: [],
+          willBounce: false,
+        }),
+      broadcast: () => Promise.resolve({ messageHash: { hex: 'ab'.repeat(32), base64: 'qquq' } }),
+      resolveDns: (domain: string) => {
+        requested.push(domain);
+        return Promise.resolve(info?.ton.addressRaw ?? null);
+      },
+    };
+    renderShell({ ...makeVault(), manager }, api);
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Send / Sell' }));
+    await user.type(screen.getByLabelText('Recipient'), 'alice.ton');
+    await user.type(screen.getByLabelText('Amount'), '0.1');
+    await user.click(screen.getByRole('button', { name: 'Review transfer' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review transfer' })).toBeInTheDocument();
+    expect(requested).toEqual(['alice.ton']);
+    expect(screen.getByText(/Resolved from/)).toHaveTextContent('alice.ton');
+    expect(screen.getByText(/^0Q[0-9A-Za-z_-]{46}$/)).toBeInTheDocument();
   });
 });

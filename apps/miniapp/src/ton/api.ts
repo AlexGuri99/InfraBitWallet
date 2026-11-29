@@ -54,6 +54,8 @@ export interface SwapAssetPayload {
   kind: 'native' | 'jetton';
   contractAddress: string;
   imageUrl: string | null;
+  /** Provider-supplied USD price when available; never guessed. */
+  priceUsd?: number | null | undefined;
   verified: boolean;
 }
 
@@ -147,6 +149,8 @@ export interface TonReadApi {
     limit: number,
     signal?: AbortSignal,
   ): Promise<TonActivityItem[]>;
+  /** Resolve `name.ton` to a raw address, or null when it is not a wallet record. */
+  resolveDns?(domain: string, network: TonNetwork, signal?: AbortSignal): Promise<string | null>;
 }
 
 type FetchLike = (
@@ -256,6 +260,23 @@ export function createTonReadApi(
       const items = (json as { items?: unknown }).items;
       if (!Array.isArray(items)) throw new TonApiError('bad_response');
       return items as TonActivityItem[];
+    },
+    async resolveDns(domain, network, signal) {
+      const query = new URLSearchParams({ domain, network }).toString();
+      let response: Response;
+      try {
+        response = await fetchImpl(`/api/ton/dns?${query}`, { ...(signal ? { signal } : {}) });
+      } catch {
+        throw new TonApiError('offline');
+      }
+      if (response.status === 404) return null;
+      if (!response.ok) throw new TonApiError('offline');
+      try {
+        const json = (await response.json()) as { address?: unknown };
+        return typeof json.address === 'string' && json.address.length > 0 ? json.address : null;
+      } catch {
+        throw new TonApiError('bad_response');
+      }
     },
     async getWalletState(address, network, signal) {
       const query = new URLSearchParams({ address, network }).toString();

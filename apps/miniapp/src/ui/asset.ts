@@ -24,12 +24,25 @@ export interface AssetView {
   badge: string;
   /** False for chains whose balances are not wired yet. */
   live: boolean;
+  /** Token trust shown in the Home list; native is always verified. */
+  trust: 'verified' | 'unverified' | 'scam';
   testId: string;
 }
 
 /** Native coin display rebrand: the network stays TON, the coin is Gram (GRAM). */
 export function displaySymbol(symbol: string): string {
   return symbol.trim().toUpperCase() === 'TON' ? 'GRAM' : symbol;
+}
+
+/**
+ * Home-only amount formatting: exactly three decimals, with `<0.001` for non-zero dust so it
+ * never renders as `0.000`. Detail views keep the full on-chain precision.
+ */
+export function formatHomeAmount(value: string): string {
+  const numeric = Number.parseFloat(value);
+  if (!Number.isFinite(numeric)) return value;
+  if (numeric !== 0 && Math.abs(numeric) < 0.001) return '<0.001';
+  return numeric.toFixed(3);
 }
 
 export function displayName(name: string, symbol: string): string {
@@ -39,6 +52,15 @@ export function displayName(name: string, symbol: string): string {
 
 export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
   const native = asset.standard === 'native';
+  const unknownJetton =
+    asset.symbol.trim().toUpperCase() === 'JETTON' || asset.name === 'Unknown jetton';
+  const trust: AssetView['trust'] = native
+    ? 'verified'
+    : asset.isScam === true
+      ? 'scam'
+      : unknownJetton
+        ? 'unverified'
+        : 'verified';
   return {
     key: `${asset.id}-${String(index)}`,
     id: asset.id,
@@ -53,6 +75,7 @@ export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
     chain: 'ton',
     badge: native ? 'TON' : 'TON · Jetton',
     live: true,
+    trust,
     testId: native
       ? 'asset-TON'
       : `asset-${asset.symbol.toUpperCase()}${
@@ -76,6 +99,7 @@ export function staticChainAssets(hasTron: boolean, hasEvm: boolean): AssetView[
       chain: 'tron',
       badge: 'TRC-20',
       live: false,
+      trust: 'verified',
       testId: 'asset-TRX',
     },
     {
@@ -91,6 +115,7 @@ export function staticChainAssets(hasTron: boolean, hasEvm: boolean): AssetView[
       chain: 'evm',
       badge: 'ERC-20',
       live: false,
+      trust: 'verified',
       testId: 'asset-ETH',
     },
   ];

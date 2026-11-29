@@ -65,6 +65,8 @@ type Step =
       /** Symbol/decimals frozen at review time so later asset changes can't alter the display. */
       symbol: string;
       decimals: number;
+      /** Original `.ton` name when the recipient was resolved server-side. */
+      domain?: string | undefined;
     }
   | {
       kind: 'sent';
@@ -119,6 +121,9 @@ export function SendScreen({
   const [recipient, setRecipient] = useState(prefill?.recipient ?? '');
   const [amount, setAmount] = useState('');
   const [comment, setComment] = useState('');
+  const [dns, setDns] = useState<{ domain: string; address: string } | null>(null);
+  const [dnsError, setDnsError] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'form' });
@@ -128,14 +133,23 @@ export function SendScreen({
   );
   const usdValue = asset && asset.standard === 'native' ? usdFor(amount, portfolio.priceUsd) : null;
 
-  const validate = (): string | null => {
+  const validate = (resolvedDestination?: string): string | null => {
     if (!asset) return 'No asset selected';
-    if (!isProbablyTonAddress(recipient.trim())) return 'Enter a valid TON address';
-    if (network === 'testnet' && /^[EU]Q/.test(recipient.trim())) {
-      return 'Mainnet-only address. Testnet mode accepts 0Q, kQ or a raw 0: address.';
-    }
-    if (network === 'mainnet' && isTestnetUserFriendlyAddress(recipient.trim())) {
-      return 'Testnet-only address. Mainnet mode accepts UQ, EQ or a raw 0: address.';
+    const typed = recipient.trim();
+    const isDomain = /\.ton$/i.test(typed);
+    const address = resolvedDestination ?? typed;
+    if (!isDomain) {
+      if (!isProbablyTonAddress(typed)) return 'Enter a valid TON address';
+      if (network === 'testnet' && /^[EU]Q/.test(typed)) {
+        return 'Mainnet-only address. Testnet mode accepts 0Q, kQ or a raw 0: address.';
+      }
+      if (network === 'mainnet' && isTestnetUserFriendlyAddress(typed)) {
+        return 'Testnet-only address. Mainnet mode accepts UQ, EQ or a raw 0: address.';
+      }
+    } else if (resolvedDestination === undefined) {
+      return 'Enter a valid .ton name or address';
+    } else if (!isProbablyTonAddress(address)) {
+      return 'The .ton name did not resolve to a wallet';
     }
     const raw = amountFor(asset, amount.trim());
     if (raw === null || raw <= 0n) return 'Enter a positive amount';
@@ -164,7 +178,32 @@ export function SendScreen({
       setError('Signing is temporarily disabled by the operator.');
       return;
     }
-    const invalid = validate();
+    let destination = recipient.trim();
+    let domain: string | undefined;
+    if (/\.ton$/i.test(destination)) {
+      domain = destination.toLowerCase();
+      setResolving(true);
+      try {
+        const resolved =
+          dns?.domain === domain
+            ? dns.address
+            : await (api.resolveDns?.(domain, network) ?? Promise.resolve(null));
+        if (!resolved) {
+          setDnsError('This .ton name does not resolve to a wallet.');
+          setError('This .ton name does not resolve to a wallet.');
+          return;
+        }
+        setDns({ domain, address: resolved });
+        setDnsError(null);
+        destination = resolved;
+      } catch {
+        setError('Could not resolve the .ton name. Try again.');
+        return;
+      } finally {
+        setResolving(false);
+      }
+    }
+    const invalid = validate(destination);
     if (invalid) {
       setError(invalid);
       return;
@@ -189,7 +228,6 @@ export function SendScreen({
         if (!signed.ok) return Promise.reject(new Error(signed.error));
         return Promise.resolve(signed.signature);
       };
-      const destination = recipient.trim();
       const isNative = asset.standard === 'native';
       const built = isNative
         ? await buildTonTransfer(
@@ -230,6 +268,7 @@ export function SendScreen({
         emulation,
         symbol: displaySymbol(asset.symbol),
         decimals: asset.decimals,
+        ...(domain ? { domain } : {}),
       });
     } catch {
       setError('Could not build or emulate the transfer. Nothing was sent.');
@@ -319,8 +358,13 @@ export function SendScreen({
                 {t('send.recipient')}
               </p>
               <code className="mt-1 block break-all font-mono text-[12.5px] text-ink">
-                {displayTonAddress(decoded.recipient, network, decoded.bounce)}
+                {displayTonAddress(decoded.recipient, network, false)}
               </code>
+              {step.domain ? (
+                <p className="mt-1 text-[11.5px] text-ink-muted">
+                  Resolved from <span className="font-mono">{step.domain}</span>
+                </p>
+              ) : null}
             </div>
             <div className="h-px bg-hairline" />
             <div>
@@ -435,12 +479,25 @@ export function SendScreen({
             value={recipient}
             onChange={(event) => {
               setRecipient(event.target.value);
+              setDns(null);
+              setDnsError(null);
               setError(null);
             }}
             autoComplete="off"
             spellCheck={false}
-            placeholder="0Q… / kQ… / 0:…"
+            placeholder="0Q… / kQ… / 0:… / name.ton"
           />
+          {resolving ? (
+            <p className="px-1 text-[11.5px] text-ink-muted">Resolving .ton name…</p>
+          ) : null}
+          {!resolving && dns && /\.ton$/i.test(recipient.trim()) ? (
+            <p className="px-1 font-mono text-[11.5px] text-ink-2">
+              → {displayTonAddress(dns.address, network, false)}
+            </p>
+          ) : null}
+          {!resolving && dnsError ? (
+            <p className="px-1 text-[11.5px] text-negative">{dnsError}</p>
+          ) : null}
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between px-1">

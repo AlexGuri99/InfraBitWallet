@@ -17,7 +17,7 @@ import {
 } from './asset';
 import { usePreferences } from './preferences';
 import { Card, PhoneFrame, ScreenHeader, SectionHeader, TokenAvatar } from './common';
-import { SendIcon, SwapIcon } from './icons';
+import { ArrowDownIcon, SendIcon, SwapIcon } from './icons';
 
 export function CoinDetailScreen({
   asset,
@@ -26,6 +26,7 @@ export function CoinDetailScreen({
   onBack,
   onDeposit,
   onSend,
+  onSwap,
   onOpenTx,
 }: {
   asset: AssetView;
@@ -34,6 +35,7 @@ export function CoinDetailScreen({
   onBack: () => void;
   onDeposit: () => void;
   onSend: (asset: AssetView) => void;
+  onSwap: (asset: AssetView) => void;
   onOpenTx: (item: TonActivityItem) => void;
 }) {
   const { guard, masked } = usePreferences();
@@ -84,14 +86,22 @@ export function CoinDetailScreen({
           </div>
         </section>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {(
             [
               {
                 id: 'receive',
                 label: 'Receive',
-                icon: <SwapIcon size={19} />,
+                icon: <ArrowDownIcon size={19} />,
                 run: onDeposit,
+              },
+              {
+                id: 'swap',
+                label: 'Swap',
+                icon: <SwapIcon size={19} />,
+                run: () => {
+                  onSwap(asset);
+                },
               },
               {
                 id: 'send',
