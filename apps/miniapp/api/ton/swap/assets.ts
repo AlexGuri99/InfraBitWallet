@@ -5,12 +5,16 @@
  * directly (CSP `connect-src 'self'`), and provider errors are clean.
  */
 import {
+  getTonPortfolio,
   guardTonRequest,
   loadServerConfig,
+  mergeHeldAssets,
+  normalizeTonAddress,
   ProviderError,
   readTonNetwork,
   SwapError,
   SwapService,
+  type SwapAsset,
 } from '@onezerowallet/api';
 
 interface ApiRequest {
@@ -53,8 +57,32 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
   try {
-    const assets = await new SwapService({ config: loaded.config }).assets();
-    send(res, 200, { network, assets });
+    const service = new SwapService({ config: loaded.config });
+    const base = await service.assets();
+    // Optional: keep the user's own jettons selectable even if they are not "essential".
+    const wallet = normalizeTonAddress(first(req.query?.['address']));
+    const held: SwapAsset[] = [];
+    if (wallet) {
+      try {
+        const portfolio = await getTonPortfolio(wallet, network, { config: loaded.config });
+        for (const asset of portfolio.assets) {
+          if (asset.standard !== 'jetton') continue;
+          held.push({
+            id: asset.id,
+            symbol: asset.symbol,
+            name: asset.name,
+            decimals: asset.decimals,
+            kind: 'jetton',
+            contractAddress: asset.id,
+            imageUrl: null,
+            verified: true,
+          });
+        }
+      } catch {
+        // Holdings are best-effort; the curated list still renders.
+      }
+    }
+    send(res, 200, { network, assets: mergeHeldAssets(base, held) });
   } catch (error) {
     if (error instanceof ProviderError) {
       send(res, 502, { error: 'upstream_unavailable' });

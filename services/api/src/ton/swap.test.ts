@@ -1,7 +1,14 @@
 /** STON.fi swap proxy tests with a mocked upstream (no network, no keys). */
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertReferralFeeBps, minReceivedRaw, SWAP_FEE_BPS } from '@onezerowallet/swap-ton';
-import { SwapError, SwapService } from './swap.js';
+import { clearCache } from './cache.js';
+import {
+  MAINNET_USDT_ADDRESS,
+  MAX_SWAP_ASSETS,
+  NATIVE_TON_ADDRESS,
+  SwapError,
+  SwapService,
+} from './swap.js';
 import type { FetchLike } from './http.js';
 import type { ServerConfig } from '../config.js';
 
@@ -24,6 +31,7 @@ const CONFIG: ServerConfig = {
 interface Call {
   url: string;
   method: string;
+  body: string | undefined;
 }
 
 function simulated(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -65,7 +73,7 @@ function mock(
 ) {
   const calls: Call[] = [];
   const fetchImpl: FetchLike = (url, init) => {
-    calls.push({ url, method: init?.method ?? 'GET' });
+    calls.push({ url, method: init?.method ?? 'GET', body: init?.body });
     const res = handler(url, init?.method ?? 'GET');
     return Promise.resolve({
       ok: res.ok,
@@ -255,64 +263,219 @@ describe('fail-closed behaviour', () => {
 });
 
 describe('assets', () => {
-  it('keeps swappable assets, drops blacklisted/deprecated ones and puts native first', async () => {
+  const MAINNET: ServerConfig = {
+    provider: 'toncenter',
+    network: 'mainnet',
+    requireTelegramAuth: false,
+    stonApiBaseUrl: 'https://ston.test',
+  };
+
+  function assetList(): unknown[] {
+    const junk = Array.from({ length: 70 }, (_, index) => ({
+      contract_address: `0:${(index + 16).toString(16).padStart(64, '0')}`,
+      symbol: `JUNK${String(index)}`,
+      decimals: 9,
+      kind: 'Jetton',
+      blacklisted: false,
+      deprecated: false,
+      community: false,
+      image_url: null,
+    }));
+    return [
+      {
+        contract_address: MAINNET_USDT_ADDRESS,
+        symbol: 'USD₮',
+        display_name: 'Tether USD',
+        decimals: 6,
+        kind: 'Jetton',
+        blacklisted: false,
+        deprecated: false,
+        community: false,
+        image_url: 'https://example.test/usdt.png',
+      },
+      {
+        contract_address: NATIVE_TON_ADDRESS,
+        symbol: 'GRAM',
+        display_name: 'Gram',
+        decimals: 9,
+        kind: 'Ton',
+        blacklisted: false,
+        deprecated: false,
+        community: false,
+        image_url: null,
+      },
+      {
+        contract_address: USER,
+        symbol: 'SCAM',
+        decimals: 9,
+        kind: 'Jetton',
+        blacklisted: true,
+        deprecated: false,
+        community: true,
+      },
+      {
+        contract_address: REFERRAL,
+        symbol: 'COMMUNITY',
+        decimals: 9,
+        kind: 'Jetton',
+        blacklisted: false,
+        deprecated: false,
+        community: true,
+      },
+      {
+        contract_address: PTON_MASTER,
+        symbol: 'OLD',
+        decimals: 9,
+        kind: 'Jetton',
+        blacklisted: false,
+        deprecated: true,
+        community: false,
+      },
+      { contract_address: JETTON, symbol: 'X', decimals: 9, kind: 'NotAnAsset' },
+      ...junk,
+    ];
+  }
+
+  beforeEach(() => {
+    clearCache();
+  });
+
+  it('queries essential assets, caps the list and puts native + canonical USDT first', async () => {
+    const { fetchImpl, calls } = mock(() => ({
+      ok: true,
+      status: 200,
+      body: { asset_list: assetList() },
+    }));
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.method).toBe('POST');
+    expect(calls[0]?.url).toContain('/v1/assets/query');
+    // Live-verified tag query; `asset_tag == 'essential'` answers HTTP 500 upstream.
+    const sent: unknown = JSON.parse(calls[0]?.body ?? '{}');
+    expect(sent).toMatchObject({
+      condition: 'asset:essential | asset:popular',
+      limit: MAX_SWAP_ASSETS,
+      offset: 0,
+    });
+
+    expect(assets.length).toBe(MAX_SWAP_ASSETS);
+    expect(assets[0]).toMatchObject({ kind: 'native', id: 'native', symbol: 'GRAM', decimals: 9 });
+    expect(assets[1]).toMatchObject({ kind: 'jetton', contractAddress: MAINNET_USDT_ADDRESS });
+    expect(assets.map((asset) => asset.symbol)).not.toContain('SCAM');
+    expect(assets.map((asset) => asset.symbol)).not.toContain('COMMUNITY');
+    expect(assets.map((asset) => asset.symbol)).not.toContain('OLD');
+    expect(assets.every((asset) => asset.verified)).toBe(true);
+
+    // The whole response is well under the 30 kB budget.
+    expect(JSON.stringify({ assets }).length).toBeLessThan(30_000);
+  });
+
+  it('falls back to the full list but still filters, caps and keeps the essentials', async () => {
+    const { fetchImpl, calls } = mock((url) =>
+      url.includes('/v1/assets/query')
+        ? { ok: false, status: 500, body: {} }
+        : { ok: true, status: 200, body: { asset_list: assetList() } },
+    );
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+
+    expect(calls.map((call) => call.url.split('?')[0])).toEqual([
+      'https://ston.test/v1/assets/query',
+      'https://ston.test/v1/assets',
+    ]);
+    expect(assets[0]?.kind).toBe('native');
+    expect(assets[1]?.contractAddress).toBe(MAINNET_USDT_ADDRESS);
+    expect(assets.length).toBe(MAX_SWAP_ASSETS);
+  });
+
+  it('synthesizes the essentials when the provider omits them', async () => {
     const { fetchImpl } = mock(() => ({
       ok: true,
       status: 200,
-      body: {
-        asset_list: [
-          {
-            contract_address: JETTON,
-            symbol: 'USDT',
-            display_name: 'Tether USD',
-            decimals: 6,
-            kind: 'Jetton',
-            blacklisted: false,
-            deprecated: false,
-            community: false,
-            image_url: 'https://example.test/usdt.png',
-          },
-          {
-            contract_address: NATIVE,
-            symbol: 'GRAM',
-            display_name: 'Gram',
-            decimals: 9,
-            kind: 'Ton',
-            blacklisted: false,
-            deprecated: false,
-            community: false,
-            image_url: null,
-          },
-          {
-            contract_address: USER,
-            symbol: 'SCAM',
-            decimals: 9,
-            kind: 'Jetton',
-            blacklisted: true,
-            deprecated: false,
-            community: true,
-          },
-          {
-            contract_address: REFERRAL,
-            symbol: 'OLD',
-            decimals: 9,
-            kind: 'Jetton',
-            blacklisted: false,
-            deprecated: true,
-            community: false,
-          },
-          { contract_address: PTON_MASTER, symbol: 'X', decimals: 9, kind: 'NotAnAsset' },
-        ],
-      },
+      body: { asset_list: [{ ...(assetList()[6] as object) }] },
     }));
-    const assets = await new SwapService({ config: CONFIG, fetchImpl }).assets();
-    expect(assets.map((asset) => asset.symbol)).toEqual(['GRAM', 'USDT']);
-    expect(assets[0]).toMatchObject({ kind: 'native', id: 'native', decimals: 9 });
+    const assets = await new SwapService({ config: MAINNET, fetchImpl }).assets();
+    expect(assets[0]).toMatchObject({ kind: 'native', symbol: 'TON', decimals: 9 });
     expect(assets[1]).toMatchObject({
       kind: 'jetton',
-      id: JETTON,
-      verified: true,
+      contractAddress: MAINNET_USDT_ADDRESS,
+      symbol: 'USDT',
       decimals: 6,
     });
+  });
+
+  it('caches the curated list per network', async () => {
+    const { fetchImpl, calls } = mock(() => ({
+      ok: true,
+      status: 200,
+      body: { asset_list: assetList() },
+    }));
+    const service = new SwapService({ config: MAINNET, fetchImpl });
+    await service.assets();
+    await service.assets();
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe('quote failure classification & diagnostics', () => {
+  it('answers no_route immediately on a 4xx and logs only safe fields', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { fetchImpl, calls } = mock(() => ({ ok: false, status: 404, body: {} }));
+    await expect(
+      new SwapService({ config: CONFIG, fetchImpl }).quote(QUOTE_REQUEST),
+    ).rejects.toMatchObject({ code: 'no_route' });
+
+    expect(calls).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).toContain('stage=simulate');
+    expect(message).toContain('status=404');
+    expect(message).toContain('code=no_route');
+    expect(message).toMatch(/ms=\d+/);
+    expect(message).not.toContain(NATIVE);
+    expect(message).not.toContain(JETTON);
+    expect(message).not.toContain(USER);
+    warn.mockRestore();
+  });
+
+  it('classifies 400/422 as no_route and 5xx as swap_unavailable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const cases = [
+      [400, 'no_route'],
+      [422, 'no_route'],
+      [500, 'swap_unavailable'],
+      [502, 'swap_unavailable'],
+    ] as const;
+    for (const [status, code] of cases) {
+      const { fetchImpl } = mock(() => ({ ok: false, status, body: {} }));
+      await expect(
+        new SwapService({ config: CONFIG, fetchImpl }).quote(QUOTE_REQUEST),
+      ).rejects.toMatchObject({ code });
+    }
+    warn.mockRestore();
+  });
+
+  it('sends exactly one simulate request (no asset/pool download inside the quote)', async () => {
+    const { fetchImpl, calls } = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    await new SwapService({ config: CONFIG, fetchImpl }).quote(QUOTE_REQUEST);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain('/v1/swap/simulate');
+  });
+
+  it('builds the documented DEX v2 simulate parameters', async () => {
+    const { fetchImpl, calls } = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    await new SwapService({
+      config: { ...CONFIG, stonReferralAddress: REFERRAL },
+      fetchImpl,
+    }).quote(QUOTE_REQUEST);
+
+    const url = new URL(calls[0]?.url ?? '');
+    expect(url.searchParams.get('offer_address')).toBe(NATIVE);
+    expect(url.searchParams.get('ask_address')).toBe(JETTON);
+    expect(url.searchParams.get('units')).toBe('1000000000');
+    expect(url.searchParams.get('slippage_tolerance')).toBe('0.01');
+    expect(url.searchParams.get('dex_v2')).toBe('true');
+    expect(url.searchParams.get('referral_fee_bps')).toBe('35');
+    expect(url.searchParams.get('referral_address')).toBe(REFERRAL);
   });
 });

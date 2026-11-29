@@ -580,3 +580,18 @@ because the payload HMAC was keyed with the HEX TEXT of `secret_key` instead of 
 | One-line 401 diagnostics: route path + reason code only, never initData/user/token          | DONE   | `api-guard.ts`, `api-guard.test.ts`                                           |
 | `TELEGRAM_BOT_TOKEN` trimmed; one surrounding quote pair stripped with a value-free warning | DONE   | `config.ts`, `config.test.ts`                                                 |
 | Tests: independent spec signer, full Vercel adapter → guard → verifier path, regression     | DONE   | `auth.test.ts`, `api-guard.test.ts`, `apps/miniapp/api/ton/portfolio.test.ts` |
+
+---
+
+### P10.3: Swap assets/quotes — payload, pair default and no-route (2026-11-29)
+
+Branch `fix/swap-assets-and-quote`. Trade froze on a 3.9 MB asset dump and quotes 503'd after ~8 s.
+
+| Area                                                                                                   | Status | Evidence                                         |
+| ------------------------------------------------------------------------------------------------------ | ------ | ------------------------------------------------ |
+| Assets use `POST /v1/assets/query` (essential tag, limit 50), filtered and cached 5 min                | DONE   | `services/api/src/ton/swap.ts`                   |
+| Native TON + canonical mainnet USDT always first; user-held jettons appended                           | DONE   | `swap.ts`, `apps/miniapp/api/ton/swap/assets.ts` |
+| Response capped at 50 assets and < 30 kB (asserted in tests)                                           | DONE   | `swap.test.ts`                                   |
+| Trade: loading selectors, 50-option UI cap, USDT-by-address default, 350 ms debounce, abortable quotes | DONE   | `ui/trade.tsx`, `ui/trade-defaults.ts`           |
+| Quote: 400/404/422 → fast `no_route` (404), 5xx/timeout → `swap_unavailable` (503)                     | DONE   | `swap.ts`, `apps/miniapp/api/ton/swap/quote.ts`  |
+| One safe `console.warn` per quote failure (`stage`, `status`, `ms`, `code` only)                       | DONE   | `swap.ts`, `swap.test.ts`                        |

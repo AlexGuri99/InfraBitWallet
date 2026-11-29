@@ -981,3 +981,19 @@ Rejections log exactly one line with the route path and a reason code (`missing_
 user payload and bot token are never logged. `TELEGRAM_BOT_TOKEN` is trimmed and one pair of
 surrounding quotes is stripped with a value-free warning, since a quoted token silently changes
 the HMAC key.
+
+## Decision: curated swap assets and fast no-route answers (2026-11-29)
+
+`GET /v1/assets` returned a ~3.9 MB list that the Mini App dumped into two native `<select>`
+controls, freezing Trade. The service now queries `POST /v1/assets/query` with an essential-tag
+condition and a hard limit of 50, filters community/blacklisted/deprecated listings server-side,
+pins native TON and canonical mainnet USDT first (matched by address because STON.fi labels them
+GRAM and USD₮), appends the user's own jettons, and caches the result for 5 minutes. The response
+is capped at 50 compact records (< 30 kB, asserted in tests); if the query endpoint changes shape
+the service falls back to filtering the full list.
+
+Quote failures are now classified: a 400/404/422 from `POST /v1/swap/simulate` means no pool or
+route and returns `404 { error: "no_route" }` immediately instead of waiting out the 8 s timeout
+and reporting `503 swap_unavailable`. Each failure logs one line with `stage`, `status`, `ms` and
+`code` — never addresses or initData. The UI defaults "You Buy" to canonical USDT by address
+(never the sell side), debounces input 350 ms and aborts superseded quotes.
