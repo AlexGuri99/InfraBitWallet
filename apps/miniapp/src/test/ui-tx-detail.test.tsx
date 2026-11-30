@@ -5,14 +5,16 @@
  */
 import { describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
-import { toTestnetDisplayAddress, type TonActivityItem } from '@onezerowallet/chain-ton';
+import { toTestnetDisplayAddress } from '@onezerowallet/chain-ton';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import { TxDetailScreen } from '../ui/tx-detail';
 import { renderWithProviders } from './ui-helpers';
 
 const RAW_RECIPIENT = '0:debd442a01d7562dfa3f37c44d9d420e39aa2ef4f9f7a402ed1e3b9c0e389287';
 
-const PENDING: TonActivityItem = {
+const PENDING: ChainActivityItem = {
   id: 'pending-ab12',
+  chainId: 'ton',
   direction: 'out',
   standard: 'native',
   symbol: 'TON',

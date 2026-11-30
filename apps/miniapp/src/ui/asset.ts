@@ -4,9 +4,8 @@
  * Values come straight from the same-origin read proxy; nothing here invents a price. Static
  * TRON/EVM rows render an em dash until the multichain read layer exists.
  */
-import type { TonActivityItem, TonAssetBalance } from '@onezerowallet/chain-ton';
-
-export type ChainKey = 'ton' | 'tron' | 'evm';
+import type { ChainActivityItem, ChainId } from '@onezerowallet/core';
+import type { TonAssetBalance } from '@onezerowallet/chain-ton';
 
 export interface AssetView {
   key: string;
@@ -20,7 +19,8 @@ export interface AssetView {
   balance: string;
   usdValue: number | null;
   jettonWalletAddress?: string | undefined;
-  chain: ChainKey;
+  /** ChainId-tagged so unified portfolio lists can merge chains without a refactor. */
+  chain: ChainId;
   badge: string;
   /** False for chains whose balances are not wired yet. */
   live: boolean;
@@ -82,44 +82,6 @@ export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
           asset.symbol.toUpperCase() === 'USDT' ? '' : `-${String(index)}`
         }`,
   };
-}
-
-export function staticChainAssets(hasTron: boolean, hasEvm: boolean): AssetView[] {
-  const rows: AssetView[] = [
-    {
-      key: 'trx',
-      id: 'trx',
-      symbol: 'TRX',
-      name: 'TRON',
-      decimals: 6,
-      standard: 'tron',
-      balanceRaw: '0',
-      balance: '—',
-      usdValue: null,
-      chain: 'tron',
-      badge: 'TRC-20',
-      live: false,
-      trust: 'verified',
-      testId: 'asset-TRX',
-    },
-    {
-      key: 'eth',
-      id: 'eth',
-      symbol: 'ETH',
-      name: 'Ethereum',
-      decimals: 18,
-      standard: 'evm',
-      balanceRaw: '0',
-      balance: '—',
-      usdValue: null,
-      chain: 'evm',
-      badge: 'ERC-20',
-      live: false,
-      trust: 'verified',
-      testId: 'asset-ETH',
-    },
-  ];
-  return rows.filter((row) => (row.chain === 'tron' ? hasTron : hasEvm));
 }
 
 export function shortAddress(value: string, head = 4, tail = 4): string {
@@ -192,11 +154,11 @@ export function fullTimestamp(timestamp: number): string {
 
 export interface ActivityGroup {
   label: string;
-  items: TonActivityItem[];
+  items: ChainActivityItem[];
 }
 
 /** Most-recent-first grouping with a centred date label. */
-export function groupActivity(items: TonActivityItem[], now: Date = new Date()): ActivityGroup[] {
+export function groupActivity(items: ChainActivityItem[], now: Date = new Date()): ActivityGroup[] {
   const groups: ActivityGroup[] = [];
   for (const item of items) {
     const label = dateLabel(item.timestamp, now);
@@ -209,14 +171,14 @@ export function groupActivity(items: TonActivityItem[], now: Date = new Date()):
 
 export type ActivityKind = 'in' | 'out' | 'swap' | 'bounce' | 'pending';
 
-export function activityKind(item: TonActivityItem): ActivityKind {
+export function activityKind(item: ChainActivityItem): ActivityKind {
   if (item.isBounce === true) return 'bounce';
   if (item.status === 'pending') return 'pending';
   if (item.direction === 'in') return 'in';
   return 'out';
 }
 
-export function activityStatusLabel(item: TonActivityItem): string {
+export function activityStatusLabel(item: ChainActivityItem): string {
   const kind = activityKind(item);
   if (kind === 'bounce') return 'Bounced';
   if (kind === 'pending') return 'Pending';

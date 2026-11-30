@@ -631,3 +631,25 @@ Branch `feat/mainnet-pr2-pricing-and-polish`.
 | `.ton` DNS: authenticated `/api/ton/dns` (TonAPI → TON Center), Send form + Review display | DONE     | `ton/dns.ts`, `api/ton/dns.ts`, `ui/send.tsx`                                             |
 | Coin Detail: Receive ↓ icon, working Swap action with Trade prefill                        | DONE     | `ui/coin-detail.tsx`, `ui/trade.tsx`, `wallet-shell.tsx`                                  |
 | Wallet V4R2 import/signing                                                                 | DEFERRED | Needs wallet-version persistence through seal/session and every builder; see DECISIONS.md |
+
+---
+
+### P13: Multichain foundation + navigation cleanup (PR 3, 2026-11-30)
+
+Branch `feat/pr3-multichain-foundation`. Foundation only: TON remains the sole enabled chain and
+no live BTC/ETH/SOL/XRP flows were added. V4R2 import/signing stays deferred.
+
+| Area                                                                                   | Status   | Evidence                                                    |
+| -------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------- |
+| Bottom tab bar removed; Settings is a Home header gear (`aria-label="Settings"`)       | DONE     | `ui/nav.tsx`, `ui/home.tsx`, `ui/wallet-shell.tsx`          |
+| Settings gains a `< Back` pill; Home/Activity use safe-area bottom padding             | DONE     | `ui/wallet.tsx`, `ui/home.tsx`                              |
+| Playwright/unit tests navigate via the gear (Chromium + WebKit)                        | DONE     | `e2e/design.spec.ts`, `e2e/onboarding.spec.ts`, `ui-*.test` |
+| Multichain derivation: TON (identical), TRON, EVM, SOL, BTC (BIP-84), XRP              | DONE     | `crypto-vault/src/multichain.ts`, `multichain.test.ts`      |
+| `supportedChains` in public account metadata; `ton-native-only` throws typed error     | DONE     | `session.ts`, `multichain.test.ts`                          |
+| Zeroizing helpers (`withDerivedChainKey`, `derivePublicChainKey`)                      | DONE     | `multichain.ts`, `multichain.test.ts`                       |
+| `ChainAdapter`/`ChainMetadata`/`ChainRegistry` in core                                 | DONE     | `core/src/chain.ts`, `chain.test.ts`                        |
+| `TonChainAdapter` wrapping live TON builders, fail-closed dependencies                 | DONE     | `chain-ton/src/adapter.ts`, `adapter.test.ts`               |
+| Mini App consumes `ChainId`-tagged assets/activity via the registry (TON only enabled) | DONE     | `ui/chains.ts`, `ui/asset.ts`, `ui/wallet-shell.tsx`        |
+| `/api/ton/*` unchanged (`private, no-store`); CSP unchanged                            | DONE     | `apps/miniapp/api/ton/**`, `vercel.json`                    |
+| Architecture note                                                                      | DONE     | `docs/MULTICHAIN.md`                                        |
+| Wallet V4R2 import/signing                                                             | DEFERRED | See DECISIONS.md                                            |

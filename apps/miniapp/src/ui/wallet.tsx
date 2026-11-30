@@ -13,7 +13,7 @@ import type { BiometryApi } from '../adapters/biometry';
 import { t } from '../i18n';
 import { secretHolder } from '../vault/secret-holder';
 import { useFullscreenControl } from '../telegram/fullscreen';
-import { Button, Card, ErrorText, Field, Notice, PhoneFrame, Sheet } from './common';
+import { BackButton, Button, Card, ErrorText, Field, Notice, PhoneFrame, Sheet } from './common';
 import { InfraBitLogo } from './logo';
 import { LegalLinks } from './legal';
 import { AUTO_LOCK_KEY, readPreference, usePreferences } from './preferences';
@@ -209,6 +209,7 @@ export interface SettingsTabProps {
   /** Label of the active wallet. */
   walletLabel: string;
   onManageWallets: () => void;
+  onBack: () => void;
   onLock: () => void;
   onReveal: () => void;
   onTestBackup: () => void;
@@ -223,6 +224,7 @@ export function SettingsTab({
   balanceUsd,
   walletLabel,
   onManageWallets,
+  onBack,
   onLock,
   onReveal,
   onTestBackup,
@@ -405,8 +407,11 @@ export function SettingsTab({
 
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col gap-4 px-4 pb-[96px] pt-4">
-        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
+      <main className="flex flex-1 flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-4">
+        <header className="flex items-center gap-2">
+          <BackButton onClick={onBack} />
+          <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
+        </header>
 
         <section className="flex flex-col items-center gap-2 rounded-[24px] bg-surface px-5 py-5 text-center shadow-card">
           <InfraBitLogo size={64} className="shadow-hero" />

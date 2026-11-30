@@ -10,9 +10,9 @@ import {
   formatChange,
   formatDecimalShort,
   formatUsd,
-  type TonActivityItem,
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -40,6 +40,7 @@ import {
   MoonIcon,
   QrIcon,
   RefreshIcon,
+  SettingsIcon,
   SunIcon,
   SwapIcon,
 } from './icons';
@@ -55,7 +56,7 @@ export interface HomeActions {
   onOpenTrade: () => void;
   onOpenEarn: () => void;
   onOpenCoin: (asset: AssetView) => void;
-  onOpenTx: (item: TonActivityItem) => void;
+  onOpenTx: (item: ChainActivityItem) => void;
   onOpenWallets: () => void;
   onLock: () => void;
   onTabChange: (tab: WalletTab) => void;
@@ -67,7 +68,7 @@ function deltaUsd(portfolio: TonPortfolio): number | null {
   return portfolio.totalUsd - previous;
 }
 
-function StatusBadge({ item }: { item: TonActivityItem }) {
+function StatusBadge({ item }: { item: ChainActivityItem }) {
   const kind = activityKind(item);
   const tone =
     kind === 'in'
@@ -102,8 +103,8 @@ function ActivityRow({
   onOpen,
   guard,
 }: {
-  item: TonActivityItem;
-  onOpen: (item: TonActivityItem) => void;
+  item: ChainActivityItem;
+  onOpen: (item: ChainActivityItem) => void;
   guard: (value: string) => string;
 }) {
   const kind = activityKind(item);
@@ -159,7 +160,7 @@ function ActivityRow({
   );
 }
 
-function relativeStatus(item: TonActivityItem): string {
+function relativeStatus(item: ChainActivityItem): string {
   if (item.status === 'failed') return 'Failed';
   if (item.status === 'pending') return 'Pending';
   return '';
@@ -233,9 +234,11 @@ export interface WalletHomeProps extends HomeActions {
   /** Label of the active wallet (shown in the top-left selector). */
   walletLabel: string;
   portfolio: Load<TonPortfolio>;
-  activity: Load<TonActivityItem[]>;
-  pending: TonActivityItem | null;
+  activity: Load<ChainActivityItem[]>;
+  pending: ChainActivityItem | null;
   assets: AssetView[];
+  /** Native coin symbol from the chain registry (GRAM today), never a hardcoded constant. */
+  nativeSymbol?: string | undefined;
   onRefresh: () => void;
   /** Server-driven feature flags: inert tiles are honestly disabled, not silently broken. */
   swapEnabled?: boolean;
@@ -250,6 +253,7 @@ export function WalletHome({
   activity,
   pending,
   assets,
+  nativeSymbol = 'GRAM',
   onRefresh,
   onOpenWallets,
   onOpenDeposit,
@@ -258,6 +262,7 @@ export function WalletHome({
   onOpenEarn,
   onOpenCoin,
   onOpenTx,
+  onTabChange,
   swapEnabled = true,
   stakingEnabled = true,
 }: WalletHomeProps) {
@@ -277,17 +282,17 @@ export function WalletHome({
     if (portfolio.state === 'error') return '—';
     if (masked) return '••••';
     if (currency === 'GRAM') {
-      return `${formatDecimalShort(portfolio.value.balanceRaw, 9, 4)} GRAM`;
+      return `${formatDecimalShort(portfolio.value.balanceRaw, 9, 4)} ${nativeSymbol}`;
     }
     return formatUsd(portfolio.value.totalUsd);
-  }, [portfolio, masked, currency]);
+  }, [portfolio, masked, currency, nativeSymbol]);
 
   const secondary = useMemo(() => {
     if (!portfolioReady) {
       return portfolio.state === 'error' ? t('home.offlineShort') : t('home.syncing');
     }
-    return `${formatDecimalShort(portfolioReady.balanceRaw, 9, 4)} GRAM`;
-  }, [portfolioReady, portfolio.state]);
+    return `${formatDecimalShort(portfolioReady.balanceRaw, 9, 4)} ${nativeSymbol}`;
+  }, [portfolioReady, portfolio.state, nativeSymbol]);
 
   const deltaTone =
     change === null || change === 0
@@ -319,7 +324,7 @@ export function WalletHome({
   const groups = groupActivity(allItems);
 
   return (
-    <div className="screen-enter flex flex-col pb-24">
+    <div className="screen-enter flex flex-col pb-[calc(env(safe-area-inset-bottom)+16px)]">
       <header className="flex items-center justify-between gap-2 px-4 py-3">
         <h1 className="sr-only">{t('app.name')}</h1>
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -384,6 +389,17 @@ export function WalletHome({
           >
             <QrIcon size={18} />
           </button>
+          <button
+            type="button"
+            data-testid="open-settings"
+            onClick={() => {
+              onTabChange('settings');
+            }}
+            aria-label="Settings"
+            className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-surface text-ink shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+          >
+            <SettingsIcon size={18} />
+          </button>
         </div>
       </header>
 
@@ -415,7 +431,7 @@ export function WalletHome({
               aria-label={`Display currency: ${currency}. Tap to change.`}
               className="pressable flex items-center gap-1 rounded-full bg-hero-pill px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.02em] text-hero-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-hero-ink"
             >
-              {currency}
+              {currency === 'GRAM' ? nativeSymbol : currency}
               <ChevronDownIcon size={13} />
             </button>
             <button

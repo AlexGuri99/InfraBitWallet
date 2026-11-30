@@ -4,20 +4,22 @@
  * Data comes only from the same-origin `/api/ton/*` proxy. The shell keeps no secret — only the
  * vault manager it was handed and public chain data.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VaultManager } from '@onezerowallet/crypto-vault';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import {
   filterActivity,
   formatDecimal,
+  toChainActivityItem,
   type DecodedSignedTransfer,
-  type TonActivityItem,
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
 import type { AssetView } from './asset';
 import { tonAssetView } from './asset';
 import type { Load } from './home';
 import { WalletHome } from './home';
-import { BottomNav, type WalletTab } from './nav';
+import type { WalletTab } from './nav';
+import { createChainRegistry, primaryChain } from './chains';
 import { PhoneFrame } from './common';
 import { DepositScreen } from './deposit';
 import { SendScreen, type SendPrefill } from './send';
@@ -48,17 +50,21 @@ type Route =
   | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
-  | { kind: 'tx'; item: TonActivityItem };
+  | { kind: 'tx'; item: ChainActivityItem };
 
-function placeholderAssets(state: 'loading' | 'error'): AssetView[] {
+function placeholderAssets(
+  state: 'loading' | 'error',
+  nativeSymbol: string,
+  nativeDecimals: number,
+): AssetView[] {
   const mark = state === 'error' ? '—' : '…';
   const rows: AssetView[] = [
     {
       key: 'placeholder-ton',
       id: 'ton',
-      symbol: 'GRAM',
+      symbol: nativeSymbol,
       name: 'Gram',
-      decimals: 9,
+      decimals: nativeDecimals,
       standard: 'native',
       balanceRaw: '0',
       balance: mark,
@@ -114,6 +120,10 @@ function WalletShellContent({
 }) {
   const [, setWalletVersion] = useState(0);
   const network = tonConfig.network;
+  // Chains are looked up through the registry; TON is the only enabled adapter in PR 3.
+  const registry = useMemo(() => createChainRegistry(network), [network]);
+  const chainMetadata = primaryChain(registry)?.metadata;
+  const nativeSymbol = chainMetadata?.nativeSymbol ?? 'GRAM';
   const session = manager.getSession();
   const info = session?.getPublicInfo(0) ?? null;
   const tonAddress = info ? activeTonAddress(info.ton, network) : '';
@@ -122,8 +132,8 @@ function WalletShellContent({
   const toast = useToast();
   const [route, setRoute] = useState<Route>({ kind: 'root' });
   const [portfolio, setPortfolio] = useState<Load<TonPortfolio>>({ state: 'loading' });
-  const [activity, setActivity] = useState<Load<TonActivityItem[]>>({ state: 'loading' });
-  const [pending, setPending] = useState<TonActivityItem | null>(null);
+  const [activity, setActivity] = useState<Load<ChainActivityItem[]>>({ state: 'loading' });
+  const [pending, setPending] = useState<ChainActivityItem | null>(null);
   const baselineRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -146,7 +156,10 @@ function WalletShellContent({
     );
     setActivity(
       activityResult.status === 'fulfilled'
-        ? { state: 'ready', value: filterActivity(activityResult.value) }
+        ? {
+            state: 'ready',
+            value: filterActivity(activityResult.value).map(toChainActivityItem),
+          }
         : { state: 'error' },
     );
   }, [api, tonAddress, network]);
@@ -184,7 +197,11 @@ function WalletShellContent({
   // v1 is a focused TON wallet: no TRON/EVM rows (deposit traps are hidden at source).
   const assets: AssetView[] = portfolioReady
     ? portfolioReady.assets.map(tonAssetView)
-    : placeholderAssets(portfolio.state === 'error' ? 'error' : 'loading');
+    : placeholderAssets(
+        portfolio.state === 'error' ? 'error' : 'loading',
+        nativeSymbol,
+        chainMetadata?.nativeDecimals ?? 9,
+      );
   const activityItems = activity.state === 'ready' ? activity.value : [];
 
   const openSend = (prefill: SendPrefill): void => {
@@ -202,8 +219,9 @@ function WalletShellContent({
     baselineRef.current = activity.state === 'ready' ? activity.value.length : 0;
     setPending({
       id: `pending-${decoded.messageHash.hex.slice(0, 12)}`,
+      chainId: 'ton',
       direction: 'out',
-      standard: decoded.asset.type === 'ton' ? 'native' : 'jetton',
+      standard: decoded.asset.type === 'ton' ? 'native' : 'token',
       symbol: submittedAsset.symbol,
       decimals: submittedAsset.decimals,
       amountRaw: submittedAsset.amountRaw ?? decoded.amountRaw,
@@ -220,7 +238,7 @@ function WalletShellContent({
     });
   };
 
-  const findAssetForItem = (item: TonActivityItem): AssetView | undefined =>
+  const findAssetForItem = (item: ChainActivityItem): AssetView | undefined =>
     assets.find(
       (asset) =>
         asset.symbol.toUpperCase() === item.symbol.toUpperCase() &&
@@ -245,6 +263,7 @@ function WalletShellContent({
     return (
       <DepositScreen
         tonAddress={tonAddress}
+        nativeSymbol={nativeSymbol}
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
@@ -361,6 +380,7 @@ function WalletShellContent({
               activity={activity}
               pending={pending}
               assets={assets}
+              nativeSymbol={nativeSymbol}
               onRefresh={() => {
                 void refresh();
               }}
@@ -407,14 +427,15 @@ function WalletShellContent({
           onManageWallets={() => {
             setRoute({ kind: 'wallets' });
           }}
+          onBack={() => {
+            onTabChange('wallet');
+          }}
           onLock={onLock}
           onReveal={onRevealPhrase}
           onTestBackup={onTestBackup}
           onWiped={onWiped}
         />
       ) : null}
-
-      <BottomNav active={tab} onChange={onTabChange} />
     </div>
   );
 }

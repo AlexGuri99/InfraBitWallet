@@ -1018,3 +1018,30 @@ field persisted in the sealed wallet record, threaded through the session/public
 import UI with address preview, and every transfer builder. Shipping it half-wired would let a
 V4R2 user see a V5R1 address or sign with the wrong contract, so the chain-layer prototype was
 reverted and the work is tracked as its own change.
+
+## Decision: multichain foundation and navigation (PR 3, 2026-11-30)
+
+**Status:** Accepted
+
+- **Navigation (Option 1):** the floating 2-tab bottom bar (Wallet / Settings) is removed.
+  Settings is a `36px` gear in the Home header (`aria-label="Settings"`); the Settings screen has
+  a `< Back` pill. The middle action dock is unchanged, and Home/Activity use
+  `calc(env(safe-area-inset-bottom) + 16px)` so the list owns the freed bottom viewport. Rationale:
+  a two-item dock spends 64px of vertical space on a single destination; the header keeps Settings
+  one tap away without the persistent chrome.
+- **Chain contracts live in `packages/core`:** `ChainId`, `ChainFamily`, `ChainCapabilities`,
+  `ChainMetadata`, `ChainAsset`, `ChainActivityItem`, `ChainAdapter`, `ChainRegistry`. Chain
+  packages implement the adapter; UI/API look chains up through the registry. TON is the only
+  enabled adapter (`ui/chains.ts`) until PR 4.
+- **Signing stays delegated:** `ChainSigner.signDigest` is the only signing surface. The TON
+  adapter wraps the existing builders and re-decodes the signed BoC for its local hash; it does not
+  reimplement signing, swaps or staking.
+- **Derivation paths:** TON `m/44'/607'/{account}'` (byte-identical), EVM `m/44'/60'/0'/0/{i}`,
+  SOL `m/44'/501'/{account}'/0'` (Phantom/Solflare standard), BTC `m/84'/0'/0'/0/{i}`, XRP
+  `m/44'/144'/0'/0/{i}`. `ton-native-only` accounts expose `supportedChains: ['ton']` and throw
+  `UnsupportedChainForAccountError` for anything else. The sealed vault format is unchanged, so
+  existing vaults unlock without migration.
+- **Solana vector note:** Trust Wallet derives Solana at `m/44'/501'/0'`; the PR spec requires the
+  Phantom-style `…/0/0'`. The published Trust Wallet vector pins the Ed25519 + base58 pipeline at
+  Trust Wallet's path, and the spec path is cross-checked against an independent Node/OpenSSL
+  derivation.

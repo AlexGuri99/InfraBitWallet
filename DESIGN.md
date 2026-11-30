@@ -8,7 +8,7 @@
   - **Mint Light Mode (Default)**: Soft sage-mint canvas (`#DFF2E6`), pure white elevated cards (`#FFFFFF`), high-contrast canary-yellow hero balance surfaces (`#FFF34C`), and deep obsidian ink (`#111814`).
   - **Forest & Citron Dark Mode**: Deep organic forest-black canvas (`#0A0F0D`), dark moss elevated cards (`#141D19`), luminous electric-citron accents (`#E6F04A`), and crisp off-white ink (`#F2F7F4`).
 - **Clarity & Privacy First**: Financial metrics use strict `tabular-nums` alignment so digits never jitter during live scrubbing, currency switching, or privacy masking.
-- **Tactile Mobile Ergonomics**: Built inside a mobile-first viewport (`max-width: 430px`) with generous corner radii (`20px–28px`), pill controls (`9999px`), subtle spring-like press feedback (`scale(0.97)`), and a floating translucent navigation dock.
+- **Tactile Mobile Ergonomics**: Built inside a mobile-first viewport (`max-width: 430px`) with generous corner radii (`20px–28px`), pill controls (`9999px`), subtle spring-like press feedback (`scale(0.97)`), and header-driven navigation (Settings is a top-right gear; every sub-screen has `< Back`).
 
 ---
 
@@ -18,13 +18,13 @@ All colors are defined as semantic CSS custom properties so components transitio
 
 ### 2.1 Surface & Background Tokens
 
-| Token                    | Mint Light Mode             | Forest Dark Mode         | Usage                                                          |
-| :----------------------- | :-------------------------- | :----------------------- | :------------------------------------------------------------- |
-| `--bg-canvas`            | `#DFF2E6`                   | `#0A0F0D`                | Primary viewport background                                    |
-| `--bg-surface`           | `#FFFFFF`                   | `#141D19`                | Grouped list cards, action docks, input wells                  |
-| `--bg-surface-secondary` | `#F3F9F5`                   | `#1B2722`                | Nested rows, segmented control tracks, chart containers        |
-| `--bg-surface-elevated`  | `#EBF6EF`                   | `#22312A`                | Date pill headers, hover states, secondary buttons             |
-| `--bg-glass`             | `rgba(255, 255, 255, 0.84)` | `rgba(20, 29, 25, 0.84)` | Floating bottom navigation bar (`backdrop-filter: blur(18px)`) |
+| Token                    | Mint Light Mode             | Forest Dark Mode         | Usage                                                         |
+| :----------------------- | :-------------------------- | :----------------------- | :------------------------------------------------------------ |
+| `--bg-canvas`            | `#DFF2E6`                   | `#0A0F0D`                | Primary viewport background                                   |
+| `--bg-surface`           | `#FFFFFF`                   | `#141D19`                | Grouped list cards, action docks, input wells                 |
+| `--bg-surface-secondary` | `#F3F9F5`                   | `#1B2722`                | Nested rows, segmented control tracks, chart containers       |
+| `--bg-surface-elevated`  | `#EBF6EF`                   | `#22312A`                | Date pill headers, hover states, secondary buttons            |
+| `--bg-glass`             | `rgba(255, 255, 255, 0.84)` | `rgba(20, 29, 25, 0.84)` | Translucent sheets and toasts (`backdrop-filter: blur(18px)`) |
 
 ### 2.2 Brand & Accent Tokens
 
@@ -73,13 +73,14 @@ All colors are defined as semantic CSS custom properties so components transitio
 
 ## 4. Layout Architecture & Spatial Grid
 
-- **Viewport Frame**: Centered mobile container (`max-width: 430px`, `min-height: 100dvh`), `16px` horizontal outer padding, `96px` bottom scroll clearance so content never hides behind the floating dock.
+- **Viewport Frame**: Centered mobile container (`max-width: 430px`, `min-height: 100dvh`), `16px` horizontal outer padding, and `calc(env(safe-area-inset-bottom) + 16px)` bottom clearance. There is no floating dock: the Activity list uses the freed bottom viewport.
 - **Card Geometry**:
   - **Connected Hero + Action Dock**: Top hero card (`border-radius: 26px 26px 0 0`) sits flush above the 4-column action dock (`border-radius: 0 0 26px 26px`) with a `1px` subtle seam, visually unifying balance and immediate actions.
   - **Grouped List Containers**: `border-radius: 24px`, `padding: 6px 0`, with `14px 16px` row padding and hairline dividers inset `64px` from the left (aligning with text, not icons).
-- **Floating Bottom Navigation Bar**:
-  - Positioned `fixed` at `bottom: 16px`, centered pill (`border-radius: 9999px`), height `64px`, `padding: 6px`.
-  - Houses 4 equal tabs: **Wallet**, **Market**, **Assistant**, and **Settings**. Active tab receives a solid pill highlight (`--accent-primary` in Dark mode or soft mint-tinted capsule `#E3F5EA` in Light mode).
+- **Header-Driven Navigation (PR 3, Option 1)**:
+  - The floating 4-tab bottom dock was removed. **Settings** is a `36px` gear button (`aria-label="Settings"`) in the Home header's right cluster, so it stays one tap away.
+  - The Settings screen opens with a `< Back` pill that returns to Wallet Home; Home keeps the middle action dock (`Deposit | Send | Trade | Earn`) unchanged.
+  - Market and Assistant remain feature-flagged shells (`ui/features.ts`) and have no live entry point.
 
 ---
 
@@ -88,11 +89,12 @@ All colors are defined as semantic CSS custom properties so components transitio
 ### 5.1 Top Bar (Persistent on Wallet Home)
 
 - **Left**: Wallet Selector Pill showing the **active wallet label** (default `Wallet 1`) with a chevron; tapping it opens **My Wallets** (switch, create, import, rename, remove). The pill's accessible name is `My Wallets — <label>`. Shows an inline `Testnet` badge in Testnet mode.
-- **Right Utility Cluster**: Four `36px × 36px` circular icon buttons, `6px` apart, single-line down to a `360px` viewport (the left wallet-selector pill truncates gracefully):
+- **Right Utility Cluster**: Five `36px × 36px` circular icon buttons, `6px` apart, single-line down to a `360px` viewport (the left wallet-selector pill truncates gracefully):
   1. **Privacy Eye Toggle**: Masks/unmasks all balances and amounts across every screen with `••••`.
   2. **Fullscreen Toggle**: Expands to the 4-corner outward icon (`aria-label="Enter fullscreen"`, `aria-pressed="false"`) and compresses to the inward icon (`aria-label="Exit fullscreen"`, `aria-pressed="true"`). Uses Telegram Mini Apps Bot API 8.0+ `requestFullscreen` / `exitFullscreen` with `fullscreenChanged` / `fullscreenFailed` events, falls back to the standard browser Fullscreen API outside Telegram, and is hidden entirely when neither is supported. Entering fullscreen applies `--app-safe-top` = `max(env(safe-area-inset-top), safeAreaInset.top + contentSafeAreaInset.top)` so the top bar clears the device notch and Telegram's floating controls.
   3. **Theme Switcher**: Toggles between Mint Light Mode and Forest Dark Mode (`data-theme`).
   4. **Quick QR Button**: Opens the Receive / QR sheet directly.
+  5. **Settings Gear** (`aria-label="Settings"`): Opens the Settings screen (replaces the old bottom-nav Settings tab).
 
 ### 5.2 Wallet Home Screen
 

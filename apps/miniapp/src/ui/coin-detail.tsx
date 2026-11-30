@@ -4,7 +4,8 @@
  * Inert previews (fake chart, tokenomics, Buy/Sell) were removed: every action shown here works.
  */
 import { useMemo } from 'react';
-import { formatChange, formatUsd, type TonActivityItem } from '@onezerowallet/chain-ton';
+import { formatChange, formatUsd } from '@onezerowallet/chain-ton';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -30,13 +31,13 @@ export function CoinDetailScreen({
   onOpenTx,
 }: {
   asset: AssetView;
-  activity: TonActivityItem[];
+  activity: ChainActivityItem[];
   change24h?: number | null;
   onBack: () => void;
   onDeposit: () => void;
   onSend: (asset: AssetView) => void;
   onSwap: (asset: AssetView) => void;
-  onOpenTx: (item: TonActivityItem) => void;
+  onOpenTx: (item: ChainActivityItem) => void;
 }) {
   const { guard, masked } = usePreferences();
 
@@ -44,10 +45,10 @@ export function CoinDetailScreen({
     () =>
       activity.filter(
         (item) =>
-          displaySymbol(item.symbol).toUpperCase() === asset.symbol.toUpperCase() &&
-          (asset.chain === 'ton' || asset.standard === 'tron' || asset.standard === 'evm'),
+          item.chainId === asset.chain &&
+          displaySymbol(item.symbol).toUpperCase() === asset.symbol.toUpperCase(),
       ),
-    [activity, asset.symbol, asset.chain, asset.standard],
+    [activity, asset.symbol, asset.chain],
   );
   const groups = groupActivity(filtered);
 

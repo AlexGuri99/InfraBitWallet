@@ -236,7 +236,7 @@ test.describe('onboarding and unlock', () => {
     expect(dump.session).not.toContain(words[0] ?? 'never');
     expect(dump.text).not.toContain(words.join(' '));
 
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Lock Wallet' }).click();
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await page.getByLabel('PIN', { exact: true }).fill('1357');
@@ -347,10 +347,8 @@ test.describe('onboarding and unlock', () => {
     await createToPasscode(page);
     await finishCreate(page);
 
-    await expect(page.getByRole('tab', { name: 'Wallet' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByText('Testnet', { exact: true })).toBeVisible();
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
     await expect(page.getByTestId('asset-TON')).toContainText('Gram');
@@ -497,7 +495,7 @@ test.describe('onboarding and unlock', () => {
     await mockTonApi(page);
     const words = await createToPasscode(page);
     await finishCreate(page);
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
 
     await page.getByRole('button', { name: 'Reveal Phrase' }).click();
     await page.getByLabel('Enter your passcode to continue').fill(PASS);
@@ -513,7 +511,7 @@ test.describe('onboarding and unlock', () => {
     await mockTonApi(page);
     const words = await createToPasscode(page);
     await finishCreate(page);
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: 'Test Backup' }).click();
     await page.getByLabel('Enter your passcode to continue').fill(PASS);
     await page.getByRole('button', { name: 'Test your backup' }).click();
