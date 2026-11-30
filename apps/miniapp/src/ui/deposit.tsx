@@ -11,7 +11,16 @@ import { useToast } from './toast';
 import { Button, Card, PhoneFrame, ScreenHeader, TokenAvatar } from './common';
 import { ChevronRightIcon, CopyIcon, GlobeIcon, PlusIcon, WalletIcon } from './icons';
 
-export function DepositScreen({ tonAddress, onBack }: { tonAddress: string; onBack: () => void }) {
+export function DepositScreen({
+  tonAddress,
+  nativeSymbol = 'GRAM',
+  onBack,
+}: {
+  tonAddress: string;
+  /** Native coin symbol from the chain registry. */
+  nativeSymbol?: string | undefined;
+  onBack: () => void;
+}) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const address = tonAddress;
@@ -86,7 +95,7 @@ export function DepositScreen({ tonAddress, onBack }: { tonAddress: string; onBa
         </section>
 
         <Card className="flex items-center gap-3 p-4">
-          <TokenAvatar symbol="TON" size={40} />
+          <TokenAvatar symbol={nativeSymbol} size={40} />
           <p className="flex-1 text-[12px] leading-relaxed text-ink-2">{t('deposit.sendOnly')}</p>
         </Card>
       </main>

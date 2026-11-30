@@ -40,6 +40,10 @@ onezerowallet/
 
 ### ChainAdapter (per-chain implementation)
 
+The implemented contract lives in `packages/core/src/chain.ts` (with `ChainRegistry`, tagged
+`ChainAsset`/`ChainActivityItem` and `ChainSigner`); see `docs/MULTICHAIN.md` for the full shape,
+derivation paths and rollout order. The historical sketch below is kept for context:
+
 ```typescript
 interface ChainAdapter {
   deriveAccount(mnemonic: string, index: number): Promise<Account>;
@@ -161,6 +165,9 @@ All chains derive from one BIP-39 24-word mnemonic. Verified against SLIP-44 and
 | **TON**      | `m/44'/607'/0'`     | Index is account index (hardened). Addresses derived per TON wallet V5R1 contract. |
 | **TRON**     | `m/44'/195'/0'/0/0` | Standard BIP44: account 0, change 0, address_index 0 for first address.            |
 | **Ethereum** | `m/44'/60'/0'/0/0`  | Standard BIP44: account 0, change 0, address_index 0 for first address.            |
+| **Solana**   | `m/44'/501'/0'/0'`  | SLIP-10 Ed25519; base58 public key is the address (PR 3, not live).                |
+| **Bitcoin**  | `m/84'/0'/0'/0/0`   | BIP-84 native SegWit (PR 3, not live).                                             |
+| **XRP**      | `m/44'/144'/0'/0/0` | BIP-44 secp256k1 (PR 3, not live).                                                 |
 
 Also support importing a legacy TON-native 24-word phrase as a TON-only account.
 

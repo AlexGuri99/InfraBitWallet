@@ -4,7 +4,8 @@
  * Renders exactly the on-chain item: status, hero amount, full counterparty with a dimmed middle,
  * the 64-char hash with a network-appropriate explorer link, and a Repeat action that pre-fills Send.
  */
-import type { TonActivityItem, TonNetwork } from '@onezerowallet/chain-ton';
+import type { TonNetwork } from '@onezerowallet/chain-ton';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import { t } from '../i18n';
 import {
   activityKind,
@@ -62,10 +63,10 @@ export function TxDetailScreen({
   onBack,
   onRepeat,
 }: {
-  item: TonActivityItem;
+  item: ChainActivityItem;
   network: TonNetwork;
   onBack: () => void;
-  onRepeat: (item: TonActivityItem) => void;
+  onRepeat: (item: ChainActivityItem) => void;
 }) {
   const { guard } = usePreferences();
   const toast = useToast();

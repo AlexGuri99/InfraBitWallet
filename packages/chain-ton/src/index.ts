@@ -64,3 +64,6 @@ export type {
   DecodedSignedTransfer,
   BuiltTransfer,
 } from './wallet.js';
+
+export { TonChainAdapter, TON_CHAIN_ID, toChainAsset, toChainActivityItem } from './adapter.js';
+export type { TonChainAdapterOptions, TonTransferContext } from './adapter.js';

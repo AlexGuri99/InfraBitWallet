@@ -210,6 +210,7 @@ describe('mainnet network wiring', () => {
       <TxDetailScreen
         item={{
           id: 'tx-mainnet',
+          chainId: 'ton',
           direction: 'in',
           standard: 'native',
           symbol: 'TON',

@@ -26,6 +26,7 @@
 import type { StorageAdapter } from './storage';
 import { STORAGE_KEYS } from './storage';
 import { deriveTonKey, deriveTronKey, deriveEvmKey } from './derivation';
+import { supportedChainsForAccountType, type DerivableChain } from './multichain';
 import { toBase58TronAddress, toEip55Address, tonAddressesFromPublicKey } from './address';
 import type { AccountType } from './account-type';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -52,6 +53,11 @@ export type Chain = 'ton' | 'tron' | 'evm';
 export interface PublicAccountInfo {
   accountIndex: number;
   accountType: AccountType;
+  /**
+   * Chains this account type can derive, read-only and non-secret. `ton-native-only` is always
+   * `['ton']`; a BIP-39 multichain account derives every supported chain.
+   */
+  supportedChains: readonly DerivableChain[];
   ton: {
     path: string;
     publicKeyHex: string;
@@ -240,6 +246,7 @@ function publicInfoFor(
   const info: PublicAccountInfo = {
     accountIndex,
     accountType,
+    supportedChains: supportedChainsForAccountType(accountType),
     ton: {
       path: ton.path,
       publicKeyHex: ton.publicKeyHex,

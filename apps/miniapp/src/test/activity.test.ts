@@ -3,12 +3,13 @@
  * A fixed `now` keeps the assertions independent of the wall clock.
  */
 import { describe, it, expect } from 'vitest';
-import type { TonActivityItem } from '@onezerowallet/chain-ton';
+import type { ChainActivityItem } from '@onezerowallet/core';
 import { dateLabel, groupActivity } from '../ui/asset';
 
-function item(id: string, timestamp: number): TonActivityItem {
+function item(id: string, timestamp: number): ChainActivityItem {
   return {
     id,
+    chainId: 'ton',
     direction: 'out',
     standard: 'native',
     symbol: 'TON',

@@ -145,7 +145,7 @@ describe('Wallet home: live TON data', () => {
     expect(screen.getByTestId('asset-USDT')).toHaveTextContent('2.500 USDT');
     expect(screen.getByText('Testnet')).toBeInTheDocument();
     expect(screen.getByTestId('ton-address-pill')).toHaveTextContent(/^0Q/);
-    expect(screen.getByRole('tab', { name: 'Wallet' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('queries the exact testnet address it displays (same 256-bit hash)', async () => {
@@ -433,7 +433,7 @@ describe('Wallet home: live TON data', () => {
     expect(screen.getByText(/testnet\.tonviewer\.com\/message/)).toBeInTheDocument();
   });
 
-  it('wires the floating navigation tabs', async () => {
+  it('opens Settings from the Home header gear (no bottom tab bar)', async () => {
     const user = userEvent.setup();
     const onTabChange = vi.fn();
     const manager = await unlockedManager();
@@ -441,12 +441,12 @@ describe('Wallet home: live TON data', () => {
     await waitFor(() => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
     });
-    await user.click(screen.getByRole('tab', { name: 'Settings' }));
+    // The bottom navigation was removed in PR 3; Settings is one tap away in the header.
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     expect(onTabChange).toHaveBeenCalledWith('settings');
-    // Market/Assistant are feature-flagged off; navigation must not offer dead tabs.
     expect(screen.queryByRole('tab', { name: 'Market' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Assistant' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Wallet' })).toBeInTheDocument();
   });
 });
 

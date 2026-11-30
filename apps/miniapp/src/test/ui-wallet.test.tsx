@@ -23,7 +23,7 @@ async function unlockUi(user: ReturnType<typeof userEvent.setup>): Promise<void>
 }
 
 async function openSettings(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.click(screen.getByRole('tab', { name: 'Settings' }));
+  await user.click(screen.getByRole('button', { name: 'Settings' }));
   await screen.findByRole('heading', { name: 'Settings', level: 1 });
 }
 

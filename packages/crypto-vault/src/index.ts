@@ -19,6 +19,14 @@ export type { MnemonicLength, MnemonicValidation } from './mnemonic';
 export type { AccountType } from './account-type';
 
 export {
+  MULTICHAIN_SUPPORTED_CHAINS,
+  TON_NATIVE_SUPPORTED_CHAINS,
+  supportedChainsForAccountType,
+  UnsupportedChainForAccountError,
+} from './multichain';
+export type { DerivableChain } from './multichain';
+
+export {
   createSeal,
   changePasscode,
   evaluatePasscodeStrength,

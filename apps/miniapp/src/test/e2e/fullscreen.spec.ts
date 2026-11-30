@@ -423,7 +423,7 @@ test.describe('fullscreen control', () => {
     expect(layout.button?.width).toBeGreaterThanOrEqual(35);
     expect(layout.button?.right).toBeLessThanOrEqual(360);
 
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('button', { name: /^Fullscreen/ })).toBeVisible();
   });
 });

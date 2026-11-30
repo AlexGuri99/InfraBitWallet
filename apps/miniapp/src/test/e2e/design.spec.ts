@@ -1,5 +1,5 @@
 /**
- * Design-system E2E: self-hosted fonts, dual themes, privacy masking, the 4-tab floating nav,
+ * Design-system E2E: self-hosted fonts, dual themes, privacy masking, the header Settings gear,
  * and the labelled coming-soon shells.
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -306,24 +306,22 @@ test.describe('design system', () => {
     await createWallet(page);
     await page.getByRole('button', { name: 'Hide balance' }).click();
     await expect(page.getByTestId('hero-balance')).toHaveText('••••');
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByText(/••••/).first()).toBeVisible();
-    await page.getByRole('tab', { name: 'Wallet' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: 'Show balance' }).click();
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
   });
 
-  test('floating navigation exposes only working tabs', async ({ page }) => {
+  test('Settings is a header gear and there is no bottom tab bar', async ({ page }) => {
     await mockTonApi(page);
     await createWallet(page);
-    for (const name of ['Wallet', 'Settings']) {
-      await expect(page.getByRole('tab', { name })).toBeVisible();
-    }
-    await page.getByRole('tab', { name: 'Wallet' }).click();
-    await expect(page.getByRole('tab', { name: 'Wallet' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page.getByTestId('hero-balance')).toBeVisible();
   });
 
   test('Trade runs a mocked live swap in both themes; Earn shows live metrics', async ({
@@ -368,11 +366,11 @@ test.describe('design system', () => {
   test('Market and Assistant stay out of live navigation', async ({ page }) => {
     await mockTonApi(page);
     await createWallet(page);
-    // Inert preview tabs are feature-flagged off; only working destinations are offered.
-    await expect(page.getByRole('tab', { name: 'Wallet' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Settings' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Market' })).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Assistant' })).toHaveCount(0);
+    // Inert preview shells are feature-flagged off; the header offers only working destinations.
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Market' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assistant' })).toHaveCount(0);
   });
 
   test('coin icons are inline SVGs and unknown jettons use a monogram', async ({ page }) => {

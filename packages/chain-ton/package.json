@@ -18,10 +18,13 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@noble/curves": "^1.9.7",
+    "@noble/hashes": "^1.8.0",
     "@onezerowallet/crypto-vault": "workspace:*",
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@onezerowallet/core": "workspace:*",
     "@ton/core": "^0.63.1",
     "@ton/ton": "^16.3.0",
     "buffer": "^6.0.3"

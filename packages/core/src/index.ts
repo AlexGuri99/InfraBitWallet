@@ -1,3 +1,5 @@
+export * from './chain.js';
+
 export type Chain = 'ton' | 'tron' | 'evm';
 
 /**
