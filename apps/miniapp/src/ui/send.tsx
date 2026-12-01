@@ -53,6 +53,8 @@ const MAX_COMMENT = 120;
 export interface SendPrefill {
   assetId?: string | undefined;
   recipient?: string | undefined;
+  /** Set for an EVM asset; routes the shell to the EVM send flow. */
+  network?: import('@onezerowallet/chain-evm').EvmNetworkId | undefined;
 }
 
 type Step =

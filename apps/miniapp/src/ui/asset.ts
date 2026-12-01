@@ -6,10 +6,11 @@
  */
 import type { ChainActivityItem, ChainId } from '@onezerowallet/core';
 import type { TonAssetBalance } from '@onezerowallet/chain-ton';
+import { getEvmNetwork, type EvmAssetBalance, type EvmNetworkId } from '@onezerowallet/chain-evm';
 
 export interface AssetView {
   key: string;
-  /** Stable id used for selection ('ton', jetton master, 'trx', 'eth'). */
+  /** Stable id used for selection ('ton', jetton master, 'native', token address). */
   id: string;
   symbol: string;
   name: string;
@@ -21,6 +22,10 @@ export interface AssetView {
   jettonWalletAddress?: string | undefined;
   /** ChainId-tagged so unified portfolio lists can merge chains without a refactor. */
   chain: ChainId;
+  /** EVM only: which network this asset lives on. */
+  network?: EvmNetworkId | undefined;
+  /** EVM only: true for the native coin (ETH/BNB/POL). */
+  evmNative?: boolean | undefined;
   badge: string;
   /** False for chains whose balances are not wired yet. */
   live: boolean;
@@ -82,6 +87,41 @@ export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
           asset.symbol.toUpperCase() === 'USDT' ? '' : `-${String(index)}`
         }`,
   };
+}
+
+/**
+ * EVM asset → view model. The badge is the network badge (ETH, BASE, ARB, BNB, POL), so the same
+ * token symbol on two networks is unambiguous. Only curated allowlist assets reach this point.
+ */
+export function evmAssetView(asset: EvmAssetBalance): AssetView {
+  const network = getEvmNetwork(asset.network);
+  return {
+    key: `${asset.network}:${asset.assetId}`,
+    id: asset.assetId,
+    symbol: asset.symbol,
+    name: asset.name,
+    decimals: asset.decimals,
+    standard: 'evm',
+    balanceRaw: asset.balanceRaw,
+    balance: asset.balance,
+    usdValue: asset.usdValue,
+    chain: 'evm',
+    network: asset.network,
+    evmNative: asset.standard === 'native',
+    badge: network.badge,
+    live: true,
+    trust: 'verified',
+    testId: `asset-${asset.symbol.toUpperCase()}-${network.badge}`,
+  };
+}
+
+/** True when a portfolio row should appear: non-zero balance or a pinned receive target. */
+export function shouldShowEvmAsset(asset: EvmAssetBalance): boolean {
+  try {
+    return asset.pinned || BigInt(asset.balanceRaw) > 0n;
+  } catch {
+    return asset.pinned;
+  }
 }
 
 export function shortAddress(value: string, head = 4, tail = 4): string {

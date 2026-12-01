@@ -208,6 +208,8 @@ export interface SettingsTabProps {
   balanceUsd: number | null;
   /** Label of the active wallet. */
   walletLabel: string;
+  /** False for a `ton-native-only` phrase: EVM networks cannot be derived. */
+  multichainSupported?: boolean | undefined;
   onManageWallets: () => void;
   onBack: () => void;
   onLock: () => void;
@@ -223,6 +225,7 @@ export function SettingsTab({
   tonAddress,
   balanceUsd,
   walletLabel,
+  multichainSupported = true,
   onManageWallets,
   onBack,
   onLock,
@@ -430,6 +433,15 @@ export function SettingsTab({
             {copied ? t('home.copied') : null}
           </button>
         </section>
+
+        {!multichainSupported ? (
+          <div data-testid="multichain-note">
+            <Notice tone="warning">
+              This wallet was imported with a TON-only phrase. EVM networks (Ethereum, Base,
+              Arbitrum, BNB Smart Chain, Polygon) require a standard BIP-39 wallet.
+            </Notice>
+          </div>
+        ) : null}
 
         <div className="grid grid-cols-1 gap-2">
           <button

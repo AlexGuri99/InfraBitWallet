@@ -50,7 +50,7 @@ function fakeResponse() {
 }
 
 async function invoke(name, request, expectedError) {
-  const file = resolve(outDir, 'ton', `${name}.js`);
+  const file = resolve(outDir, `${name}.js`);
   if (!existsSync(file)) throw new Error(`compiled handler missing: ${file}`);
   const module = await import(pathToFileURL(file).href);
   const handler = module.default;
@@ -83,17 +83,35 @@ try {
     method: 'POST',
     body: { boc: 'not-a-boc', network: 'testnet' },
   };
-  await invoke('portfolio', getInvalid, 'invalid_address');
-  await invoke('activity', getInvalid, 'invalid_address');
-  await invoke('wallet-state', getInvalid, 'invalid_address');
-  await invoke('emulate', postInvalid, 'invalid_boc');
-  await invoke('broadcast', postInvalid, 'invalid_boc');
+  await invoke('ton/portfolio', getInvalid, 'invalid_address');
+  await invoke('ton/activity', getInvalid, 'invalid_address');
+  await invoke('ton/wallet-state', getInvalid, 'invalid_address');
+  await invoke('ton/emulate', postInvalid, 'invalid_boc');
+  await invoke('ton/broadcast', postInvalid, 'invalid_boc');
   await invoke(
-    'swap/assets',
+    'ton/swap/assets',
     { method: 'GET', query: { network: 'mainnet' } },
     'invalid_network',
   );
-  await invoke('swap/quote', { method: 'POST', body: { network: 'testnet' } }, 'invalid_request');
+  await invoke(
+    'ton/swap/quote',
+    { method: 'POST', body: { network: 'testnet' } },
+    'invalid_request',
+  );
+  // EVM handlers resolve @onezerowallet/chain-evm from its built dist and fail closed before any
+  // RPC call on malformed input.
+  await invoke('evm/portfolio', { method: 'GET', query: { address: '0x1234' } }, 'invalid_address');
+  await invoke('evm/activity', { method: 'GET', query: { address: '0x1234' } }, 'invalid_address');
+  await invoke(
+    'evm/estimate-fee',
+    { method: 'POST', body: { network: 'ethereum' } },
+    'invalid_request',
+  );
+  await invoke(
+    'evm/broadcast',
+    { method: 'POST', body: { network: 'ethereum', rawTransaction: '0xdeadbeef' } },
+    'invalid_transaction',
+  );
   console.log('esm-smoke: OK');
 } finally {
   rmSync(outDir, { recursive: true, force: true });

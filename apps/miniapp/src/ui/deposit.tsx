@@ -14,16 +14,24 @@ import { ChevronRightIcon, CopyIcon, GlobeIcon, PlusIcon, WalletIcon } from './i
 export function DepositScreen({
   tonAddress,
   nativeSymbol = 'GRAM',
+  evmAddress,
+  initialNetwork = 'ton',
   onBack,
 }: {
   tonAddress: string;
   /** Native coin symbol from the chain registry. */
   nativeSymbol?: string | undefined;
+  /** Checksummed `0x…` address shared by every enabled EVM network. */
+  evmAddress?: string | undefined;
+  initialNetwork?: 'ton' | 'evm' | undefined;
   onBack: () => void;
 }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const address = tonAddress;
+  const [network, setNetwork] = useState<'ton' | 'evm'>(
+    initialNetwork === 'evm' && evmAddress ? 'evm' : 'ton',
+  );
+  const address = network === 'evm' && evmAddress ? evmAddress : tonAddress;
 
   const copy = async (): Promise<void> => {
     try {
@@ -46,20 +54,59 @@ export function DepositScreen({
     <PhoneFrame>
       <ScreenHeader title={t('deposit.title')} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
+        {evmAddress ? (
+          <div
+            role="tablist"
+            aria-label="Receive network"
+            className="flex gap-2 rounded-full bg-surface-secondary p-1"
+          >
+            {(
+              [
+                { id: 'ton', label: 'TON' },
+                { id: 'evm', label: 'EVM' },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                role="tab"
+                aria-selected={network === option.id}
+                data-testid={`receive-tab-${option.id}`}
+                onClick={() => {
+                  setNetwork(option.id);
+                  setCopied(false);
+                }}
+                className={`pressable flex-1 rounded-full px-4 py-2 text-[13px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
+                  network === option.id ? 'bg-accent-primary text-accent-ink' : 'text-ink-2'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <Card className="flex flex-col items-center gap-3 p-5 shadow-card">
           <div className="rounded-[24px] bg-white p-3">
-            <QrCode value={address} size={200} label="QR code for TON address" />
+            <QrCode
+              value={address}
+              size={200}
+              label={network === 'evm' ? 'QR code for EVM address' : 'QR code for TON address'}
+            />
           </div>
-          <p className="text-center text-[12px] text-ink-muted">{t('receive.tonHint')}</p>
+          <p className="text-center text-[12px] text-ink-muted">
+            {network === 'evm'
+              ? 'The same 0x… address works on Ethereum, Base, Arbitrum, BNB Smart Chain and Polygon. Send only assets on the selected network.'
+              : t('receive.tonHint')}
+          </p>
           <code
-            data-testid="address-TON"
+            data-testid={network === 'evm' ? 'address-EVM' : 'address-TON'}
             className="w-full break-all rounded-2xl bg-surface-secondary px-3 py-2.5 text-center font-mono text-[11.5px] leading-relaxed text-ink-2"
           >
             {address}
           </code>
           <Button variant="secondary" onClick={() => void copy()}>
             <CopyIcon size={16} />
-            {copied ? t('home.copied') : t('home.copyTon')}
+            {copied ? t('home.copied') : network === 'evm' ? 'Copy EVM address' : t('home.copyTon')}
           </Button>
         </Card>
 

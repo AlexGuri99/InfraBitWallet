@@ -13,6 +13,7 @@ import { WalletShell } from '../ui/wallet-shell';
 import type { WalletTab } from '../ui/nav';
 import { DEFAULT_TON_CONFIG, type TonConfig } from '../ui/network';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
+import type { EvmApi } from '../evm/api';
 import { App } from '../App';
 import type { BiometryApi } from '../adapters/biometry';
 
@@ -71,12 +72,14 @@ export function renderShell(
     onLock?: () => void;
     onTabChange?: (tab: WalletTab) => void;
     tonConfig?: TonConfig;
+    evmApi?: EvmApi;
   } = {},
 ): ReturnType<typeof render> {
   return renderWithProviders(
     <WalletShell
       manager={vault.manager}
       api={api}
+      {...(options.evmApi ? { evmApi: options.evmApi } : {})}
       biometry={vault.biometry}
       tonConfig={
         options.tonConfig ?? {

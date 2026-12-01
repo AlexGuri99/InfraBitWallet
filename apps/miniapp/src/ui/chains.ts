@@ -1,27 +1,42 @@
 /**
  * The Mini App's chain registry.
  *
- * PR 3 registers TON as the ONLY enabled adapter; every screen reads chain metadata from here
- * instead of hardcoding TON symbols/decimals. PR 4 registers the EVM adapter without touching the
- * screens. ChainRegistry lives in @onezerowallet/core so the API layer can use the same lookup.
+ * TON is registered first and is always the primary/default network (Telegram Wallet
+ * guidelines). EVM joins the registry behind `VITE_ENABLE_EVM` (default on in dev/preview) and
+ * only for wallets that can derive an EVM key (`bip39-multichain`). A `ton-native-only` phrase
+ * has no EVM account, so the adapter stays disabled for it.
+ *
+ * Screens read metadata from this registry instead of hardcoding symbols/decimals.
  */
-import {
-  ChainRegistry,
-  type ChainAdapter,
-  type ChainId,
-  type ChainMetadata,
-} from '@onezerowallet/core';
+import { ChainRegistry, type ChainAdapter, type ChainMetadata } from '@onezerowallet/core';
 import { TonChainAdapter, type TonNetwork } from '@onezerowallet/chain-ton';
+import { EvmChainAdapter } from '@onezerowallet/chain-evm';
 
-/** Enabled chains, in display order. `evm` joins this list in PR 4. */
-export const ENABLED_CHAIN_IDS: readonly ChainId[] = Object.freeze(['ton']);
+/** EVM is on unless a deployment explicitly disables it. */
+export function isEvmEnabled(
+  rawValue: string | undefined = import.meta.env.VITE_ENABLE_EVM,
+): boolean {
+  return rawValue !== 'false';
+}
+
+export interface ChainRegistryOptions {
+  /** Build-time switch (`VITE_ENABLE_EVM`). Defaults to enabled. */
+  evmEnabled?: boolean | undefined;
+  /** Chains the active account type can derive (from the vault's public info). */
+  supportedChains?: readonly string[] | undefined;
+}
 
 /** Build the registry for the active network. Disabled chains stay registered but unlisted. */
-export function createChainRegistry(network: TonNetwork): ChainRegistry {
+export function createChainRegistry(
+  network: TonNetwork,
+  options: ChainRegistryOptions = {},
+): ChainRegistry {
   const registry = new ChainRegistry();
-  registry.register(new TonChainAdapter({ network }), {
-    enabled: ENABLED_CHAIN_IDS.includes('ton'),
-  });
+  registry.register(new TonChainAdapter({ network }), { enabled: true });
+
+  const evmEnabled = options.evmEnabled ?? isEvmEnabled();
+  const supportsEvm = options.supportedChains ? options.supportedChains.includes('evm') : true;
+  registry.register(new EvmChainAdapter(), { enabled: evmEnabled && supportsEvm });
   return registry;
 }
 
@@ -33,4 +48,9 @@ export function enabledChainMetadata(registry: ChainRegistry): ChainMetadata[] {
 /** The primary chain adapter (TON today). Null only if the registry is empty. */
 export function primaryChain(registry: ChainRegistry): ChainAdapter | null {
   return registry.listEnabled()[0] ?? null;
+}
+
+/** True when EVM is registered and enabled for this account. */
+export function evmChainEnabled(registry: ChainRegistry): boolean {
+  return registry.getEnabled('evm') !== undefined;
 }

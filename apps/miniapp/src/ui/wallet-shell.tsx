@@ -14,15 +14,18 @@ import {
   type DecodedSignedTransfer,
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
+import type { EvmActivityItem, EvmAssetBalance, EvmPortfolio } from '@onezerowallet/chain-evm';
 import type { AssetView } from './asset';
-import { tonAssetView } from './asset';
+import { evmAssetView, shouldShowEvmAsset, tonAssetView } from './asset';
 import type { Load } from './home';
 import { WalletHome } from './home';
 import type { WalletTab } from './nav';
-import { createChainRegistry, primaryChain } from './chains';
+import { createChainRegistry, evmChainEnabled, primaryChain } from './chains';
 import { PhoneFrame } from './common';
 import { DepositScreen } from './deposit';
 import { SendScreen, type SendPrefill } from './send';
+import { EvmSendScreen, type EvmSendPrefill } from './send-evm';
+import { createEvmApi, type EvmApi } from '../evm/api';
 import { TradeScreen } from './trade';
 import { EarnScreen } from './earn';
 import { CoinDetailScreen } from './coin-detail';
@@ -42,11 +45,20 @@ import { activeTonAddress, DEFAULT_TON_CONFIG, type TonConfig } from './network'
 /** Test/fixture default only — the runtime network always comes from `/api/ton/config`. */
 export const UI_TON_NETWORK = 'testnet' as const;
 
+/** Same-origin EVM proxy client shared by every EVM surface. */
+const defaultEvmApi = createEvmApi();
+
+/** Abort check through a function so TypeScript does not narrow a readonly flag to `false`. */
+function isAborted(signal: AbortSignal): boolean {
+  return signal.aborted;
+}
+
 type Route =
   | { kind: 'root' }
   | { kind: 'wallets' }
-  | { kind: 'deposit' }
+  | { kind: 'deposit'; network?: 'ton' | 'evm' | undefined }
   | { kind: 'send'; prefill: SendPrefill }
+  | { kind: 'send-evm'; prefill: EvmSendPrefill }
   | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
@@ -98,6 +110,7 @@ function placeholderAssets(
 function WalletShellContent({
   manager,
   api,
+  evmApi = defaultEvmApi,
   biometry,
   tonConfig = DEFAULT_TON_CONFIG,
   tab,
@@ -109,6 +122,8 @@ function WalletShellContent({
 }: {
   manager: VaultManager;
   api: TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi;
+  /** Injectable EVM proxy client (same-origin by default). */
+  evmApi?: EvmApi | undefined;
   biometry: BiometryApi;
   tonConfig?: TonConfig | undefined;
   tab: WalletTab;
@@ -120,12 +135,18 @@ function WalletShellContent({
 }) {
   const [, setWalletVersion] = useState(0);
   const network = tonConfig.network;
-  // Chains are looked up through the registry; TON is the only enabled adapter in PR 3.
-  const registry = useMemo(() => createChainRegistry(network), [network]);
-  const chainMetadata = primaryChain(registry)?.metadata;
-  const nativeSymbol = chainMetadata?.nativeSymbol ?? 'GRAM';
   const session = manager.getSession();
   const info = session?.getPublicInfo(0) ?? null;
+  // TON is registered first and stays the primary/default network. EVM joins only when the
+  // build enables it and the account type can derive an EVM key (bip39-multichain).
+  const registry = useMemo(
+    () => createChainRegistry(network, { supportedChains: info?.supportedChains }),
+    [network, info?.supportedChains],
+  );
+  const chainMetadata = primaryChain(registry)?.metadata;
+  const nativeSymbol = chainMetadata?.nativeSymbol ?? 'GRAM';
+  const evmEnabled = evmChainEnabled(registry) && info?.evm !== undefined;
+  const evmAddress = info?.evm?.address ?? null;
   const tonAddress = info ? activeTonAddress(info.ton, network) : '';
   const activeWalletLabel =
     session?.listWallets().find((wallet) => wallet.active)?.label ?? t('home.wallets');
@@ -133,6 +154,8 @@ function WalletShellContent({
   const [route, setRoute] = useState<Route>({ kind: 'root' });
   const [portfolio, setPortfolio] = useState<Load<TonPortfolio>>({ state: 'loading' });
   const [activity, setActivity] = useState<Load<ChainActivityItem[]>>({ state: 'loading' });
+  const [evmPortfolio, setEvmPortfolio] = useState<Load<EvmPortfolio> | null>(null);
+  const [evmActivity, setEvmActivity] = useState<EvmActivityItem[]>([]);
   const [pending, setPending] = useState<ChainActivityItem | null>(null);
   const baselineRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -148,7 +171,7 @@ function WalletShellContent({
       api.getPortfolio(tonAddress, network, controller.signal),
       api.getActivity(tonAddress, network, 20, controller.signal),
     ]);
-    if (controller.signal.aborted) return;
+    if (isAborted(controller.signal)) return;
     setPortfolio(
       portfolioResult.status === 'fulfilled'
         ? { state: 'ready', value: portfolioResult.value }
@@ -162,7 +185,25 @@ function WalletShellContent({
           }
         : { state: 'error' },
     );
-  }, [api, tonAddress, network]);
+
+    if (evmEnabled && evmAddress) {
+      setEvmPortfolio({ state: 'loading' });
+      const [evmPortfolioResult, evmActivityResult] = await Promise.allSettled([
+        evmApi.getPortfolio(evmAddress, { signal: controller.signal }),
+        evmApi.getActivity(evmAddress, 20, controller.signal),
+      ]);
+      if (isAborted(controller.signal)) return;
+      setEvmPortfolio(
+        evmPortfolioResult.status === 'fulfilled'
+          ? { state: 'ready', value: evmPortfolioResult.value }
+          : { state: 'error' },
+      );
+      setEvmActivity(evmActivityResult.status === 'fulfilled' ? evmActivityResult.value : []);
+    } else {
+      setEvmPortfolio(null);
+      setEvmActivity([]);
+    }
+  }, [api, evmApi, tonAddress, network, evmEnabled, evmAddress]);
 
   useEffect(() => {
     void refresh();
@@ -194,17 +235,40 @@ function WalletShellContent({
   }, [activity, pending]);
 
   const portfolioReady = portfolio.state === 'ready' ? portfolio.value : null;
-  // v1 is a focused TON wallet: no TRON/EVM rows (deposit traps are hidden at source).
-  const assets: AssetView[] = portfolioReady
-    ? portfolioReady.assets.map(tonAssetView)
-    : placeholderAssets(
-        portfolio.state === 'error' ? 'error' : 'loading',
-        nativeSymbol,
-        chainMetadata?.nativeDecimals ?? 9,
-      );
-  const activityItems = activity.state === 'ready' ? activity.value : [];
+  const evmPortfolioReady = evmPortfolio?.state === 'ready' ? evmPortfolio.value : null;
+  const evmAssetsAll: EvmAssetBalance[] = evmPortfolioReady
+    ? evmPortfolioReady.networks.flatMap((entry) => entry.assets)
+    : [];
+  // TON assets first (primary network), then non-zero EVM assets plus pinned ETH/USDC on
+  // Ethereum and Base. Each EVM row carries its network badge.
+  const assets: AssetView[] = [
+    ...(portfolioReady
+      ? portfolioReady.assets.map(tonAssetView)
+      : placeholderAssets(
+          portfolio.state === 'error' ? 'error' : 'loading',
+          nativeSymbol,
+          chainMetadata?.nativeDecimals ?? 9,
+        )),
+    ...evmAssetsAll.filter(shouldShowEvmAsset).map(evmAssetView),
+  ];
+  const combinedActivity = useMemo(() => {
+    const tonItems = activity.state === 'ready' ? activity.value : [];
+    return [...tonItems, ...evmActivity].sort((a, b) => b.timestamp - a.timestamp);
+  }, [activity, evmActivity]);
 
   const openSend = (prefill: SendPrefill): void => {
+    // An EVM prefill (network + asset) opens the EVM flow; everything else is TON (primary).
+    if (evmEnabled && prefill.network !== undefined && prefill.assetId !== undefined) {
+      setRoute({
+        kind: 'send-evm',
+        prefill: {
+          network: prefill.network,
+          assetId: prefill.assetId,
+          ...(prefill.recipient !== undefined ? { recipient: prefill.recipient } : {}),
+        },
+      });
+      return;
+    }
     if (!portfolioReady) {
       toast.show(t('send.syncFirst'));
       return;
@@ -238,12 +302,22 @@ function WalletShellContent({
     });
   };
 
-  const findAssetForItem = (item: ChainActivityItem): AssetView | undefined =>
-    assets.find(
+  const findAssetForItem = (item: ChainActivityItem): AssetView | undefined => {
+    if (item.chainId === 'evm') {
+      const network = (item as EvmActivityItem).network;
+      return assets.find(
+        (asset) =>
+          asset.chain === 'evm' &&
+          asset.network === network &&
+          asset.symbol.toUpperCase() === item.symbol.toUpperCase(),
+      );
+    }
+    return assets.find(
       (asset) =>
         asset.symbol.toUpperCase() === item.symbol.toUpperCase() &&
         (item.standard === 'native' ? asset.standard === 'native' : asset.standard === 'jetton'),
     );
+  };
 
   if (route.kind === 'wallets') {
     return (
@@ -264,8 +338,28 @@ function WalletShellContent({
       <DepositScreen
         tonAddress={tonAddress}
         nativeSymbol={nativeSymbol}
+        {...(evmEnabled && evmAddress ? { evmAddress } : {})}
+        {...(route.network ? { initialNetwork: route.network } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
+        }}
+      />
+    );
+  }
+  if (route.kind === 'send-evm' && info) {
+    return (
+      <EvmSendScreen
+        manager={manager}
+        info={info}
+        assets={evmAssetsAll}
+        api={evmApi}
+        signingDisabled={tonConfig.signingDisabled}
+        prefill={route.prefill}
+        onBack={() => {
+          setRoute({ kind: 'root' });
+        }}
+        onSubmitted={() => {
+          void refresh();
         }}
       />
     );
@@ -323,16 +417,19 @@ function WalletShellContent({
     return (
       <CoinDetailScreen
         asset={route.asset}
-        activity={activityItems}
+        activity={combinedActivity}
         change24h={route.asset.standard === 'native' ? (portfolioReady?.change24h ?? null) : null}
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
         onDeposit={() => {
-          setRoute({ kind: 'deposit' });
+          setRoute({ kind: 'deposit', network: route.asset.chain === 'evm' ? 'evm' : 'ton' });
         }}
         onSend={(asset) => {
-          openSend({ assetId: asset.id });
+          openSend({
+            assetId: asset.id,
+            ...(asset.network !== undefined ? { network: asset.network } : {}),
+          });
         }}
         onSwap={(asset) => {
           setRoute({ kind: 'trade', prefillOfferId: asset.id });
@@ -348,12 +445,19 @@ function WalletShellContent({
       <TxDetailScreen
         item={route.item}
         network={network}
+        {...(route.item.chainId === 'evm'
+          ? { evmNetwork: (route.item as EvmActivityItem).network }
+          : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
         onRepeat={(item) => {
           const asset = findAssetForItem(item);
-          openSend({ assetId: asset?.id, recipient: item.counterparty });
+          openSend({
+            ...(asset?.id !== undefined ? { assetId: asset.id } : {}),
+            ...(asset?.network !== undefined ? { network: asset.network } : {}),
+            recipient: item.counterparty,
+          });
         }}
       />
     );
@@ -377,6 +481,7 @@ function WalletShellContent({
               walletLabel={activeWalletLabel}
               network={network}
               portfolio={portfolio}
+              evmPortfolio={evmPortfolio}
               activity={activity}
               pending={pending}
               assets={assets}
@@ -424,6 +529,7 @@ function WalletShellContent({
           tonAddress={tonAddress}
           balanceUsd={portfolioReady?.totalUsd ?? null}
           walletLabel={activeWalletLabel}
+          multichainSupported={info?.supportedChains.includes('evm') ?? false}
           onManageWallets={() => {
             setRoute({ kind: 'wallets' });
           }}
