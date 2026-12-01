@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '@onezerowallet/api';
-import activityHandler from './activity.js';
-import broadcastHandler from './broadcast.js';
-import estimateHandler from './estimate-fee.js';
-import portfolioHandler from './portfolio.js';
+import activityHandler from '../../../api/evm/activity.js';
+import broadcastHandler from '../../../api/evm/broadcast.js';
+import estimateHandler from '../../../api/evm/estimate-fee.js';
+import portfolioHandler from '../../../api/evm/portfolio.js';
 
 const ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 
@@ -105,7 +105,7 @@ describe('GET /api/evm/portfolio', () => {
     await portfolioHandler({ method: 'GET', query: { address: '0x1234' } }, res);
     expect(state.statusCode).toBe(400);
     expect(JSON.parse(state.body)).toEqual({ error: 'invalid_address' });
-    expect(mock).not.toHaveBeenCalled();
+    expect(mock).toHaveBeenCalledTimes(0);
   });
 
   it('rejects an unknown network filter', async () => {
@@ -131,7 +131,7 @@ describe('GET /api/evm/activity', () => {
     expect(state.statusCode).toBe(200);
     expect(JSON.parse(state.body)).toEqual({ items: [] });
     expect(state.headers['cache-control']).toBe('private, no-store');
-    expect(mock).not.toHaveBeenCalled();
+    expect(mock).toHaveBeenCalledTimes(0);
   });
 
   it('rejects a malformed address', async () => {
@@ -190,7 +190,7 @@ describe('POST /api/evm/broadcast', () => {
     );
     expect(state.statusCode).toBe(503);
     expect(JSON.parse(state.body)).toEqual({ error: 'signing_disabled' });
-    expect(mock).not.toHaveBeenCalled();
+    expect(mock).toHaveBeenCalledTimes(0);
   });
 
   it('rejects a malformed payload before any network call', async () => {
@@ -203,7 +203,7 @@ describe('POST /api/evm/broadcast', () => {
     );
     expect(state.statusCode).toBe(400);
     expect(JSON.parse(state.body)).toEqual({ error: 'invalid_transaction' });
-    expect(mock).not.toHaveBeenCalled();
+    expect(mock).toHaveBeenCalledTimes(0);
   });
 
   it('rejects an unknown network', async () => {
