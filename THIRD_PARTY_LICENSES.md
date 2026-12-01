@@ -46,6 +46,8 @@ Last verified: 2026-11-25 (P3a) — `license-check: 145 package entries, all all
 
 ## Notes
 
+- `ws` is pinned through `pnpm-workspace.yaml` to `>=8.23.0` for GHSA-37g9-w4hg-h9qr
+  (unbounded pong memory exhaustion in a WebSocket transitive of viem/isows/ethers).
 - `cross-spawn` is pinned through `pnpm-workspace.yaml` to `>=7.1.0` for GHSA-ghv9-86vm-4v8m
   (Windows command injection in a dev-only ESLint transitive).
 - `zod` is pinned through `pnpm-workspace.yaml` overrides to `>=4.6.6` to satisfy
