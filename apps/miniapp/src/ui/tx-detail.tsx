@@ -6,6 +6,7 @@
  */
 import type { TonNetwork } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
+import { getEvmNetwork, type EvmNetworkId } from '@onezerowallet/chain-evm';
 import { t } from '../i18n';
 import {
   activityKind,
@@ -60,11 +61,14 @@ function CopyLine({ value, label }: { value: string; label: string }) {
 export function TxDetailScreen({
   item,
   network,
+  evmNetwork,
   onBack,
   onRepeat,
 }: {
   item: ChainActivityItem;
   network: TonNetwork;
+  /** Set for an EVM activity item; selects the explorer and fee symbol. */
+  evmNetwork?: EvmNetworkId | undefined;
   onBack: () => void;
   onRepeat: (item: ChainActivityItem) => void;
 }) {
@@ -73,11 +77,26 @@ export function TxDetailScreen({
   const kind = activityKind(item);
   const incoming = kind === 'in';
   const { whole, fraction } = splitAmount(item.amount);
-  const hashHex = hashToHex(item.hash);
+  const evmConfig = evmNetwork ? getEvmNetwork(evmNetwork) : null;
+  // EVM hashes are already 0x… hex; TON hashes arrive base64 and are converted for display.
+  const hashHex = evmConfig ? item.hash : hashToHex(item.hash);
   const sign = incoming ? '+' : '-';
-  // Pending items carry the raw address decoded from the signed BoC; use the non-bounceable
-  // user-friendly form (mainnet UQ…, testnet 0Q…) so the detail always matches the Activity list.
-  const counterparty = displayTonAddress(item.counterparty, network, false);
+  // Pending TON items carry the raw address decoded from the signed BoC; use the non-bounceable
+  // user-friendly form so the detail always matches the Activity list. EVM addresses are shown
+  // exactly as returned (already checksummed by the API).
+  const counterparty = evmConfig
+    ? item.counterparty
+    : displayTonAddress(item.counterparty, network, false);
+  const explorerUrl = evmConfig
+    ? `${evmConfig.explorerTxBase}${hashHex}`
+    : explorerTransactionUrl(network, hashHex);
+  const explorerLabel = evmConfig ? new URL(evmConfig.explorerTxBase).host : explorerHost(network);
+  const feeSymbol = evmConfig ? evmConfig.nativeSymbol : 'GRAM';
+  const networkText = evmConfig
+    ? `${evmConfig.badge} · ${evmConfig.name}`
+    : network === 'testnet'
+      ? `TON ${t('home.testnet')}`
+      : 'TON';
 
   return (
     <PhoneFrame>
@@ -136,24 +155,24 @@ export function TxDetailScreen({
           </div>
           <a
             className="text-[12.5px] font-semibold text-accent-link underline"
-            href={explorerTransactionUrl(network, hashHex)}
+            href={explorerUrl}
             target="_blank"
             rel="noreferrer noopener"
           >
-            {explorerHost(network)}
+            {explorerLabel}
           </a>
         </Card>
 
         <Card className="flex flex-col gap-2 p-4 text-[13px]">
           <div className="flex items-center justify-between">
             <span className="text-ink-2">{t('tx.fee')}</span>
-            <span className="tabular font-semibold text-ink">{guard(item.fee)} GRAM</span>
+            <span className="tabular font-semibold text-ink">
+              {guard(item.fee)} {feeSymbol}
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="text-ink-2">Network</span>
-            <span className="font-semibold text-ink">
-              {network === 'testnet' ? `TON ${t('home.testnet')}` : 'TON'}
-            </span>
+            <span className="font-semibold text-ink">{networkText}</span>
           </div>
           {item.comment ? (
             <>
@@ -173,7 +192,7 @@ export function TxDetailScreen({
             <Button
               onClick={() => {
                 void navigator.clipboard
-                  .writeText(explorerTransactionUrl(network, hashHex))
+                  .writeText(explorerUrl)
                   .then(() => {
                     toast.show(t('home.copied'));
                   })

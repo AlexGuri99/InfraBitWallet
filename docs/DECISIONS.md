@@ -1045,3 +1045,42 @@ reverted and the work is tracked as its own change.
   Phantom-style `…/0/0'`. The published Trust Wallet vector pins the Ed25519 + base58 pipeline at
   Trust Wallet's path, and the spec path is cross-checked against an independent Node/OpenSSL
   derivation.
+
+## Decision: EVM chain adapter + server proxy (PR 4, 2026-12-01)
+
+**Status:** Accepted
+
+- **One adapter, five networks.** `ChainId = 'evm'` stays the registry id; `EvmChainAdapter`
+  carries the multi-network logic behind EVM-specific types (`EvmPortfolio`,
+  `EvmNetworkPortfolio`, `EvmAssetBalance`, `EvmActivityItem`). All five networks derive the same
+  `m/44'/60'/0'/0/0` key, so one EIP-55 address is shown for Ethereum, Base, Arbitrum, BNB Smart
+  Chain and Polygon. The chain-agnostic `ChainAdapter` methods flatten the multi-network portfolio
+  into `ChainAsset`s whose `assetId` is `network:asset`.
+- **No client RPC.** viem is used only for encoding, typed-transaction serialization and EIP-55
+  checksumming. RPC, prices and explorer traffic live in `services/api/src/evm` behind
+  `/api/evm/*`; CSP `connect-src 'self'` is unchanged. No WalletConnect or dApp browser hook is
+  added (Telegram Wallet guidelines).
+- **Signing stays delegated.** The vault signs the keccak256 digest of the unsigned EIP-1559
+  payload and returns r||s||yParity; the adapter re-serializes and re-checks the recovered sender
+  in tests. Fee caps, gas limits and the transaction type are bounded before signing.
+- **Token allowlist policy.** Only canonical, high-liquidity contracts are shown or spendable;
+  symbols/decimals come from the reviewed config, never from provider responses (an arbitrary
+  ERC-20 can spoof a symbol). Native coin identity is protocol-based (`assetId: 'native'`).
+  Sources fetched 2026-12-01:
+  - USDC (Ethereum, Base, Arbitrum, Polygon): <https://developers.circle.com/stablecoins/usdc-contract-addresses>
+  - USDT (Ethereum): <https://tether.to/en/supported-protocols/>
+  - WETH (Ethereum) + Ethereum token decimals: <https://tokens.uniswap.org/>
+  - WETH (Base): <https://docs.base.org/base-contracts/>
+  - WETH (Arbitrum One): <https://docs.arbitrum.io/build-decentralized-apps/reference/useful-addresses>
+  - WBNB, USDT (BEP-20), USDC (Binance-Peg): <https://tokens.pancakeswap.finance/pancakeswap-extended.json>
+- **Pricing:** DeFiLlama `coins.llama.fi/prices/current` (no key), cached 60 s server-side; a
+  price outage yields `usdValue: null`, never 0. Keys: `coingecko:ethereum`,
+  `coingecko:binancecoin`, `coingecko:polygon-ecosystem-token`, and `{chain}:{address}` for tokens.
+- **Activity:** Etherscan V2 multichain API (`https://api.etherscan.io/v2/api`, `chainid` selects
+  the chain; <https://docs.etherscan.io/etherscan-v2>), native `txlist` + allowlisted `tokentx`.
+  Requires `EVM_EXPLORER_API_KEY`; without it the endpoint returns an empty list (fail closed).
+  Unlisted token transfers are dropped so spam tokens cannot inject a spoofed symbol. Etherscan
+  lists BSC and Base as paid-tier chains for API keys — UNVERIFIED until an operator key is tested.
+- **RPC defaults:** public PublicNode endpoints per network, overridable with
+  `EVM_RPC_ETHEREUM|BASE|ARBITRUM|BSC|POLYGON`. A network with no usable URL is reported in
+  `failedNetworks`, not guessed; if every network fails the route returns `upstream_unavailable`.

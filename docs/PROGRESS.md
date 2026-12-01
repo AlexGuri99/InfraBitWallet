@@ -573,13 +573,13 @@ Branch `fix/telegram-initdata-from-hash`. Live clients without `telegram-web-app
 Branch `fix/telegram-auth-verify`. Valid live payloads were rejected with `401 unauthorized`
 because the payload HMAC was keyed with the HEX TEXT of `secret_key` instead of its raw bytes.
 
-| Area                                                                                        | Status | Evidence                                                                      |
-| ------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------- |
-| HMAC keyed with the raw 32-byte `secret_key` digest (Telegram spec), auth_date in seconds   | DONE   | `services/api/src/telegram/auth.ts`                                           |
-| Case-insensitive `x-telegram-init-data` lookup (any casing, `string \| string[]`)           | DONE   | `api-guard.ts`                                                                |
-| One-line 401 diagnostics: route path + reason code only, never initData/user/token          | DONE   | `api-guard.ts`, `api-guard.test.ts`                                           |
-| `TELEGRAM_BOT_TOKEN` trimmed; one surrounding quote pair stripped with a value-free warning | DONE   | `config.ts`, `config.test.ts`                                                 |
-| Tests: independent spec signer, full Vercel adapter → guard → verifier path, regression     | DONE   | `auth.test.ts`, `api-guard.test.ts`, `apps/miniapp/api/ton/portfolio.test.ts` |
+| Area                                                                                        | Status | Evidence                                                                           |
+| ------------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| HMAC keyed with the raw 32-byte `secret_key` digest (Telegram spec), auth_date in seconds   | DONE   | `services/api/src/telegram/auth.ts`                                                |
+| Case-insensitive `x-telegram-init-data` lookup (any casing, `string \| string[]`)           | DONE   | `api-guard.ts`                                                                     |
+| One-line 401 diagnostics: route path + reason code only, never initData/user/token          | DONE   | `api-guard.ts`, `api-guard.test.ts`                                                |
+| `TELEGRAM_BOT_TOKEN` trimmed; one surrounding quote pair stripped with a value-free warning | DONE   | `config.ts`, `config.test.ts`                                                      |
+| Tests: independent spec signer, full Vercel adapter → guard → verifier path, regression     | DONE   | `auth.test.ts`, `api-guard.test.ts`, `apps/miniapp/test/api/ton/portfolio.test.ts` |
 
 ---
 
@@ -653,3 +653,31 @@ no live BTC/ETH/SOL/XRP flows were added. V4R2 import/signing stays deferred.
 | `/api/ton/*` unchanged (`private, no-store`); CSP unchanged                            | DONE     | `apps/miniapp/api/ton/**`, `vercel.json`                    |
 | Architecture note                                                                      | DONE     | `docs/MULTICHAIN.md`                                        |
 | Wallet V4R2 import/signing                                                             | DEFERRED | See DECISIONS.md                                            |
+
+---
+
+### P14: EVM chains — Ethereum, Base, Arbitrum, BNB Smart Chain, Polygon (PR 4, 2026-12-01)
+
+Branch `feat/pr4-evm-chains`. TON stays the primary/default network; EVM is managed natively in
+the wallet UI. No WalletConnect, no external dApp browser, no EVM swaps/staking. All provider
+traffic (RPC, prices, explorer) is server-side, so CSP `connect-src 'self'` is unchanged.
+
+| Area                                                                                       | Status      | Evidence                                                                                     |
+| ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------- |
+| `packages/chain-evm`: adapter for 5 networks sharing `m/44'/60'/0'/0/0`, EIP-55 addresses  | DONE        | `chain-evm/src/{adapter,networks,address}.ts`                                                |
+| Curated ERC-20 allowlist (USDC, USDT, WETH, WBTC, WBNB) from primary sources               | DONE        | `chain-evm/src/networks.ts`, `docs/DECISIONS.md`                                             |
+| EIP-1559 fee arithmetic, gas limits, unsigned builder + signature assembly                 | DONE        | `chain-evm/src/{fees,transfer,abi}.ts`                                                       |
+| Fail-closed adapter (no provider / fee estimator / broadcaster → typed error)              | DONE        | `chain-evm/src/adapter.ts`, `adapter.test.ts`                                                |
+| `GET /api/evm/portfolio`, `GET /api/evm/activity` (private, no-store, authenticated)       | DONE        | `apps/miniapp/api/evm/[route].ts`                                                            |
+| `POST /api/evm/estimate-fee`, `POST /api/evm/broadcast` (kill switch + rate limit)         | DONE        | `apps/miniapp/api/evm/[route].ts`                                                            |
+| Server RPC config with defaults and per-network overrides; DeFiLlama prices (cached)       | DONE        | `services/api/src/evm/{config,rpc,price,service}.ts`                                         |
+| Home: TON first, then non-zero EVM assets + pinned ETH/USDC (ETH/Base), badges, combined $ | DONE        | `ui/home.tsx`, `ui/asset.ts`, `ui/wallet-shell.tsx`                                          |
+| Receive: TON/EVM tabs with the shared `0x…` address note                                   | DONE        | `ui/deposit.tsx`                                                                             |
+| Send native/ERC-20 with fee preview (native + USD) and local EIP-1559 signing              | DONE        | `ui/send-evm.tsx`, `evm/api.ts`                                                              |
+| Coin Detail / Transaction Receipt for EVM (network badge, explorer, full precision)        | DONE        | `ui/coin-detail.tsx`, `ui/tx-detail.tsx`                                                     |
+| `ton-native-only` wallets hide EVM and explain why in Settings                             | DONE        | `ui/chains.ts`, `ui/wallet.tsx`, `ui-evm.test.tsx`                                           |
+| Unit tests: EIP-55, calldata, serialization + signature recovery, fail-closed, handlers    | DONE        | `chain-evm/src/*.test.ts`, `services/api/src/evm/*.test.ts`, `test/api/evm/handlers.test.ts` |
+| E2E: multi-network Home, EVM Receive QR/address, EVM Send (mocked RPC), TON-only hiding    | DONE        | `src/test/e2e/evm.spec.ts`                                                                   |
+| EVM activity without `EVM_EXPLORER_API_KEY`                                                | FAIL-CLOSED | Returns `{ items: [] }`; never a fabricated history                                          |
+| Base/BNB activity on Etherscan V2 free tier                                                | UNVERIFIED  | Etherscan lists Base and BSC as paid-tier for API keys                                       |
+| EVM swaps / staking                                                                        | DEFERRED    | Out of PR 4 scope                                                                            |

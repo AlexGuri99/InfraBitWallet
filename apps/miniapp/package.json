@@ -7,17 +7,18 @@
     "dev": "vite",
     "build": "pnpm run build:libs && tsc --noEmit && vite build && node scripts/ensure-root-dist.mjs",
     "preview": "vite preview",
-    "lint": "eslint src/ api/",
+    "lint": "eslint src/ api/ test/",
     "type-check": "pnpm run build:libs && tsc --noEmit && tsc -p api --noEmit",
     "test": "pnpm run build:libs && vitest run",
     "test:watch": "vitest",
     "test:e2e": "pnpm run build:libs && playwright test",
-    "build:libs": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/api build"
+    "build:libs": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/api build"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@onezerowallet/api": "workspace:*",
+    "@onezerowallet/chain-evm": "workspace:*",
     "@onezerowallet/chain-ton": "workspace:*",
     "@onezerowallet/core": "workspace:*",
     "@onezerowallet/crypto-vault": "workspace:*",

@@ -13,6 +13,7 @@ import {
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
+import type { EvmPortfolio } from '@onezerowallet/chain-evm';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -175,10 +176,7 @@ function AssetRowView({
   onOpen: (asset: AssetView) => void;
   guard: (value: string) => string;
 }) {
-  const balance =
-    asset.chain !== 'ton'
-      ? formatHomeAmount(asset.balance)
-      : `${formatHomeAmount(asset.balance)} ${asset.symbol}`;
+  const balance = `${formatHomeAmount(asset.balance)} ${asset.symbol}`;
   const usd = asset.usdValue === null ? '—' : formatUsd(asset.usdValue);
   return (
     <button
@@ -234,6 +232,8 @@ export interface WalletHomeProps extends HomeActions {
   /** Label of the active wallet (shown in the top-left selector). */
   walletLabel: string;
   portfolio: Load<TonPortfolio>;
+  /** EVM portfolio across enabled networks; null when EVM is disabled for this wallet. */
+  evmPortfolio?: Load<EvmPortfolio> | null | undefined;
   activity: Load<ChainActivityItem[]>;
   pending: ChainActivityItem | null;
   assets: AssetView[];
@@ -250,6 +250,7 @@ export function WalletHome({
   network,
   walletLabel,
   portfolio,
+  evmPortfolio = null,
   activity,
   pending,
   assets,
@@ -277,6 +278,16 @@ export function WalletHome({
   const change = portfolioReady?.change24h ?? null;
   const delta = portfolioReady ? deltaUsd(portfolioReady) : null;
 
+  // Combined USD across TON + EVM. A loading/failed EVM read never hides the TON total; the sum
+  // appears only when both sides are ready, so the hero never shows a half-fetched number.
+  const combinedUsd = useMemo(() => {
+    const tonUsd = portfolioReady?.totalUsd ?? null;
+    if (!evmPortfolio) return tonUsd;
+    if (evmPortfolio.state !== 'ready') return tonUsd;
+    if (tonUsd === null || evmPortfolio.value.totalUsd === null) return tonUsd;
+    return tonUsd + evmPortfolio.value.totalUsd;
+  }, [portfolioReady, evmPortfolio]);
+
   const balanceDisplay = useMemo(() => {
     if (portfolio.state === 'loading') return '…';
     if (portfolio.state === 'error') return '—';
@@ -284,8 +295,8 @@ export function WalletHome({
     if (currency === 'GRAM') {
       return `${formatDecimalShort(portfolio.value.balanceRaw, 9, 4)} ${nativeSymbol}`;
     }
-    return formatUsd(portfolio.value.totalUsd);
-  }, [portfolio, masked, currency, nativeSymbol]);
+    return formatUsd(combinedUsd);
+  }, [portfolio, masked, currency, nativeSymbol, combinedUsd]);
 
   const secondary = useMemo(() => {
     if (!portfolioReady) {
@@ -542,6 +553,11 @@ export function WalletHome({
         >
           {t('home.availableFunds')}
         </SectionHeader>
+        {evmPortfolio?.state === 'error' ? (
+          <p data-testid="evm-offline" className="mb-2 px-1 text-[11.5px] text-ink-muted">
+            Some EVM networks are offline — showing the balances we could read.
+          </p>
+        ) : null}
         <Card>
           {assets.length === 0 ? (
             <p className="px-4 py-6 text-center text-[13px] text-ink-muted">{t('home.syncing')}</p>

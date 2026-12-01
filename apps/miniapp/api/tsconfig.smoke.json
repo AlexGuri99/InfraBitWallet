@@ -8,5 +8,6 @@
     "rootDir": ".",
     "outDir": "../.esm-smoke"
   },
-  "include": ["ton/**/*.ts"]
+  "include": ["ton/**/*.ts", "evm/**/*.ts"],
+  "exclude": ["**/*.test.ts"]
 }

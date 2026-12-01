@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import { formatChange, formatUsd } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
+import { getEvmNetwork, type EvmActivityItem } from '@onezerowallet/chain-evm';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -43,17 +44,23 @@ export function CoinDetailScreen({
 
   const filtered = useMemo(
     () =>
-      activity.filter(
-        (item) =>
-          item.chainId === asset.chain &&
-          displaySymbol(item.symbol).toUpperCase() === asset.symbol.toUpperCase(),
-      ),
-    [activity, asset.symbol, asset.chain],
+      activity.filter((item) => {
+        if (item.chainId !== asset.chain) return false;
+        if (displaySymbol(item.symbol).toUpperCase() !== asset.symbol.toUpperCase()) return false;
+        // EVM: the same symbol (e.g. USDC, ETH) exists on several networks — match the network too.
+        if (asset.chain === 'evm') {
+          return (item as EvmActivityItem).network === asset.network;
+        }
+        return true;
+      }),
+    [activity, asset.symbol, asset.chain, asset.network],
   );
   const groups = groupActivity(filtered);
 
   const balanceText = asset.live ? `${asset.balance} ${asset.symbol}` : '—';
   const fiatText = asset.usdValue === null ? '—' : formatUsd(asset.usdValue);
+  const chainLabel =
+    asset.chain === 'evm' && asset.network ? getEvmNetwork(asset.network).name : 'TON';
 
   return (
     <PhoneFrame>
@@ -71,6 +78,9 @@ export function CoinDetailScreen({
           >
             {guard(balanceText)}
           </p>
+          <span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.02em] text-ink-2">
+            {asset.badge}
+          </span>
           <div className="flex items-center gap-2">
             <span className="tabular text-[13px] font-medium text-ink-2">{guard(fiatText)}</span>
             {change24h !== null ? (
@@ -87,7 +97,7 @@ export function CoinDetailScreen({
           </div>
         </section>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className={`grid gap-2 ${asset.chain === 'evm' ? 'grid-cols-2' : 'grid-cols-3'}`}>
           {(
             [
               {
@@ -96,14 +106,19 @@ export function CoinDetailScreen({
                 icon: <ArrowDownIcon size={19} />,
                 run: onDeposit,
               },
-              {
-                id: 'swap',
-                label: 'Swap',
-                icon: <SwapIcon size={19} />,
-                run: () => {
-                  onSwap(asset);
-                },
-              },
+              // Swaps are TON-only in v1 (EVM swaps are out of scope for PR 4).
+              ...(asset.chain === 'ton'
+                ? [
+                    {
+                      id: 'swap',
+                      label: 'Swap',
+                      icon: <SwapIcon size={19} />,
+                      run: () => {
+                        onSwap(asset);
+                      },
+                    },
+                  ]
+                : []),
               {
                 id: 'send',
                 label: 'Send',
@@ -137,8 +152,8 @@ export function CoinDetailScreen({
             </span>
           </div>
           <p className="text-[12.5px] leading-relaxed text-ink-2">
-            {asset.name} is a {asset.chain === 'ton' ? 'TON' : asset.chain.toUpperCase()} asset.
-            Market statistics appear here once the live market feed ships.
+            {asset.name} is a {chainLabel} asset. Market statistics appear here once the live market
+            feed ships.
           </p>
           <div className="flex flex-wrap gap-2">
             {['𝕏 X', 'Telegram', 'Website'].map((label) => (

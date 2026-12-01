@@ -34,3 +34,24 @@ Local runs do not load `.env.local` automatically yet: pass it explicitly, e.g.
 
 Referral values are **basis points**: `35` = 0.35%. The client hard-rejects anything above 100 bps
 so pips-style values (3500) can never be substituted.
+
+### EVM proxy (PR 4)
+
+All EVM provider access is server-side; the Mini App calls `/api/evm/*` only.
+
+| Variable                | Meaning                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `EVM_RPC_ETHEREUM`      | RPC URL override for Ethereum (chain 1). Defaults to a public PublicNode endpoint.                |
+| `EVM_RPC_BASE`          | RPC URL override for Base (chain 8453).                                                           |
+| `EVM_RPC_ARBITRUM`      | RPC URL override for Arbitrum One (chain 42161).                                                  |
+| `EVM_RPC_BSC`           | RPC URL override for BNB Smart Chain (chain 56).                                                  |
+| `EVM_RPC_POLYGON`       | RPC URL override for Polygon PoS (chain 137).                                                     |
+| `EVM_ENABLED_NETWORKS`  | Optional comma list (default all five). Unknown names are ignored.                                |
+| `EVM_EXPLORER_API_KEY`  | Etherscan V2 key for `/api/evm/activity`. Unset ⇒ activity returns `{ items: [] }` (fail closed). |
+| `EVM_EXPLORER_API_BASE` | Explorer API override; defaults to `https://api.etherscan.io/v2/api`.                             |
+| `EVM_PRICE_API_BASE`    | Price API override; defaults to the keyless DeFiLlama `https://coins.llama.fi`.                   |
+
+Routes: `GET /api/evm/portfolio`, `GET /api/evm/activity`, `POST /api/evm/estimate-fee`,
+`POST /api/evm/broadcast`. All four are served by one dynamic Vercel function
+(`apps/miniapp/api/evm/[route].ts`) to stay within the Hobby 12-function budget. All responses set `Cache-Control: private, no-store`; broadcast also
+honours `SIGNING_DISABLED` and the shared rate limiter.

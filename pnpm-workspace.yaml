@@ -7,5 +7,7 @@ allowBuilds:
   esbuild: false
 
 overrides:
+  # GHSA-ghv9-86vm-4v8m (command injection on Windows, dev-only ESLint transitive).
+  cross-spawn: '>=7.1.0'
   valibot: '>=1.4.2'
   zod: '>=4.6.6'

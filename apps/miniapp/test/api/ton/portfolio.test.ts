@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
-import handler from './portfolio.js';
+import handler from '../../../api/ton/portfolio.js';
 
 const TOKEN = '123456:TEST-BOT-TOKEN-not-a-real-secret';
 const URL_PATH = '/api/ton/portfolio?address=not-an-address&network=testnet';
@@ -110,7 +110,7 @@ describe('POST /api/ton/portfolio auth path', () => {
     // Auth passed; the handler stopped at the deliberately invalid address.
     expect(state.statusCode).toBe(400);
     expect(JSON.parse(state.body)).toEqual({ error: 'invalid_address' });
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(console.warn).toHaveBeenCalledTimes(0);
   });
 
   it('accepts the header with original casing and with an array value', async () => {
