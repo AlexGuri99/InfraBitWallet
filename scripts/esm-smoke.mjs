@@ -100,16 +100,28 @@ try {
   );
   // EVM handlers resolve @onezerowallet/chain-evm from its built dist and fail closed before any
   // RPC call on malformed input.
-  await invoke('evm/portfolio', { method: 'GET', query: { address: '0x1234' } }, 'invalid_address');
-  await invoke('evm/activity', { method: 'GET', query: { address: '0x1234' } }, 'invalid_address');
   await invoke(
-    'evm/estimate-fee',
-    { method: 'POST', body: { network: 'ethereum' } },
+    'evm/[route]',
+    { method: 'GET', query: { route: 'portfolio', address: '0x1234' } },
+    'invalid_address',
+  );
+  await invoke(
+    'evm/[route]',
+    { method: 'GET', query: { route: 'activity', address: '0x1234' } },
+    'invalid_address',
+  );
+  await invoke(
+    'evm/[route]',
+    { method: 'POST', query: { route: 'estimate-fee' }, body: { network: 'ethereum' } },
     'invalid_request',
   );
   await invoke(
-    'evm/broadcast',
-    { method: 'POST', body: { network: 'ethereum', rawTransaction: '0xdeadbeef' } },
+    'evm/[route]',
+    {
+      method: 'POST',
+      query: { route: 'broadcast' },
+      body: { network: 'ethereum', rawTransaction: '0xdeadbeef' },
+    },
     'invalid_transaction',
   );
   console.log('esm-smoke: OK');

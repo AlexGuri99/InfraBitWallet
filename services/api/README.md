@@ -52,5 +52,6 @@ All EVM provider access is server-side; the Mini App calls `/api/evm/*` only.
 | `EVM_PRICE_API_BASE`    | Price API override; defaults to the keyless DeFiLlama `https://coins.llama.fi`.                   |
 
 Routes: `GET /api/evm/portfolio`, `GET /api/evm/activity`, `POST /api/evm/estimate-fee`,
-`POST /api/evm/broadcast`. All responses set `Cache-Control: private, no-store`; broadcast also
+`POST /api/evm/broadcast`. All four are served by one dynamic Vercel function
+(`apps/miniapp/api/evm/[route].ts`) to stay within the Hobby 12-function budget. All responses set `Cache-Control: private, no-store`; broadcast also
 honours `SIGNING_DISABLED` and the shared rate limiter.

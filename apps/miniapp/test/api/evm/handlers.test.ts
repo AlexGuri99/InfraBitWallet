@@ -5,10 +5,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '@onezerowallet/api';
-import activityHandler from '../../../api/evm/activity.js';
-import broadcastHandler from '../../../api/evm/broadcast.js';
-import estimateHandler from '../../../api/evm/estimate-fee.js';
-import portfolioHandler from '../../../api/evm/portfolio.js';
+import evmHandler, {
+  activityHandler,
+  broadcastHandler,
+  estimateFeeHandler as estimateHandler,
+  portfolioHandler,
+} from '../../../api/evm/[route].js';
 
 const ADDRESS = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 
@@ -214,5 +216,66 @@ describe('POST /api/evm/broadcast', () => {
     );
     expect(state.statusCode).toBe(400);
     expect(JSON.parse(state.body)).toEqual({ error: 'invalid_request' });
+  });
+});
+
+describe('evm/[route] dispatcher', () => {
+  it('routes portfolio and activity with the same auth and validation path', async () => {
+    const portfolio = makeResponse();
+    await evmHandler(
+      { method: 'GET', query: { route: 'portfolio', address: '0x1234' } },
+      portfolio.res,
+    );
+    expect(portfolio.state.statusCode).toBe(400);
+    expect(JSON.parse(portfolio.state.body)).toEqual({ error: 'invalid_address' });
+
+    const activity = makeResponse();
+    await evmHandler(
+      { method: 'GET', query: { route: 'activity', address: '0x1234' } },
+      activity.res,
+    );
+    expect(activity.state.statusCode).toBe(400);
+    expect(JSON.parse(activity.state.body)).toEqual({ error: 'invalid_address' });
+  });
+
+  it('routes estimate-fee and broadcast POST bodies to their handlers', async () => {
+    const estimate = makeResponse();
+    await evmHandler(
+      { method: 'POST', query: { route: 'estimate-fee' }, body: { network: 'ethereum' } },
+      estimate.res,
+    );
+    expect(estimate.state.statusCode).toBe(400);
+    expect(JSON.parse(estimate.state.body)).toEqual({ error: 'invalid_request' });
+    expect(estimate.state.headers['cache-control']).toBe('private, no-store');
+
+    const broadcast = makeResponse();
+    await evmHandler(
+      { method: 'POST', query: { route: 'broadcast' }, body: { network: 'ethereum' } },
+      broadcast.res,
+    );
+    expect(broadcast.state.statusCode).toBe(400);
+    expect(JSON.parse(broadcast.state.body)).toEqual({ error: 'invalid_request' });
+  });
+
+  it('returns a clean 404 for an unknown or missing route', async () => {
+    for (const query of [{ route: 'unknown' }, {}]) {
+      const { state, res } = makeResponse();
+      await evmHandler({ method: 'GET', query }, res);
+      expect(state.statusCode).toBe(404);
+      expect(JSON.parse(state.body)).toEqual({ error: 'not_found' });
+      expect(state.headers['cache-control']).toBe('private, no-store');
+    }
+  });
+
+  it('keeps the successful portfolio path identical through the dispatcher', async () => {
+    mockProviders();
+    const { state, res } = makeResponse();
+    await evmHandler(
+      { method: 'GET', query: { route: 'portfolio', address: ADDRESS, networks: 'ethereum' } },
+      res,
+    );
+    expect(state.statusCode).toBe(200);
+    const body = JSON.parse(state.body) as { networks: Array<{ network: string }> };
+    expect(body.networks[0]?.network).toBe('ethereum');
   });
 });

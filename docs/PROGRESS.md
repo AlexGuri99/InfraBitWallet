@@ -668,8 +668,8 @@ traffic (RPC, prices, explorer) is server-side, so CSP `connect-src 'self'` is u
 | Curated ERC-20 allowlist (USDC, USDT, WETH, WBTC, WBNB) from primary sources               | DONE        | `chain-evm/src/networks.ts`, `docs/DECISIONS.md`                                             |
 | EIP-1559 fee arithmetic, gas limits, unsigned builder + signature assembly                 | DONE        | `chain-evm/src/{fees,transfer,abi}.ts`                                                       |
 | Fail-closed adapter (no provider / fee estimator / broadcaster → typed error)              | DONE        | `chain-evm/src/adapter.ts`, `adapter.test.ts`                                                |
-| `GET /api/evm/portfolio`, `GET /api/evm/activity` (private, no-store, authenticated)       | DONE        | `apps/miniapp/api/evm/portfolio.ts`, `activity.ts`                                           |
-| `POST /api/evm/estimate-fee`, `POST /api/evm/broadcast` (kill switch + rate limit)         | DONE        | `apps/miniapp/api/evm/estimate-fee.ts`, `broadcast.ts`                                       |
+| `GET /api/evm/portfolio`, `GET /api/evm/activity` (private, no-store, authenticated)       | DONE        | `apps/miniapp/api/evm/[route].ts`                                                            |
+| `POST /api/evm/estimate-fee`, `POST /api/evm/broadcast` (kill switch + rate limit)         | DONE        | `apps/miniapp/api/evm/[route].ts`                                                            |
 | Server RPC config with defaults and per-network overrides; DeFiLlama prices (cached)       | DONE        | `services/api/src/evm/{config,rpc,price,service}.ts`                                         |
 | Home: TON first, then non-zero EVM assets + pinned ETH/USDC (ETH/Base), badges, combined $ | DONE        | `ui/home.tsx`, `ui/asset.ts`, `ui/wallet-shell.tsx`                                          |
 | Receive: TON/EVM tabs with the shared `0x…` address note                                   | DONE        | `ui/deposit.tsx`                                                                             |
