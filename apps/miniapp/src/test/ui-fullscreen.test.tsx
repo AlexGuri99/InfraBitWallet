@@ -270,7 +270,7 @@ describe('fullscreen toggle', () => {
     }
   });
 
-  it('uses a 48px content clearance in fullscreen when Telegram reports none yet', async () => {
+  it('uses a 44px content clearance in fullscreen when Telegram reports none yet', async () => {
     const harness = installFullscreenMock();
     try {
       await renderHome();
@@ -282,7 +282,7 @@ describe('fullscreen toggle', () => {
       });
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
-      ).toBe('48px');
+      ).toBe('44px');
 
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: false });

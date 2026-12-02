@@ -28,6 +28,7 @@ import {
   type DecodedSwapPayload,
 } from '@onezerowallet/swap-ton';
 import { t } from '../i18n';
+import { sanitizeDecimal } from './amount-input';
 import {
   TonApiError,
   type EmulationPayload,
@@ -114,7 +115,10 @@ export function StonTradeScreen({
   prefillOfferId,
   offerIdOverride,
   askIdOverride,
+  amountOverride,
   hideSelectors = false,
+  hideCards = false,
+  onQuoteChange,
   hideHeader = false,
   signingDisabled = false,
   onBack,
@@ -133,6 +137,12 @@ export function StonTradeScreen({
   askIdOverride?: string | null | undefined;
   /** Hide the built-in pair pickers when the parent owns selection. */
   hideSelectors?: boolean | undefined;
+  /** Amount controlled by the unified Trade screen. */
+  amountOverride?: string | undefined;
+  /** Hide the built-in sell/buy cards (the unified screen owns the layout). */
+  hideCards?: boolean | undefined;
+  /** Reports the live quote output for the unified “You buy” card. */
+  onQuoteChange?: ((out: { toAmount: string; symbol: string } | null) => void) | undefined;
   /** Hide the form header when embedded in the unified Trade screen. */
   hideHeader?: boolean | undefined;
   onBack: () => void;
@@ -200,16 +210,17 @@ export function StonTradeScreen({
   const offerBalanceRaw = offer ? balanceFor(portfolio, offer) : null;
   const offerBalance =
     offer && offerBalanceRaw !== null ? formatDecimal(offerBalanceRaw, offer.decimals) : null;
+  const effectiveAmount = amountOverride ?? amount;
   const offerUnitUsd = offer?.kind === 'native' ? portfolio.priceUsd : (offer?.priceUsd ?? null);
   const offerUsd =
-    offerUnitUsd === null ? null : (Number.parseFloat(amount || '0') || 0) * offerUnitUsd;
+    offerUnitUsd === null ? null : (Number.parseFloat(effectiveAmount || '0') || 0) * offerUnitUsd;
 
   useEffect(() => {
     if (!offer || !ask || offer.id === ask.id) {
       setQuote({ kind: 'idle' });
       return;
     }
-    const units = parseDecimal(amount.trim(), offer.decimals);
+    const units = parseDecimal(effectiveAmount.trim(), offer.decimals);
     if (units === null || units <= 0n) {
       setQuote({ kind: 'idle' });
       return;
@@ -251,7 +262,7 @@ export function StonTradeScreen({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [api, amount, offer, ask, slippageBps, portfolio, info, network]);
+  }, [api, effectiveAmount, offer, ask, slippageBps, portfolio, info, network]);
 
   const setMax = (): void => {
     if (!offer || offerBalanceRaw === null) return;
@@ -277,13 +288,25 @@ export function StonTradeScreen({
     setError(null);
   };
 
+  const quoteValueForDisplay =
+    quote.kind === 'ready'
+      ? {
+          toAmount: formatDecimalShort(quote.quote.ask.units, ask?.decimals ?? 9, 6),
+          symbol: displaySymbol(ask?.symbol ?? ''),
+        }
+      : null;
+  useEffect(() => {
+    onQuoteChange?.(quoteValueForDisplay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote.kind, quoteValueForDisplay?.toAmount, quoteValueForDisplay?.symbol]);
+
   const review = async (): Promise<void> => {
     if (!offer || !ask || quote.kind !== 'ready' || busy) return;
     if (signingDisabled) {
       setError('Signing is temporarily disabled by the operator.');
       return;
     }
-    const units = parseDecimal(amount.trim(), offer.decimals);
+    const units = parseDecimal(effectiveAmount.trim(), offer.decimals);
     if (units === null || units <= 0n) {
       setError('Enter a positive amount');
       return;
@@ -515,7 +538,7 @@ export function StonTradeScreen({
     <PhoneFrame>
       {hideHeader ? null : <ScreenHeader title={t('trade.title')} onBack={onBack} />}
       <main className="flex flex-1 flex-col gap-2 px-4 pb-10 pt-3">
-        <Card className="p-4">
+        <Card className={hideCards ? 'hidden' : 'p-4'}>
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-ink-2">You Sell</span>
             {hideSelectors ? null : (
@@ -539,10 +562,11 @@ export function StonTradeScreen({
           <div className="mt-3 flex items-center gap-2">
             <input
               aria-label="You sell amount"
+              type="text"
               inputMode="decimal"
               value={amount}
               onChange={(event) => {
-                setAmount(event.target.value);
+                setAmount(sanitizeDecimal(event.target.value));
                 setError(null);
               }}
               placeholder="0.0"
@@ -563,7 +587,9 @@ export function StonTradeScreen({
           </p>
         </Card>
 
-        <div className="relative flex h-0 items-center justify-center">
+        <div
+          className={`relative flex h-0 items-center justify-center ${hideCards ? 'hidden' : ''}`}
+        >
           <button
             type="button"
             aria-label="Flip assets"
@@ -574,7 +600,7 @@ export function StonTradeScreen({
           </button>
         </div>
 
-        <Card className="p-4">
+        <Card className={hideCards ? 'hidden' : 'p-4'}>
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-ink-2">You Buy</span>
             {hideSelectors ? null : (
@@ -603,13 +629,15 @@ export function StonTradeScreen({
               ≈ {formatUsd((Number.parseFloat(quoteValue.ask.units) || 0) * ask.priceUsd)}
             </p>
           ) : null}
-          <p className="mt-1 text-[12px] text-ink-muted">
-            {quote.kind === 'error'
-              ? quote.reason === 'no_route'
-                ? 'No route for this pair or amount.'
-                : 'Quote unavailable right now. Try again.'
-              : 'Quoted by STON.fi DEX v2.'}
-          </p>
+          {hideCards ? null : (
+            <p className="mt-1 text-[12px] text-ink-muted">
+              {quote.kind === 'error'
+                ? quote.reason === 'no_route'
+                  ? 'No route for this pair or amount.'
+                  : 'Quote unavailable right now. Try again.'
+                : 'Quoted by STON.fi DEX v2.'}
+            </p>
+          )}
         </Card>
 
         <p className="px-1 text-[12px] font-semibold text-ink-2">Slippage tolerance</p>
@@ -625,8 +653,18 @@ export function StonTradeScreen({
           }}
         />
 
+        {hideCards ? (
+          <p className="px-1 text-[12px] text-ink-muted">
+            {quote.kind === 'error'
+              ? quote.reason === 'no_route'
+                ? 'No route for this pair or amount.'
+                : 'Quote unavailable right now. Try again.'
+              : 'Quoted by STON.fi DEX v2.'}
+          </p>
+        ) : null}
+
         {quoteValue ? (
-          <Card className="flex flex-col gap-2 p-4 text-[13px]">
+          <Card className="flex flex-col gap-2 p-4">
             <Row label="Rate" value={formatRate(quoteValue)} />
             <Row label="Price impact" value={formatImpact(quoteValue.priceImpact)} />
             <Row

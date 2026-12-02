@@ -331,14 +331,14 @@ test.describe('cross-chain Trade', () => {
 
     const quoteButton = page.getByRole('button', { name: 'Get quote' });
     await expect(quoteButton).toBeVisible();
-    await page.getByLabel('Amount').fill('0.001');
-    await expect(page.getByLabel('Amount')).toHaveValue('0.001');
+    await page.getByTestId('trade-amount').fill('0.001');
+    await expect(page.getByTestId('trade-amount')).toHaveValue('0.001');
     await quoteButton.click();
 
     await expect(page.getByRole('heading', { name: 'Review swap' })).toBeVisible();
     await expect(page.getByText('ChangeNOW')).toBeVisible();
     await expect(page.getByText('10 min')).toBeVisible();
-    await expect(page.getByText(/5 XRP/)).toBeVisible();
+    await expect(page.getByText(/5 XRP/).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Confirm swap' }).click();
     await expect(page.getByText('Swap submitted')).toBeVisible();
@@ -354,7 +354,7 @@ test.describe('cross-chain Trade', () => {
     await page.getByTestId('trade-from').selectOption({ index: 0 });
     await page.getByTestId('trade-to').selectOption({ index: 1 });
     // Both assets are TON → the STON.fi engine renders without any manual mode tab.
-    await expect(page.getByText('Quoted by STON.fi DEX v2.')).toBeVisible();
+    await expect(page.getByText('Quoted by STON.fi DEX v2.').first()).toBeVisible();
     await expect(page.getByTestId('trade-mode-cross')).toHaveCount(0);
   });
 });

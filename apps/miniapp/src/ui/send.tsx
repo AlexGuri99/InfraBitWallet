@@ -27,6 +27,7 @@ import {
 } from '@onezerowallet/chain-ton';
 import { t } from '../i18n';
 import { displaySymbol } from './asset';
+import { sanitizeDecimal } from './amount-input';
 import type { EmulationPayload, TonReadApi, TonWriteApi } from '../ton/api';
 import {
   Button,
@@ -524,9 +525,10 @@ export function SendScreen({
               id="send-amount"
               value={amount}
               onChange={(event) => {
-                setAmount(event.target.value);
+                setAmount(sanitizeDecimal(event.target.value));
                 setError(null);
               }}
+              type="text"
               inputMode="decimal"
               autoComplete="off"
               placeholder="0.0"

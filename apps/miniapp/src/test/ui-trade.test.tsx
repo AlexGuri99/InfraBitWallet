@@ -182,7 +182,7 @@ describe('Trade (live swap)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Trade' }));
     expect(await screen.findByRole('heading', { name: 'Trade' })).toBeInTheDocument();
-    await user.type(screen.getByLabelText('You sell amount'), '1');
+    await user.type(screen.getByTestId('trade-amount'), '1');
 
     // Debounced quote card.
     expect(await screen.findByText('Minimum received')).toBeInTheDocument();

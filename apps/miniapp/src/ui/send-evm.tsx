@@ -35,6 +35,7 @@ import {
   TokenAvatar,
 } from './common';
 import { useToast } from './toast';
+import { sanitizeDecimal } from './amount-input';
 
 export interface EvmSendPrefill {
   network?: EvmNetworkId | undefined;
@@ -438,9 +439,10 @@ export function EvmSendScreen({
             data-testid="evm-send-amount"
             value={amount}
             onChange={(event) => {
-              setAmount(event.target.value);
+              setAmount(sanitizeDecimal(event.target.value));
               setError(null);
             }}
+            type="text"
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.0"

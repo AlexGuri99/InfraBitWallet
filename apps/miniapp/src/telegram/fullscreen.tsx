@@ -89,7 +89,7 @@ export const SAFE_AREA_BRIDGE_EVENTS = {
  * Telegram's floating `X InfraBitWallet` / `v` controls sit in that band, so the header must never
  * start at 0 there.
  */
-export const FULLSCREEN_CONTENT_TOP_FALLBACK = 48;
+export const FULLSCREEN_CONTENT_TOP_FALLBACK = 44;
 
 /**
  * Bridge fallback support: a WebView proxy exists AND the client advertises Bot API 8.0+ (older

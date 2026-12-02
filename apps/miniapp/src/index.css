@@ -167,6 +167,16 @@ body {
   display: none;
 }
 
+
+/* iOS Safari / Telegram WKWebView must always allow tapping and typing into fields even when a
+ * parent container disables selection. */
+input,
+textarea,
+select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* Prevent text selection on chrome-like controls. */
 .no-select {
   -webkit-user-select: none;

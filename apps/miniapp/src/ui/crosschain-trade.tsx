@@ -31,6 +31,7 @@ import type { SolApi } from '../sol/api';
 import type { BtcApi } from '../btc/api';
 import type { XrpApi } from '../xrp/api';
 import { activeTonAddress } from './network';
+import { sanitizeDecimal } from './amount-input';
 import { Button, Card, ErrorText, Notice, PhoneFrame, ScreenHeader, TokenAvatar } from './common';
 import { useToast } from './toast';
 
@@ -55,6 +56,12 @@ export interface CrossChainTradeProps {
   hideSelectors?: boolean | undefined;
   /** Hide the form header when embedded in the unified Trade screen. */
   hideHeader?: boolean | undefined;
+  /** Hide the amount card when the parent owns the layout. */
+  hideCards?: boolean | undefined;
+  /** Amount controlled by the unified Trade screen. */
+  amountOverride?: string | undefined;
+  /** Reports the live quote output for the unified “You buy” card. */
+  onQuoteChange?: ((out: { toAmount: string; symbol: string } | null) => void) | undefined;
   /** TON ↔ TON pairs are routed to STON.fi by the wrapper. */
   onTonPair: (from: SwapAssetOption, to: SwapAssetOption) => void;
   onBack: () => void;
@@ -123,7 +130,10 @@ export function CrossChainTradeScreen({
   fromOverride,
   toOverride,
   hideSelectors = false,
+  hideCards = false,
   hideHeader = false,
+  amountOverride,
+  onQuoteChange,
   onTonPair,
   onBack,
 }: CrossChainTradeProps) {
@@ -153,6 +163,10 @@ export function CrossChainTradeScreen({
     [fromAssets, fromKey],
   );
   const to = useMemo(() => fromAssets.find((asset) => asset.key === toKey), [fromAssets, toKey]);
+  const effectiveAmount = amountOverride ?? amount;
+  useEffect(() => {
+    onQuoteChange?.(quote ? { toAmount: quote.toAmount, symbol: to?.symbol ?? '' } : null);
+  }, [quote, to?.symbol, onQuoteChange]);
   const sameChainTon = from?.chain === 'ton' && to?.chain === 'ton';
   const sameChain = from !== undefined && to !== undefined && from.chain === to.chain;
 
@@ -169,7 +183,7 @@ export function CrossChainTradeScreen({
       onTonPair(from, to);
       return;
     }
-    const raw = parseUnits(amount, from.decimals);
+    const raw = parseUnits(effectiveAmount, from.decimals);
     if (raw === null || raw <= 0n) {
       setError('Enter a positive amount');
       return;
@@ -544,7 +558,7 @@ export function CrossChainTradeScreen({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className={`flex flex-col gap-1.5 ${hideCards ? 'hidden' : ''}`}>
           <label htmlFor="xc-amount" className="px-1 text-[12.5px] font-semibold text-ink-2">
             Amount
           </label>
@@ -553,9 +567,10 @@ export function CrossChainTradeScreen({
             data-testid="xc-amount"
             value={amount}
             onChange={(event) => {
-              setAmount(event.target.value);
+              setAmount(sanitizeDecimal(event.target.value));
               setError(null);
             }}
+            type="text"
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.0"
@@ -602,7 +617,12 @@ export function CrossChainTradeScreen({
         {error ? <ErrorText>{error}</ErrorText> : null}
 
         <div className="mt-auto flex flex-col gap-2.5 pt-2">
-          <Button onClick={() => void quoteSwap()} disabled={busy || !from || !to}>
+          <Button
+            onClick={() => void quoteSwap()}
+            disabled={
+              busy || !from || !to || (!sameChainTon && !(Number.parseFloat(effectiveAmount) > 0))
+            }
+          >
             {busy ? 'Working…' : sameChainTon ? 'Open STON.fi route' : 'Get quote'}
           </Button>
           <p className="text-center text-[11.5px] text-ink-muted">

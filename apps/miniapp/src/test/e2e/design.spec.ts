@@ -341,7 +341,7 @@ test.describe('design system', () => {
     // Content column gets top breathing room under the sticky header, and the asset selects
     // hide the native arrow so the custom chevron is the only one.
     expect(await page.locator('main').first().getAttribute('class')).toContain('pt-3');
-    await page.getByLabel('You sell amount').fill('1');
+    await page.getByTestId('trade-amount').fill('1');
     await expect(page.getByText('Minimum received').first()).toBeVisible();
     await expect(page.getByText('0.35%').first()).toBeVisible();
     await page.getByRole('button', { name: 'Review swap' }).click();
