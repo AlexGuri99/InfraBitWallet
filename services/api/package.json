@@ -12,10 +12,10 @@
     }
   },
   "scripts": {
-    "build": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && tsc -p tsconfig.build.json",
-    "lint": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && eslint src/",
-    "type-check": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && tsc --noEmit",
-    "test": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && vitest run"
+    "build": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && pnpm --filter @onezerowallet/chain-btc build && pnpm --filter @onezerowallet/chain-xrp build && tsc -p tsconfig.build.json",
+    "lint": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && pnpm --filter @onezerowallet/chain-btc build && pnpm --filter @onezerowallet/chain-xrp build && eslint src/",
+    "type-check": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && pnpm --filter @onezerowallet/chain-btc build && pnpm --filter @onezerowallet/chain-xrp build && tsc --noEmit",
+    "test": "pnpm --filter @onezerowallet/swap-ton build && pnpm --filter @onezerowallet/staking-ton build && pnpm --filter @onezerowallet/chain-ton build && pnpm --filter @onezerowallet/chain-evm build && pnpm --filter @onezerowallet/chain-sol build && pnpm --filter @onezerowallet/chain-btc build && pnpm --filter @onezerowallet/chain-xrp build && vitest run"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
@@ -30,6 +30,8 @@
     "@ton/core": "^0.63.1",
     "viem": "2.57.3",
     "@onezerowallet/chain-sol": "workspace:*",
-    "@scure/base": "^1.2.6"
+    "@scure/base": "^1.2.6",
+    "@onezerowallet/chain-btc": "workspace:*",
+    "@onezerowallet/chain-xrp": "workspace:*"
   }
 }

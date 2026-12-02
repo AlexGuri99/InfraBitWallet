@@ -66,3 +66,17 @@ honours `SIGNING_DISABLED` and the shared rate limiter.
 Routes: `GET /api/sol/portfolio`, `GET /api/sol/activity`, `POST /api/sol/estimate-fee`,
 `POST /api/sol/broadcast` — all served by one dynamic function (`apps/miniapp/api/sol/[route].ts`)
 to keep the deployment at 12/12 Vercel Hobby functions.
+
+### Bitcoin and XRP proxies (PR 6)
+
+All four chain families share `apps/miniapp/api/chain/[chain]/[route].ts` (11/12 functions).
+
+| Variable             | Meaning                                                          |
+| -------------------- | ---------------------------------------------------------------- |
+| `BTC_API_BASE`       | mempool.space API base. Defaults to `https://mempool.space/api`. |
+| `BTC_PRICE_API_BASE` | Optional price endpoint override (defaults to DeFiLlama).        |
+| `XRP_RPC_URL`        | XRPL JSON-RPC endpoint. Defaults to `https://xrplcluster.com/`.  |
+| `XRP_PRICE_API_BASE` | Optional price endpoint override (defaults to DeFiLlama).        |
+
+Routes: `GET /api/chain/{btc,xrp}/portfolio`, `GET /api/chain/{btc,xrp}/activity`,
+`POST /api/chain/{btc,xrp}/estimate-fee`, `POST /api/chain/{btc,xrp}/broadcast`.

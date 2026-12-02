@@ -146,7 +146,7 @@ async function mockApis(page: Page): Promise<{ solRequests: string[] }> {
     });
   });
 
-  await page.route('**/api/sol/**', async (route) => {
+  await page.route('**/api/chain/sol/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     solRequests.push(`${request.method()} ${url.pathname}`);

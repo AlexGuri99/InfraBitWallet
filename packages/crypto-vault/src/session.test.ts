@@ -218,7 +218,7 @@ describe('A2: signatures verify against the public key (noble)', () => {
 
   it('validates chain, digest length/type and account index', async () => {
     const s = await open();
-    expect(s.signDigest('btc' as never, 0, DIGEST)).toEqual({ ok: false, error: 'invalid_chain' });
+    expect(s.signDigest('xmr' as never, 0, DIGEST)).toEqual({ ok: false, error: 'invalid_chain' });
     expect(s.signDigest('evm', 0, new Uint8Array(31))).toEqual({
       ok: false,
       error: 'invalid_digest',

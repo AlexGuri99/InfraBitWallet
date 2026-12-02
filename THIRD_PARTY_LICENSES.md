@@ -46,6 +46,8 @@ Last verified: 2026-11-25 (P3a) — `license-check: 145 package entries, all all
 
 ## Notes
 
+- Bitcoin and XRP use no chain SDK: `@scure/base` (bech32/bech32m/base58xrp) and the
+  existing noble primitives implement addresses and serialization locally.
 - `ws` is pinned through `pnpm-workspace.yaml` to `>=8.23.0` for GHSA-37g9-w4hg-h9qr
   (unbounded pong memory exhaustion in a WebSocket transitive of viem/isows/ethers).
 - Solana support uses no third-party Solana SDK: only `@noble/curves`, `@noble/hashes` and

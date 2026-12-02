@@ -57,6 +57,10 @@ export interface SendPrefill {
   network?: import('@onezerowallet/chain-evm').EvmNetworkId | undefined;
   /** Set for a Solana asset; routes the shell to the Solana send flow. */
   sol?: boolean | undefined;
+  /** Route a native BTC send. */
+  btc?: boolean | undefined;
+  /** Route a native XRP send. */
+  xrp?: boolean | undefined;
 }
 
 type Step =

@@ -8,6 +8,8 @@ import type { TonNetwork } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
 import { getEvmNetwork, type EvmNetworkId } from '@onezerowallet/chain-evm';
 import { SOL_EXPLORER_TX_BASE } from '@onezerowallet/chain-sol';
+import { BTC_EXPLORER_TX_BASE } from '@onezerowallet/chain-btc';
+import { XRP_EXPLORER_TX_BASE } from '@onezerowallet/chain-xrp';
 import { t } from '../i18n';
 import {
   activityKind,
@@ -64,6 +66,8 @@ export function TxDetailScreen({
   network,
   evmNetwork,
   sol = false,
+  btc = false,
+  xrp = false,
   onBack,
   onRepeat,
 }: {
@@ -73,6 +77,10 @@ export function TxDetailScreen({
   evmNetwork?: EvmNetworkId | undefined;
   /** Set for a Solana activity item. */
   sol?: boolean | undefined;
+  /** Set for a Bitcoin activity item. */
+  btc?: boolean | undefined;
+  /** Set for an XRP activity item. */
+  xrp?: boolean | undefined;
   onBack: () => void;
   onRepeat: (item: ChainActivityItem) => void;
 }) {
@@ -83,31 +91,53 @@ export function TxDetailScreen({
   const { whole, fraction } = splitAmount(item.amount);
   const evmConfig = evmNetwork ? getEvmNetwork(evmNetwork) : null;
   // EVM hashes are 0x… hex and Solana hashes are Base58 signatures; TON hashes arrive base64.
-  const hashHex = evmConfig || sol ? item.hash : hashToHex(item.hash);
+  const hashHex = evmConfig || sol || btc || xrp ? item.hash : hashToHex(item.hash);
   const sign = incoming ? '+' : '-';
   // Pending TON items carry the raw address decoded from the signed BoC; use the non-bounceable
   // user-friendly form so the detail always matches the Activity list. EVM addresses are shown
   // exactly as returned (already checksummed by the API).
   const counterparty =
-    evmConfig || sol ? item.counterparty : displayTonAddress(item.counterparty, network, false);
+    evmConfig || sol || btc || xrp
+      ? item.counterparty
+      : displayTonAddress(item.counterparty, network, false);
   const explorerUrl = evmConfig
     ? `${evmConfig.explorerTxBase}${hashHex}`
     : sol
       ? `${SOL_EXPLORER_TX_BASE}${hashHex}`
-      : explorerTransactionUrl(network, hashHex);
+      : btc
+        ? `${BTC_EXPLORER_TX_BASE}${hashHex}`
+        : xrp
+          ? `${XRP_EXPLORER_TX_BASE}${hashHex}`
+          : explorerTransactionUrl(network, hashHex);
   const explorerLabel = evmConfig
     ? new URL(evmConfig.explorerTxBase).host
     : sol
       ? 'solscan.io'
-      : explorerHost(network);
-  const feeSymbol = evmConfig ? evmConfig.nativeSymbol : sol ? 'SOL' : 'GRAM';
+      : btc
+        ? 'mempool.space'
+        : xrp
+          ? 'xrpscan.com'
+          : explorerHost(network);
+  const feeSymbol = evmConfig
+    ? evmConfig.nativeSymbol
+    : sol
+      ? 'SOL'
+      : btc
+        ? 'BTC'
+        : xrp
+          ? 'XRP'
+          : 'GRAM';
   const networkText = evmConfig
     ? `${evmConfig.badge} · ${evmConfig.name}`
     : sol
       ? 'SOL · Solana'
-      : network === 'testnet'
-        ? `TON ${t('home.testnet')}`
-        : 'TON';
+      : btc
+        ? 'BTC · Bitcoin'
+        : xrp
+          ? 'XRP · XRP Ledger'
+          : network === 'testnet'
+            ? `TON ${t('home.testnet')}`
+            : 'TON';
 
   return (
     <PhoneFrame>

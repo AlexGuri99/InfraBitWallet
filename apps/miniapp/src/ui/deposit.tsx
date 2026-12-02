@@ -16,6 +16,8 @@ export function DepositScreen({
   nativeSymbol = 'GRAM',
   evmAddress,
   solAddress,
+  btcAddress,
+  xrpAddress,
   initialNetwork = 'ton',
   onBack,
 }: {
@@ -26,24 +28,36 @@ export function DepositScreen({
   evmAddress?: string | undefined;
   /** Base58 Solana address. */
   solAddress?: string | undefined;
-  initialNetwork?: 'ton' | 'evm' | 'sol' | undefined;
+  /** BIP-84 `bc1q…` address. */
+  btcAddress?: string | undefined;
+  /** XRPL classic `r…` address. */
+  xrpAddress?: string | undefined;
+  initialNetwork?: 'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | undefined;
   onBack: () => void;
 }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const [network, setNetwork] = useState<'ton' | 'evm' | 'sol'>(
+  const [network, setNetwork] = useState<'ton' | 'evm' | 'sol' | 'btc' | 'xrp'>(
     initialNetwork === 'evm' && evmAddress
       ? 'evm'
       : initialNetwork === 'sol' && solAddress
         ? 'sol'
-        : 'ton',
+        : initialNetwork === 'btc' && btcAddress
+          ? 'btc'
+          : initialNetwork === 'xrp' && xrpAddress
+            ? 'xrp'
+            : 'ton',
   );
   const address =
     network === 'evm' && evmAddress
       ? evmAddress
       : network === 'sol' && solAddress
         ? solAddress
-        : tonAddress;
+        : network === 'btc' && btcAddress
+          ? btcAddress
+          : network === 'xrp' && xrpAddress
+            ? xrpAddress
+            : tonAddress;
 
   const copy = async (): Promise<void> => {
     try {
@@ -66,7 +80,7 @@ export function DepositScreen({
     <PhoneFrame>
       <ScreenHeader title={t('deposit.title')} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
-        {evmAddress || solAddress ? (
+        {evmAddress || solAddress || btcAddress || xrpAddress ? (
           <div
             role="tablist"
             aria-label="Receive network"
@@ -77,6 +91,8 @@ export function DepositScreen({
                 { id: 'ton', label: 'TON' },
                 ...(evmAddress ? [{ id: 'evm', label: 'EVM' } as const] : []),
                 ...(solAddress ? [{ id: 'sol', label: 'Solana' } as const] : []),
+                ...(btcAddress ? [{ id: 'btc', label: 'Bitcoin' } as const] : []),
+                ...(xrpAddress ? [{ id: 'xrp', label: 'XRP' } as const] : []),
               ] as const
             ).map((option) => (
               <button
@@ -108,7 +124,11 @@ export function DepositScreen({
                   ? 'QR code for EVM address'
                   : network === 'sol'
                     ? 'QR code for Solana address'
-                    : 'QR code for TON address'
+                    : network === 'btc'
+                      ? 'QR code for Bitcoin address'
+                      : network === 'xrp'
+                        ? 'QR code for XRP address'
+                        : 'QR code for TON address'
               }
             />
           </div>
@@ -117,11 +137,23 @@ export function DepositScreen({
               ? 'The same 0x… address works on Ethereum, Base, Arbitrum, BNB Smart Chain and Polygon. Send only assets on the selected network.'
               : network === 'sol'
                 ? 'Send only SOL or SPL tokens on Solana to this address.'
-                : t('receive.tonHint')}
+                : network === 'btc'
+                  ? 'Send only Bitcoin (BTC) on the Bitcoin network to this address.'
+                  : network === 'xrp'
+                    ? 'Send only XRP to this address. Exchanges usually require a Destination Tag — include it when sending from here.'
+                    : t('receive.tonHint')}
           </p>
           <code
             data-testid={
-              network === 'evm' ? 'address-EVM' : network === 'sol' ? 'address-SOL' : 'address-TON'
+              network === 'evm'
+                ? 'address-EVM'
+                : network === 'sol'
+                  ? 'address-SOL'
+                  : network === 'btc'
+                    ? 'address-BTC'
+                    : network === 'xrp'
+                      ? 'address-XRP'
+                      : 'address-TON'
             }
             className="w-full break-all rounded-2xl bg-surface-secondary px-3 py-2.5 text-center font-mono text-[11.5px] leading-relaxed text-ink-2"
           >

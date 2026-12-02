@@ -32,7 +32,9 @@
     "zustand": "^5.0.0",
     "@onezerowallet/swap-ton": "workspace:*",
     "@onezerowallet/staking-ton": "workspace:*",
-    "@onezerowallet/chain-sol": "workspace:*"
+    "@onezerowallet/chain-sol": "workspace:*",
+    "@onezerowallet/chain-btc": "workspace:*",
+    "@onezerowallet/chain-xrp": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",

@@ -27,7 +27,12 @@ import type { StorageAdapter } from './storage';
 import { STORAGE_KEYS } from './storage';
 import { deriveTonKey, deriveTronKey, deriveEvmKey } from './derivation';
 import { deriveChainKey, supportedChainsForAccountType, type DerivableChain } from './multichain';
-import { toBase58TronAddress, toEip55Address, tonAddressesFromPublicKey } from './address';
+import {
+  toBase58TronAddress,
+  toEip55Address,
+  toXrpClassicAddress,
+  tonAddressesFromPublicKey,
+} from './address';
 import type { AccountType } from './account-type';
 import { ed25519 } from '@noble/curves/ed25519';
 import { secp256k1 } from '@noble/curves/secp256k1';
@@ -47,7 +52,7 @@ import { MAX_WALLETS } from './wallets';
 // Session types
 // ---------------------------------------------------------------------------
 
-export type Chain = 'ton' | 'tron' | 'evm' | 'sol';
+export type Chain = 'ton' | 'tron' | 'evm' | 'sol' | 'btc' | 'xrp';
 
 /** Public material for one account on every chain. Nothing here is secret. */
 export interface PublicAccountInfo {
@@ -78,6 +83,10 @@ export interface PublicAccountInfo {
   evm?: { path: string; publicKeyHex: string; rawAddress: string; address: string } | undefined;
   /** Absent for ton-native-only accounts. `address` is the Base58 32-byte Ed25519 public key. */
   sol?: { path: string; publicKeyHex: string; address: string } | undefined;
+  /** Absent for ton-native-only accounts. `address` is the BIP-84 P2WPKH `bc1q…` address. */
+  btc?: { path: string; publicKeyHex: string; address: string } | undefined;
+  /** Absent for ton-native-only accounts. `address` is the XRPL classic `r…` address. */
+  xrp?: { path: string; publicKeyHex: string; address: string } | undefined;
 }
 
 export type SignError = 'locked' | 'invalid_chain' | 'invalid_digest' | 'invalid_account';
@@ -175,7 +184,7 @@ export type UnlockResult =
 
 export const DEFAULT_REAUTH_WINDOW_MS = 60_000;
 const MAX_ACCOUNT_INDEX = 0x7fffffff;
-const CHAINS: readonly Chain[] = ['ton', 'tron', 'evm', 'sol'];
+const CHAINS: readonly Chain[] = ['ton', 'tron', 'evm', 'sol', 'btc', 'xrp'];
 
 let activeSession: VaultSession | null = null;
 let activeLock: (() => void) | null = null;
@@ -289,6 +298,24 @@ function publicInfoFor(
         address: sol.address,
       };
       sol.privateKey.fill(0);
+    }
+    const btc = deriveChainKey(seed, 'btc', { accountIndex });
+    if (btc.chain === 'btc') {
+      info.btc = {
+        path: btc.path,
+        publicKeyHex: btc.publicKeyHex,
+        address: btc.address,
+      };
+      btc.privateKey.fill(0);
+    }
+    const xrp = deriveChainKey(seed, 'xrp', { accountIndex });
+    if (xrp.chain === 'xrp') {
+      info.xrp = {
+        path: xrp.path,
+        publicKeyHex: xrp.publicKeyHex,
+        address: toXrpClassicAddress(xrp.publicKeyHex),
+      };
+      xrp.privateKey.fill(0);
     }
     tron.privateKey.fill(0);
     evm.privateKey.fill(0);
@@ -408,7 +435,11 @@ function createSession(
             ? deriveTronKey(wallet.seed, accountIndex)
             : chain === 'evm'
               ? deriveEvmKey(wallet.seed, accountIndex)
-              : deriveChainKey(wallet.seed, 'sol', { accountIndex });
+              : deriveChainKey(
+                  wallet.seed,
+                  chain === 'sol' ? 'sol' : chain === 'btc' ? 'btc' : 'xrp',
+                  { accountIndex },
+                );
       try {
         if (chain === 'ton' || chain === 'sol') {
           return { ok: true, signature: ed25519.sign(digest, key.privateKey) };

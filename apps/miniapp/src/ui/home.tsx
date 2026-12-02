@@ -15,6 +15,8 @@ import {
 import type { ChainActivityItem } from '@onezerowallet/core';
 import type { EvmPortfolio } from '@onezerowallet/chain-evm';
 import type { SolPortfolio } from '@onezerowallet/chain-sol';
+import type { BtcPortfolio } from '@onezerowallet/chain-btc';
+import type { XrpPortfolio } from '@onezerowallet/chain-xrp';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -192,6 +194,8 @@ function AssetRowView({
       <TokenAvatar
         symbol={asset.symbol}
         address={asset.chain === 'ton' && asset.standard !== 'native' ? asset.id : undefined}
+        chainBadge={asset.showChainBadge ? asset.chainBadge : undefined}
+        chainLabel={asset.badge}
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">
@@ -237,6 +241,10 @@ export interface WalletHomeProps extends HomeActions {
   evmPortfolio?: Load<EvmPortfolio> | null | undefined;
   /** Solana portfolio; null when Solana is disabled for this wallet. */
   solPortfolio?: Load<SolPortfolio> | null | undefined;
+  /** Bitcoin portfolio; null when Bitcoin is disabled for this wallet. */
+  btcPortfolio?: Load<BtcPortfolio> | null | undefined;
+  /** XRP portfolio; null when XRP is disabled for this wallet. */
+  xrpPortfolio?: Load<XrpPortfolio> | null | undefined;
   activity: Load<ChainActivityItem[]>;
   pending: ChainActivityItem | null;
   assets: AssetView[];
@@ -255,6 +263,8 @@ export function WalletHome({
   portfolio,
   evmPortfolio = null,
   solPortfolio = null,
+  btcPortfolio = null,
+  xrpPortfolio = null,
   activity,
   pending,
   assets,
@@ -296,8 +306,14 @@ export function WalletHome({
     if (solPortfolio?.state === 'ready' && solPortfolio.value.totalUsd !== null) {
       total += solPortfolio.value.totalUsd;
     }
+    if (btcPortfolio?.state === 'ready' && btcPortfolio.value.totalUsd !== null) {
+      total += btcPortfolio.value.totalUsd;
+    }
+    if (xrpPortfolio?.state === 'ready' && xrpPortfolio.value.totalUsd !== null) {
+      total += xrpPortfolio.value.totalUsd;
+    }
     return total;
-  }, [portfolioReady, evmPortfolio, solPortfolio]);
+  }, [portfolioReady, evmPortfolio, solPortfolio, btcPortfolio, xrpPortfolio]);
 
   const balanceDisplay = useMemo(() => {
     if (portfolio.state === 'loading') return '…';

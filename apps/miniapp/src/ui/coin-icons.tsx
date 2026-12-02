@@ -49,6 +49,12 @@ const TsTon = mark('#0f766e', '#ffffff', 'ts');
 const Not = mark('#111814', '#ffffff', 'NOT');
 const Dogs = mark('#f59e0b', '#111814', 'DOG');
 const Ston = mark('#2563eb', '#ffffff', 'STON');
+const Btc = mark('#F7931A', '#ffffff', '₿');
+const Xrp = mark('#23292F', '#ffffff', 'X');
+const Sol = mark('#9945FF', '#ffffff', 'S');
+const Bnb = mark('#F3BA2F', '#111814', 'B');
+const Pol = mark('#8247E5', '#ffffff', 'P');
+const Usdc = mark('#2775CA', '#ffffff', '$');
 
 /** Every brand we ship today. Add an entry here only when the coin is supported. */
 const KNOWN_ICONS: Record<string, IconComponent> = {
@@ -56,6 +62,12 @@ const KNOWN_ICONS: Record<string, IconComponent> = {
   USDT: UsdtCircle,
   TRX: Trx,
   ETH: EthCircle,
+  BTC: Btc,
+  XRP: Xrp,
+  SOL: Sol,
+  BNB: Bnb,
+  POL: Pol,
+  USDC: Usdc,
   TSTON: TsTon,
   NOT: Not,
   DOGS: Dogs,
@@ -71,6 +83,12 @@ const ALIASES: Record<string, string> = {
   ETHEREUM: 'ETH',
   TETHER: 'USDT',
   'USD₮': 'USDT',
+  BITCOIN: 'BTC',
+  SOLANA: 'SOL',
+  POLYGON: 'POL',
+  BSC: 'BNB',
+  BNBCHAIN: 'BNB',
+  USDCOIN: 'USDC',
 };
 
 const MONOGRAM_TONES = [
