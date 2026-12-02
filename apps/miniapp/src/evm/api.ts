@@ -1,6 +1,6 @@
 /**
  * Same-origin client for the EVM proxy. The Mini App never talks to an RPC provider directly:
- * it calls `/api/evm/*` only, so CSP `connect-src` stays 'self' and no provider key or URL is
+ * it calls `/api/chain/evm/*` only, so CSP `connect-src` stays 'self' and no provider key or URL is
  * ever shipped to the browser.
  */
 import type {
@@ -124,7 +124,7 @@ export function createEvmApi(fetchImpl: FetchLike = fetch as unknown as FetchLik
         params.set('networks', options.networks.join(','));
       }
       const json = await readJson(
-        `/api/evm/portfolio?${params.toString()}`,
+        `/api/chain/evm/portfolio?${params.toString()}`,
         fetchImpl,
         options.signal,
       );
@@ -139,13 +139,17 @@ export function createEvmApi(fetchImpl: FetchLike = fetch as unknown as FetchLik
     },
     async getActivity(address, limit, signal) {
       const params = new URLSearchParams({ address, limit: String(limit) });
-      const json = await readJson(`/api/evm/activity?${params.toString()}`, fetchImpl, signal);
+      const json = await readJson(
+        `/api/chain/evm/activity?${params.toString()}`,
+        fetchImpl,
+        signal,
+      );
       const items = (json as { items?: unknown }).items;
       if (!Array.isArray(items)) throw new EvmApiError('bad_response');
       return items as EvmActivityItem[];
     },
     async estimateFee(request, signal) {
-      const json = await postJson('/api/evm/estimate-fee', request, fetchImpl, signal);
+      const json = await postJson('/api/chain/evm/estimate-fee', request, fetchImpl, signal);
       if (typeof json !== 'object' || json === null || !('estimatedFeeRaw' in json)) {
         throw new EvmApiError('bad_response');
       }
@@ -153,7 +157,7 @@ export function createEvmApi(fetchImpl: FetchLike = fetch as unknown as FetchLik
     },
     async broadcast(network, rawTransaction, signal) {
       const json = await postJson(
-        '/api/evm/broadcast',
+        '/api/chain/evm/broadcast',
         { network, rawTransaction },
         fetchImpl,
         signal,

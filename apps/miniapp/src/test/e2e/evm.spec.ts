@@ -178,7 +178,7 @@ async function mockApis(page: Page): Promise<{ evmRequests: string[] }> {
     });
   });
 
-  await page.route('**/api/evm/**', async (route) => {
+  await page.route('**/api/chain/evm/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     evmRequests.push(`${request.method()} ${url.pathname}`);

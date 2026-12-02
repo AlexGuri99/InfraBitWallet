@@ -14,7 +14,7 @@ import type {
 } from 'react';
 import { t } from '../i18n';
 import { ChevronLeftIcon, CloseIcon } from './icons';
-import { CoinIcon } from './coin-icons';
+export { TokenAvatar } from '../components/TokenAvatar';
 
 export function StepIndicator({ current, total }: { current: number; total: number }) {
   return (
@@ -391,17 +391,3 @@ export function Segmented<T extends string>({
 
 /** Round token avatar with a symbol fallback glyph. */
 /** Circular coin avatar: branded SVG for known coins, deterministic monogram for jettons. */
-export function TokenAvatar({
-  symbol,
-  address,
-  size = 40,
-  className = '',
-}: {
-  symbol: string;
-  /** Canonical contract address, resolved before the symbol. */
-  address?: string | undefined;
-  size?: number;
-  className?: string;
-}) {
-  return <CoinIcon symbol={symbol} address={address} size={size} className={className} />;
-}

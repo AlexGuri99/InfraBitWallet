@@ -5,6 +5,10 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_EVM?: string;
   /** 'false' disables Solana (default: enabled). */
   readonly VITE_ENABLE_SOL?: string;
+  /** 'false' disables Bitcoin (default: enabled). */
+  readonly VITE_ENABLE_BTC?: string;
+  /** 'false' disables XRP (default: enabled). */
+  readonly VITE_ENABLE_XRP?: string;
 }
 
 interface ImportMeta {

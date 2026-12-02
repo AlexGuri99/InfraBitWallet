@@ -64,7 +64,11 @@ export function CoinDetailScreen({
       ? getEvmNetwork(asset.network).name
       : asset.chain === 'sol'
         ? 'Solana'
-        : 'TON';
+        : asset.chain === 'btc'
+          ? 'Bitcoin'
+          : asset.chain === 'xrp'
+            ? 'XRP Ledger'
+            : 'TON';
 
   return (
     <PhoneFrame>
@@ -75,6 +79,8 @@ export function CoinDetailScreen({
             symbol={asset.symbol}
             address={asset.chain === 'ton' && asset.standard !== 'native' ? asset.id : undefined}
             size={56}
+            chainBadge={asset.showChainBadge ? asset.chainBadge : undefined}
+            chainLabel={asset.badge}
           />
           <p
             data-testid="coin-balance"

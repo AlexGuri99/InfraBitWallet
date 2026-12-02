@@ -707,3 +707,28 @@ stays server-side so CSP `connect-src 'self'` is unchanged. The Vercel Hobby bud
 | Unit tests: chain-sol (21), API handlers/services, UI (6), boundary/function budget       | DONE     | `chain-sol/src/*.test.ts`, `services/api/src/sol/*.test.ts`, `ui-sol.test.tsx` |
 | Playwright E2E: Home rows, Receive, Send (mocked RPC), TON-only hiding                    | DONE     | `src/test/e2e/sol.spec.ts` (Chromium + WebKit)                                 |
 | Solana swaps / staking                                                                    | DEFERRED | Out of PR 5 scope                                                              |
+
+---
+
+### P16: Bitcoin, XRP, unified chain router and chain-badge avatars (PR 6, 2026-12-02)
+
+Branch `feat/pr6-btc-xrp-and-icons`. TON stays primary; Bitcoin and XRP are native UI flows.
+Serverless functions dropped from 12/12 to **11/12** by replacing `api/evm/[route].ts` and
+`api/sol/[route].ts` with one `api/chain/[chain]/[route].ts`. No dApp browser or injection hooks.
+All RPC/price calls remain server-side (CSP unchanged).
+
+| Area                                                                                     | Status | Evidence                                                                          |
+| ---------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------- |
+| Unified `/api/chain/<chain>/<route>` router (EVM, Solana, BTC, XRP) — 11/12 functions    | DONE   | `apps/miniapp/api/chain/[chain]/[route].ts`, boundary test                        |
+| `packages/chain-btc`: Bech32 validation (P2WPKH + P2TR recipients), UTXO selection, dust | DONE   | `chain-btc/src/{address,utxo}.ts`, tests                                          |
+| BIP-143 sighash, witness serialization, DER signature, fail-closed adapter               | DONE   | `chain-btc/src/{transaction,adapter}.ts`, tests                                   |
+| `packages/chain-xrp`: Base58Check `r…`, Destination Tag bounds, 1 XRP reserve guard      | DONE   | `chain-xrp/src/{address,constants}.ts`, tests                                     |
+| Canonical Payment serialization + SHA-512Half, DER signing, tx_blob                      | DONE   | `chain-xrp/src/{serialization,adapter}.ts`, tests                                 |
+| Vault exposes BTC (`bc1q…`) and XRP (`r…`) addresses; signs their 32-byte digests        | DONE   | `crypto-vault/src/{address,session}.ts`                                           |
+| Server BTC service (mempool.space): portfolio/activity/fee/broadcast                     | DONE   | `services/api/src/btc/*`, `service.test.ts`                                       |
+| Server XRP service (XRPL JSON-RPC): portfolio/activity/fee/activation/broadcast          | DONE   | `services/api/src/xrp/*`, `service.test.ts`                                       |
+| `TokenAvatar` cutout chain badge; inline native marks for BTC/XRP/SOL/BNB/POL/USDC       | DONE   | `components/TokenAvatar.tsx`, `ui/coin-icons.tsx`, token-avatar test              |
+| Home order TON → EVM → Solana → Bitcoin → XRP; unified USD total                         | DONE   | `ui/home.tsx`, `ui/wallet-shell.tsx`, `ui/asset.ts`                               |
+| Receive tabs for Bitcoin and XRP (with destination-tag note); Send flows + explorers     | DONE   | `ui/deposit.tsx`, `ui/send-btc.tsx`, `ui/send-xrp.tsx`, `ui/tx-detail.tsx`        |
+| Tests: chain packages, services, handlers, TokenAvatar, Playwright Chromium + WebKit     | DONE   | `chain-*/src/*.test.ts`, `test/api/chain/handlers.test.ts`, `e2e/btc-xrp.spec.ts` |
+| Bitcoin/XRP swaps or staking                                                             | N/A    | Out of scope                                                                      |

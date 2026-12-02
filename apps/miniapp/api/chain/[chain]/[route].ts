@@ -1,0 +1,555 @@
+/**
+ * Unified multi-chain API — one Vercel function for EVM, Solana, Bitcoin and XRP.
+ *
+ *   GET  /api/chain/<chain>/portfolio?address=…
+ *   GET  /api/chain/<chain>/activity?address=…&limit=20
+ *   POST /api/chain/<chain>/estimate-fee   (chain-specific fields)
+ *   POST /api/chain/<chain>/broadcast      { rawTransaction }
+ *
+ * Same Telegram guard, rate limits, `Cache-Control: private, no-store`, kill switch and error
+ * codes across every chain. Consolidating TON stays at 10 functions plus this router = 11/12
+ * Vercel Hobby functions.
+ */
+import {
+  broadcastBtcTransaction,
+  broadcastEvmTransaction,
+  broadcastSolTransaction,
+  broadcastXrpTransaction,
+  estimateBtcFee,
+  estimateEvmFee,
+  estimateSolFee,
+  estimateXrpFee,
+  getBtcActivity,
+  getBtcPortfolio,
+  getEvmActivity,
+  getEvmPortfolio,
+  getSolActivity,
+  getSolPortfolio,
+  getXrpActivity,
+  getXrpPortfolio,
+  guardTonRequest,
+  loadBtcConfig,
+  loadEvmConfig,
+  loadServerConfig,
+  loadSolConfig,
+  loadXrpConfig,
+  ProviderError,
+  readLimit,
+} from '@onezerowallet/api';
+import { isEvmNetworkId, normalizeAddress } from '@onezerowallet/chain-evm';
+import { isValidAddress as isValidSolAddress } from '@onezerowallet/chain-sol';
+import { isValidAddress as isValidBtcAddress } from '@onezerowallet/chain-btc';
+import { isValidAddress as isValidXrpAddress, parseDestinationTag } from '@onezerowallet/chain-xrp';
+
+interface ApiRequest {
+  headers?: Record<string, string | string[] | undefined> | undefined;
+  method?: string | undefined;
+  query?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+interface ApiResponse {
+  statusCode: number;
+  setHeader(name: string, value: string): void;
+  end(body?: string): void;
+}
+
+type Chain = 'evm' | 'sol' | 'btc' | 'xrp';
+
+const CHAINS: readonly Chain[] = ['evm', 'sol', 'btc', 'xrp'];
+
+const EVM_ESTIMATE_CODES = new Set([
+  'INVALID_EVM_NETWORK',
+  'INVALID_EVM_ADDRESS',
+  'INVALID_AMOUNT',
+  'TOKEN_NOT_ALLOWLISTED',
+  'INVALID_GAS_LIMIT',
+  'INVALID_MAX_FEE',
+]);
+const EVM_BROADCAST_CODES = new Set([
+  'INVALID_RAW_TRANSACTION',
+  'UNSUPPORTED_TRANSACTION_TYPE',
+  'WRONG_CHAIN_ID',
+]);
+const SOL_ESTIMATE_CODES = new Set([
+  'INVALID_SOLANA_ADDRESS',
+  'INVALID_AMOUNT',
+  'TOKEN_NOT_ALLOWLISTED',
+]);
+const BTC_ESTIMATE_CODES = new Set([
+  'INVALID_BITCOIN_ADDRESS',
+  'INVALID_AMOUNT',
+  'INSUFFICIENT_FUNDS',
+]);
+const XRP_ESTIMATE_CODES = new Set([
+  'INVALID_XRP_ADDRESS',
+  'INVALID_AMOUNT',
+  'INVALID_DESTINATION_TAG',
+  'INSUFFICIENT_RESERVE',
+]);
+const PLAIN_TRANSACTION_CODES = new Set(['INVALID_TRANSACTION', 'BROADCAST_REJECTED']);
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function isChain(value: string | undefined): value is Chain {
+  return value !== undefined && (CHAINS as readonly string[]).includes(value);
+}
+
+function send(res: ApiResponse, status: number, body: unknown): void {
+  res.statusCode = status;
+  res.setHeader('content-type', 'application/json; charset=utf-8');
+  res.setHeader('cache-control', 'private, no-store');
+  res.end(JSON.stringify(body));
+}
+
+function readBody(body: unknown, maxLength: number): Record<string, unknown> | null {
+  if (typeof body === 'object' && body !== null) return body as Record<string, unknown>;
+  if (typeof body === 'string' && body.length <= maxLength) {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      return typeof parsed === 'object' && parsed !== null
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function methodAllowed(req: ApiRequest, res: ApiResponse, method: 'GET' | 'POST'): boolean {
+  if (req.method !== undefined && req.method !== method) {
+    send(res, 405, { error: 'method_not_allowed' });
+    return false;
+  }
+  return true;
+}
+
+function guard(
+  req: ApiRequest,
+  res: ApiResponse,
+  kind: 'read' | 'heavy',
+): { ok: true; signingDisabled: boolean } | { ok: false } {
+  const loaded = loadServerConfig(process.env);
+  if (!loaded.ok) {
+    send(res, 500, { error: 'server_misconfigured' });
+    return { ok: false };
+  }
+  if (!guardTonRequest(req, res, loaded.config, kind).ok) return { ok: false };
+  return { ok: true, signingDisabled: loaded.config.signingDisabled };
+}
+
+function handleError(
+  res: ApiResponse,
+  error: unknown,
+  badRequest: ReadonlySet<string>,
+  badRequestCode: string,
+): void {
+  if (error instanceof ProviderError) {
+    send(res, 502, { error: 'upstream_unavailable' });
+    return;
+  }
+  const code = error instanceof Error ? error.message : '';
+  if (badRequest.has(code)) {
+    send(res, 400, { error: badRequestCode });
+    return;
+  }
+  send(res, 500, { error: 'internal_error' });
+}
+
+// ---------------------------------------------------------------- EVM
+
+async function evmHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  if (route === 'portfolio') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = normalizeAddress(first(req.query?.['address']) ?? '');
+    if (!address) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    const requested = first(req.query?.['networks']);
+    const networks = requested
+      ?.split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => isEvmNetworkId(entry));
+    if (requested !== undefined && (networks ?? []).length === 0) {
+      send(res, 400, { error: 'invalid_network' });
+      return;
+    }
+    try {
+      const portfolio = await getEvmPortfolio(address, {
+        config: loadEvmConfig(process.env),
+        ...(networks && networks.length > 0 ? { networks } : {}),
+      });
+      send(res, 200, portfolio);
+    } catch (error) {
+      handleError(res, error, new Set(), 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'activity') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = normalizeAddress(first(req.query?.['address']) ?? '');
+    if (!address) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    try {
+      const items = await getEvmActivity(address, readLimit(first(req.query?.['limit']), 20, 50), {
+        config: loadEvmConfig(process.env),
+      });
+      send(res, 200, { items });
+    } catch (error) {
+      handleError(res, error, new Set(), 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'estimate-fee') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const body = readBody(req.body, 20_000);
+    const network = body?.['network'];
+    const from = typeof body?.['from'] === 'string' ? normalizeAddress(body['from']) : null;
+    const to = typeof body?.['to'] === 'string' ? normalizeAddress(body['to']) : null;
+    const assetId = body?.['assetId'];
+    const amountRaw = body?.['amountRaw'];
+    if (
+      !isEvmNetworkId(network) ||
+      !from ||
+      !to ||
+      typeof assetId !== 'string' ||
+      typeof amountRaw !== 'string' ||
+      !/^\d+$/.test(amountRaw)
+    ) {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      const estimate = await estimateEvmFee(
+        { network, from, to, assetId, amountRaw },
+        { config: loadEvmConfig(process.env) },
+      );
+      send(res, 200, estimate);
+    } catch (error) {
+      handleError(res, error, EVM_ESTIMATE_CODES, 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'broadcast') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 200_000);
+    const network = body?.['network'];
+    const rawTransaction = body?.['rawTransaction'];
+    if (!isEvmNetworkId(network) || typeof rawTransaction !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await broadcastEvmTransaction(rawTransaction, network, {
+          config: loadEvmConfig(process.env),
+        }),
+      );
+    } catch (error) {
+      handleError(res, error, EVM_BROADCAST_CODES, 'invalid_transaction');
+    }
+    return;
+  }
+  send(res, 404, { error: 'not_found' });
+}
+
+// ---------------------------------------------------------------- Solana
+
+async function solHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  if (route === 'portfolio' || route === 'activity') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = first(req.query?.['address']) ?? '';
+    if (!isValidSolAddress(address)) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    try {
+      if (route === 'portfolio') {
+        send(res, 200, await getSolPortfolio(address, { config: loadSolConfig(process.env) }));
+      } else {
+        const items = await getSolActivity(
+          address,
+          readLimit(first(req.query?.['limit']), 20, 50),
+          { config: loadSolConfig(process.env) },
+        );
+        send(res, 200, { items });
+      }
+    } catch (error) {
+      handleError(res, error, new Set(), 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'estimate-fee') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const body = readBody(req.body, 20_000);
+    const from = body?.['from'];
+    const to = body?.['to'];
+    const assetId = body?.['assetId'];
+    const amountRaw = body?.['amountRaw'];
+    if (
+      typeof from !== 'string' ||
+      typeof to !== 'string' ||
+      typeof assetId !== 'string' ||
+      typeof amountRaw !== 'string' ||
+      !/^\d+$/.test(amountRaw)
+    ) {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await estimateSolFee(
+          { from, to, assetId, amountRaw },
+          {
+            config: loadSolConfig(process.env),
+          },
+        ),
+      );
+    } catch (error) {
+      handleError(res, error, SOL_ESTIMATE_CODES, 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'broadcast') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 200_000);
+    const rawTransaction = body?.['rawTransaction'];
+    if (typeof rawTransaction !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await broadcastSolTransaction(rawTransaction, {
+          config: loadSolConfig(process.env),
+        }),
+      );
+    } catch (error) {
+      handleError(res, error, new Set(['INVALID_TRANSACTION']), 'invalid_transaction');
+    }
+    return;
+  }
+  send(res, 404, { error: 'not_found' });
+}
+
+// ---------------------------------------------------------------- Bitcoin
+
+async function btcHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  if (route === 'portfolio' || route === 'activity') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = first(req.query?.['address']) ?? '';
+    if (!isValidBtcAddress(address)) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    try {
+      if (route === 'portfolio') {
+        send(res, 200, await getBtcPortfolio(address, { config: loadBtcConfig(process.env) }));
+      } else {
+        const items = await getBtcActivity(
+          address,
+          readLimit(first(req.query?.['limit']), 20, 50),
+          { config: loadBtcConfig(process.env) },
+        );
+        send(res, 200, { items });
+      }
+    } catch (error) {
+      handleError(res, error, new Set(), 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'estimate-fee') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const body = readBody(req.body, 20_000);
+    const from = body?.['from'];
+    const to = body?.['to'];
+    const amountRaw = body?.['amountRaw'];
+    if (typeof from !== 'string' || typeof to !== 'string' || typeof amountRaw !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await estimateBtcFee(
+          { from, to, amountRaw },
+          {
+            config: loadBtcConfig(process.env),
+          },
+        ),
+      );
+    } catch (error) {
+      handleError(res, error, BTC_ESTIMATE_CODES, 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'broadcast') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 200_000);
+    const rawTransaction = body?.['rawTransaction'];
+    if (typeof rawTransaction !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await broadcastBtcTransaction(rawTransaction, {
+          config: loadBtcConfig(process.env),
+        }),
+      );
+    } catch (error) {
+      handleError(res, error, PLAIN_TRANSACTION_CODES, 'invalid_transaction');
+    }
+    return;
+  }
+  send(res, 404, { error: 'not_found' });
+}
+
+// ---------------------------------------------------------------- XRP
+
+async function xrpHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  if (route === 'portfolio' || route === 'activity') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = first(req.query?.['address']) ?? '';
+    if (!isValidXrpAddress(address)) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    try {
+      if (route === 'portfolio') {
+        send(res, 200, await getXrpPortfolio(address, { config: loadXrpConfig(process.env) }));
+      } else {
+        const items = await getXrpActivity(
+          address,
+          readLimit(first(req.query?.['limit']), 20, 50),
+          { config: loadXrpConfig(process.env) },
+        );
+        send(res, 200, { items });
+      }
+    } catch (error) {
+      handleError(res, error, new Set(), 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'estimate-fee') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const body = readBody(req.body, 20_000);
+    const from = body?.['from'];
+    const to = body?.['to'];
+    const amountRaw = body?.['amountRaw'];
+    const tagRaw = body?.['destinationTag'];
+    if (typeof from !== 'string' || typeof to !== 'string' || typeof amountRaw !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    if (tagRaw !== undefined) {
+      try {
+        parseDestinationTag(typeof tagRaw === 'string' ? tagRaw : 'invalid');
+      } catch {
+        send(res, 400, { error: 'invalid_request' });
+        return;
+      }
+    }
+    try {
+      send(
+        res,
+        200,
+        await estimateXrpFee(
+          {
+            from,
+            to,
+            amountRaw,
+            ...(typeof tagRaw === 'string' ? { destinationTag: tagRaw } : {}),
+          },
+          { config: loadXrpConfig(process.env) },
+        ),
+      );
+    } catch (error) {
+      handleError(res, error, XRP_ESTIMATE_CODES, 'invalid_request');
+    }
+    return;
+  }
+  if (route === 'broadcast') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 200_000);
+    const rawTransaction = body?.['rawTransaction'];
+    if (typeof rawTransaction !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await broadcastXrpTransaction(rawTransaction, {
+          config: loadXrpConfig(process.env),
+        }),
+      );
+    } catch (error) {
+      handleError(res, error, PLAIN_TRANSACTION_CODES, 'invalid_transaction');
+    }
+    return;
+  }
+  send(res, 404, { error: 'not_found' });
+}
+
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const chain = first(req.query?.['chain']);
+  const route = first(req.query?.['route']);
+  if (!isChain(chain) || !route) {
+    send(res, 404, { error: 'not_found' });
+    return;
+  }
+  if (chain === 'evm') return evmHandler(route, req, res);
+  if (chain === 'sol') return solHandler(route, req, res);
+  if (chain === 'btc') return btcHandler(route, req, res);
+  return xrpHandler(route, req, res);
+}

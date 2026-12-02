@@ -21,9 +21,10 @@
 // Order matters: the buffer polyfill and zod's jitless config must run before @ton modules load.
 import './buffer-polyfill';
 import './zod-jitless';
-import { createBase58check } from '@scure/base';
+import { base58xrp, createBase58check } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
 import { keccak_256 } from '@noble/hashes/sha3';
+import { ripemd160 } from '@noble/hashes/legacy';
 import { hexToBytes, bytesToHex } from '@noble/hashes/utils';
 import { Address, contractAddress } from '@ton/core';
 import { WalletContractV5R1 } from '@ton/ton';
@@ -82,6 +83,42 @@ export function isValidTronAddress(address: string): boolean {
   try {
     const bytes = base58check.decode(address);
     return bytes.length === 21 && bytes[0] === 0x41;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// XRP — classic r... addresses
+// ---------------------------------------------------------------------------
+
+/**
+ * XRPL classic address: base58check (XRPL alphabet) over version byte 0x00 followed by the
+ * 20-byte account id = RIPEMD160(SHA256(compressed public key)).
+ * Sources: https://xrpl.org/accounts.html and https://xrpl.org/addresses.html
+ */
+export function toXrpClassicAddress(publicKeyHex: string): string {
+  if (!/^[0-9a-fA-F]{66}$/.test(publicKeyHex)) throw new Error('INVALID_XRP_PUBLIC_KEY');
+  const accountId = ripemd160(sha256(hexToBytes(publicKeyHex.toLowerCase())));
+  const payload = new Uint8Array(21);
+  payload[0] = 0x00;
+  payload.set(accountId, 1);
+  const checksum = sha256(sha256(payload)).slice(0, 4);
+  const full = new Uint8Array(25);
+  full.set(payload, 0);
+  full.set(checksum, 21);
+  return base58xrp.encode(full);
+}
+
+/** Validate an XRPL classic address with Base58Check (XRPL alphabet) and checksum. */
+export function isValidXrpAddress(address: string): boolean {
+  if (typeof address !== 'string' || !/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(address)) return false;
+  try {
+    const decoded = base58xrp.decode(address);
+    if (decoded.length !== 25 || decoded[0] !== 0x00) return false;
+    const checksum = sha256(sha256(decoded.slice(0, 21))).slice(0, 4);
+    for (let i = 0; i < 4; i++) if (decoded[21 + i] !== checksum[i]) return false;
+    return true;
   } catch {
     return false;
   }

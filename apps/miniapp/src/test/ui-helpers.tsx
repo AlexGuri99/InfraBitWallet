@@ -15,6 +15,8 @@ import { DEFAULT_TON_CONFIG, type TonConfig } from '../ui/network';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
 import type { EvmApi } from '../evm/api';
 import type { SolApi } from '../sol/api';
+import type { BtcApi } from '../btc/api';
+import type { XrpApi } from '../xrp/api';
 import { App } from '../App';
 import type { BiometryApi } from '../adapters/biometry';
 
@@ -75,6 +77,8 @@ export function renderShell(
     tonConfig?: TonConfig;
     evmApi?: EvmApi;
     solApi?: SolApi;
+    btcApi?: BtcApi;
+    xrpApi?: XrpApi;
   } = {},
 ): ReturnType<typeof render> {
   // Deterministic Solana stub unless a test injects one: otherwise the shell would call the
@@ -86,12 +90,45 @@ export function renderShell(
     estimateFee: () => Promise.reject(new Error('not used')),
     broadcast: () => Promise.reject(new Error('not used')),
   };
+  const btcApi: BtcApi = options.btcApi ?? {
+    getPortfolio: (address) =>
+      Promise.resolve({
+        address,
+        balanceRaw: '0',
+        balance: '0',
+        priceUsd: null,
+        usdValue: null,
+        totalUsd: 0,
+        updatedAt: Date.now(),
+      }),
+    getActivity: () => Promise.resolve([]),
+    estimateFee: () => Promise.reject(new Error('not used')),
+    broadcast: () => Promise.reject(new Error('not used')),
+  };
+  const xrpApi: XrpApi = options.xrpApi ?? {
+    getPortfolio: (address) =>
+      Promise.resolve({
+        address,
+        balanceRaw: '0',
+        balance: '0',
+        priceUsd: null,
+        usdValue: null,
+        totalUsd: 0,
+        activated: true,
+        updatedAt: Date.now(),
+      }),
+    getActivity: () => Promise.resolve([]),
+    estimateFee: () => Promise.reject(new Error('not used')),
+    broadcast: () => Promise.reject(new Error('not used')),
+  };
   return renderWithProviders(
     <WalletShell
       manager={vault.manager}
       api={api}
       {...(options.evmApi ? { evmApi: options.evmApi } : {})}
       solApi={solApi}
+      btcApi={btcApi}
+      xrpApi={xrpApi}
       biometry={vault.biometry}
       tonConfig={
         options.tonConfig ?? {

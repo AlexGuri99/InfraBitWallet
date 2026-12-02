@@ -1119,3 +1119,36 @@ Sources (fetched 2026-12-02): Solana program ids and transaction format
 <https://github.com/solana-program/associated-token-account>; USDC Solana addresses
 <https://developers.circle.com/stablecoins/usdc-contract-addresses>; Tether protocols
 <https://tether.to/en/supported-protocols/>.
+
+## Decision: unified chain router + Bitcoin/XRP primitives (PR 6, 2026-12-02)
+
+**Status:** Accepted
+
+- **One serverless function per chain family is too many.** Vercel Hobby allows 12 functions and
+  the wallet was at 12/12. EVM and Solana handlers now share `api/chain/[chain]/[route].ts`
+  (`chain` ∈ evm|sol|btc|xrp), and Bitcoin/XRP ride the same router. Total: 11/12. URLs changed
+  from `/api/evm/*` and `/api/sol/*` to `/api/chain/evm/*` and `/api/chain/sol/*`; the SPA
+  fallback already excludes `/api/`.
+- **No heavyweight chain SDKs.** Bitcoin uses `@scure/base` bech32/bech32m plus noble hashes;
+  BIP-143 sighash and witness serialization are implemented locally (BIP-143/BIP-84). XRP uses
+  the XRPL Base58 alphabet from `@scure/base` (`base58xrp`) and a local canonical serializer
+  (SHA-512Half, `STX\0`/`TXN\0` framing). `@scure/btc-signer` was evaluated but not needed,
+  which keeps the dependency and audit surface minimal.
+- **Signing stays in the vault.** `session.signDigest('btc'|'xrp', …)` derives the BIP-84/44 key,
+  signs the 32-byte digest with low-S secp256k1, returns r||s||recovery, and zero-fills the key.
+  Bitcoin DER-encodes the signature for the witness; XRP DER-encodes it into TxnSignature.
+- **Bitcoin policy.** Largest-first deterministic UTXO selection; fee = feeRate × vbytes with the
+  P2WPKH model (10.5 + 68/input + 31/output); change below the 546-sat dust limit is absorbed.
+  Recipients may be P2WPKH or Taproot; testnet HRPs are rejected.
+- **XRP policy.** Destination Tag is an optional unsigned 32-bit integer. Spending may not drop
+  the sender below the 1 XRP base reserve; sending <1 XRP to an unactivated recipient warns at
+  review. A missing account (`actNotFound`) is shown as 0 XRP, not an outage.
+- **Providers.** `BTC_API_BASE` (default mempool.space) and `XRP_RPC_URL` (default xrplcluster)
+  are server-only; DeFiLlama supplies BTC/XRP USD prices (cached 60 s, null on failure).
+- **Avatars.** `TokenAvatar` renders a self-authored inline SVG token mark plus a 16px cutout
+  chain badge (2px surface ring) for tokens and L2 native ETH; L1 natives (TON, ETH on Ethereum,
+  SOL, BTC, XRP) omit it. No remote images: CSP `img-src` is unchanged.
+
+Sources (fetched 2026-12-02): BIP-143/BIP-84, https://mempool.space/docs/api/rest,
+https://xrpl.org/serialization.html, https://xrpl.org/addresses.html, Circle/Tether Solana data
+as in PR 5.

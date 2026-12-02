@@ -16,19 +16,39 @@ import {
 } from '@onezerowallet/chain-ton';
 import type { EvmActivityItem, EvmAssetBalance, EvmPortfolio } from '@onezerowallet/chain-evm';
 import type { SolActivityItem, SolAssetBalance, SolPortfolio } from '@onezerowallet/chain-sol';
+import type { BtcActivityItem, BtcPortfolio } from '@onezerowallet/chain-btc';
+import type { XrpActivityItem, XrpPortfolio } from '@onezerowallet/chain-xrp';
 import type { AssetView } from './asset';
-import { evmAssetView, shouldShowEvmAsset, solAssetView, tonAssetView } from './asset';
+import {
+  btcAssetView,
+  evmAssetView,
+  shouldShowEvmAsset,
+  solAssetView,
+  tonAssetView,
+  xrpAssetView,
+} from './asset';
 import type { Load } from './home';
 import { WalletHome } from './home';
 import type { WalletTab } from './nav';
-import { createChainRegistry, evmChainEnabled, primaryChain, solChainEnabled } from './chains';
+import {
+  btcChainEnabled,
+  createChainRegistry,
+  evmChainEnabled,
+  primaryChain,
+  solChainEnabled,
+  xrpChainEnabled,
+} from './chains';
 import { PhoneFrame } from './common';
 import { DepositScreen } from './deposit';
 import { SendScreen, type SendPrefill } from './send';
 import { EvmSendScreen, type EvmSendPrefill } from './send-evm';
 import { SolSendScreen, type SolSendPrefill } from './send-sol';
+import { BtcSendScreen, type BtcSendPrefill } from './send-btc';
+import { XrpSendScreen, type XrpSendPrefill } from './send-xrp';
 import { createEvmApi, type EvmApi } from '../evm/api';
 import { createSolApi, type SolApi } from '../sol/api';
+import { createBtcApi, type BtcApi } from '../btc/api';
+import { createXrpApi, type XrpApi } from '../xrp/api';
 import { TradeScreen } from './trade';
 import { EarnScreen } from './earn';
 import { CoinDetailScreen } from './coin-detail';
@@ -54,6 +74,12 @@ const defaultEvmApi = createEvmApi();
 /** Same-origin Solana proxy client. */
 const defaultSolApi = createSolApi();
 
+/** Same-origin Bitcoin proxy client. */
+const defaultBtcApi = createBtcApi();
+
+/** Same-origin XRP proxy client. */
+const defaultXrpApi = createXrpApi();
+
 /** Abort check through a function so TypeScript does not narrow a readonly flag to `false`. */
 function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
@@ -62,10 +88,12 @@ function isAborted(signal: AbortSignal): boolean {
 type Route =
   | { kind: 'root' }
   | { kind: 'wallets' }
-  | { kind: 'deposit'; network?: 'ton' | 'evm' | 'sol' | undefined }
+  | { kind: 'deposit'; network?: 'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | undefined }
   | { kind: 'send'; prefill: SendPrefill }
   | { kind: 'send-evm'; prefill: EvmSendPrefill }
   | { kind: 'send-sol'; prefill: SolSendPrefill }
+  | { kind: 'send-btc'; prefill: BtcSendPrefill }
+  | { kind: 'send-xrp'; prefill: XrpSendPrefill }
   | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
@@ -119,6 +147,8 @@ function WalletShellContent({
   api,
   evmApi = defaultEvmApi,
   solApi = defaultSolApi,
+  btcApi = defaultBtcApi,
+  xrpApi = defaultXrpApi,
   biometry,
   tonConfig = DEFAULT_TON_CONFIG,
   tab,
@@ -134,6 +164,10 @@ function WalletShellContent({
   evmApi?: EvmApi | undefined;
   /** Injectable Solana proxy client (same-origin by default). */
   solApi?: SolApi | undefined;
+  /** Injectable Bitcoin proxy client (same-origin by default). */
+  btcApi?: BtcApi | undefined;
+  /** Injectable XRP proxy client (same-origin by default). */
+  xrpApi?: XrpApi | undefined;
   biometry: BiometryApi;
   tonConfig?: TonConfig | undefined;
   tab: WalletTab;
@@ -159,6 +193,10 @@ function WalletShellContent({
   const evmAddress = info?.evm?.address ?? null;
   const solEnabled = solChainEnabled(registry) && info?.sol !== undefined;
   const solAddress = info?.sol?.address ?? null;
+  const btcEnabled = btcChainEnabled(registry) && info?.btc !== undefined;
+  const btcAddress = info?.btc?.address ?? null;
+  const xrpEnabled = xrpChainEnabled(registry) && info?.xrp !== undefined;
+  const xrpAddress = info?.xrp?.address ?? null;
   const tonAddress = info ? activeTonAddress(info.ton, network) : '';
   const activeWalletLabel =
     session?.listWallets().find((wallet) => wallet.active)?.label ?? t('home.wallets');
@@ -170,6 +208,10 @@ function WalletShellContent({
   const [evmActivity, setEvmActivity] = useState<EvmActivityItem[]>([]);
   const [solPortfolio, setSolPortfolio] = useState<Load<SolPortfolio> | null>(null);
   const [solActivity, setSolActivity] = useState<SolActivityItem[]>([]);
+  const [btcPortfolio, setBtcPortfolio] = useState<Load<BtcPortfolio> | null>(null);
+  const [btcActivity, setBtcActivity] = useState<BtcActivityItem[]>([]);
+  const [xrpPortfolio, setXrpPortfolio] = useState<Load<XrpPortfolio> | null>(null);
+  const [xrpActivity, setXrpActivity] = useState<XrpActivityItem[]>([]);
   const [pending, setPending] = useState<ChainActivityItem | null>(null);
   const baselineRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -235,7 +277,58 @@ function WalletShellContent({
       setSolPortfolio(null);
       setSolActivity([]);
     }
-  }, [api, evmApi, solApi, tonAddress, network, evmEnabled, evmAddress, solEnabled, solAddress]);
+    if (btcEnabled && btcAddress) {
+      setBtcPortfolio({ state: 'loading' });
+      const [portfolioResult, activityResult] = await Promise.allSettled([
+        btcApi.getPortfolio(btcAddress, controller.signal),
+        btcApi.getActivity(btcAddress, 20, controller.signal),
+      ]);
+      if (isAborted(controller.signal)) return;
+      setBtcPortfolio(
+        portfolioResult.status === 'fulfilled'
+          ? { state: 'ready', value: portfolioResult.value }
+          : { state: 'error' },
+      );
+      setBtcActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
+    } else {
+      setBtcPortfolio(null);
+      setBtcActivity([]);
+    }
+
+    if (xrpEnabled && xrpAddress) {
+      setXrpPortfolio({ state: 'loading' });
+      const [portfolioResult, activityResult] = await Promise.allSettled([
+        xrpApi.getPortfolio(xrpAddress, controller.signal),
+        xrpApi.getActivity(xrpAddress, 20, controller.signal),
+      ]);
+      if (isAborted(controller.signal)) return;
+      setXrpPortfolio(
+        portfolioResult.status === 'fulfilled'
+          ? { state: 'ready', value: portfolioResult.value }
+          : { state: 'error' },
+      );
+      setXrpActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
+    } else {
+      setXrpPortfolio(null);
+      setXrpActivity([]);
+    }
+  }, [
+    api,
+    evmApi,
+    solApi,
+    btcApi,
+    xrpApi,
+    tonAddress,
+    network,
+    evmEnabled,
+    evmAddress,
+    solEnabled,
+    solAddress,
+    btcEnabled,
+    btcAddress,
+    xrpEnabled,
+    xrpAddress,
+  ]);
 
   useEffect(() => {
     void refresh();
@@ -273,6 +366,8 @@ function WalletShellContent({
     : [];
   const solPortfolioReady = solPortfolio?.state === 'ready' ? solPortfolio.value : null;
   const solAssetsAll: SolAssetBalance[] = solPortfolioReady ? solPortfolioReady.assets : [];
+  const btcPortfolioReady = btcPortfolio?.state === 'ready' ? btcPortfolio.value : null;
+  const xrpPortfolioReady = xrpPortfolio?.state === 'ready' ? xrpPortfolio.value : null;
   // TON assets first (primary network), then non-zero EVM assets plus pinned ETH/USDC on
   // Ethereum and Base. Each EVM row carries its network badge.
   const assets: AssetView[] = [
@@ -285,13 +380,31 @@ function WalletShellContent({
         )),
     ...evmAssetsAll.filter(shouldShowEvmAsset).map(evmAssetView),
     ...solAssetsAll.map(solAssetView),
+    ...(btcPortfolioReady ? [btcAssetView(btcPortfolioReady)] : []),
+    ...(xrpPortfolioReady ? [xrpAssetView(xrpPortfolioReady)] : []),
   ];
   const combinedActivity = useMemo(() => {
     const tonItems = activity.state === 'ready' ? activity.value : [];
-    return [...tonItems, ...evmActivity, ...solActivity].sort((a, b) => b.timestamp - a.timestamp);
-  }, [activity, evmActivity, solActivity]);
+    return [...tonItems, ...evmActivity, ...solActivity, ...btcActivity, ...xrpActivity].sort(
+      (a, b) => b.timestamp - a.timestamp,
+    );
+  }, [activity, evmActivity, solActivity, btcActivity, xrpActivity]);
 
   const openSend = (prefill: SendPrefill): void => {
+    if (btcEnabled && prefill.btc === true) {
+      setRoute({
+        kind: 'send-btc',
+        prefill: { ...(prefill.recipient !== undefined ? { recipient: prefill.recipient } : {}) },
+      });
+      return;
+    }
+    if (xrpEnabled && prefill.xrp === true) {
+      setRoute({
+        kind: 'send-xrp',
+        prefill: { ...(prefill.recipient !== undefined ? { recipient: prefill.recipient } : {}) },
+      });
+      return;
+    }
     if (solEnabled && prefill.sol === true && prefill.assetId !== undefined) {
       setRoute({
         kind: 'send-sol',
@@ -348,6 +461,9 @@ function WalletShellContent({
   };
 
   const findAssetForItem = (item: ChainActivityItem): AssetView | undefined => {
+    if (item.chainId === 'btc' || item.chainId === 'xrp') {
+      return assets.find((asset) => asset.chain === item.chainId);
+    }
     if (item.chainId === 'sol') {
       return assets.find(
         (asset) =>
@@ -391,6 +507,8 @@ function WalletShellContent({
         nativeSymbol={nativeSymbol}
         {...(evmEnabled && evmAddress ? { evmAddress } : {})}
         {...(solEnabled && solAddress ? { solAddress } : {})}
+        {...(btcEnabled && btcAddress ? { btcAddress } : {})}
+        {...(xrpEnabled && xrpAddress ? { xrpAddress } : {})}
         {...(route.network ? { initialNetwork: route.network } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
@@ -429,6 +547,38 @@ function WalletShellContent({
           setRoute({ kind: 'root' });
         }}
         onSubmitted={() => {
+          void refresh();
+        }}
+      />
+    );
+  }
+  if (route.kind === 'send-btc' && info && btcPortfolioReady) {
+    return (
+      <BtcSendScreen
+        manager={manager}
+        info={info}
+        portfolio={btcPortfolioReady}
+        api={btcApi}
+        signingDisabled={tonConfig.signingDisabled}
+        prefill={route.prefill}
+        onBack={() => {
+          setRoute({ kind: 'root' });
+          void refresh();
+        }}
+      />
+    );
+  }
+  if (route.kind === 'send-xrp' && info && xrpPortfolioReady) {
+    return (
+      <XrpSendScreen
+        manager={manager}
+        info={info}
+        portfolio={xrpPortfolioReady}
+        api={xrpApi}
+        signingDisabled={tonConfig.signingDisabled}
+        prefill={route.prefill}
+        onBack={() => {
+          setRoute({ kind: 'root' });
           void refresh();
         }}
       />
@@ -504,6 +654,8 @@ function WalletShellContent({
             assetId: asset.id,
             ...(asset.network !== undefined ? { network: asset.network } : {}),
             ...(asset.chain === 'sol' ? { sol: true } : {}),
+            ...(asset.chain === 'btc' ? { btc: true } : {}),
+            ...(asset.chain === 'xrp' ? { xrp: true } : {}),
           });
         }}
         onSwap={(asset) => {
@@ -524,6 +676,8 @@ function WalletShellContent({
           ? { evmNetwork: (route.item as EvmActivityItem).network }
           : {})}
         {...(route.item.chainId === 'sol' ? { sol: true } : {})}
+        {...(route.item.chainId === 'btc' ? { btc: true } : {})}
+        {...(route.item.chainId === 'xrp' ? { xrp: true } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
@@ -533,6 +687,8 @@ function WalletShellContent({
             ...(asset?.id !== undefined ? { assetId: asset.id } : {}),
             ...(asset?.network !== undefined ? { network: asset.network } : {}),
             ...(asset?.chain === 'sol' ? { sol: true } : {}),
+            ...(asset?.chain === 'btc' ? { btc: true } : {}),
+            ...(asset?.chain === 'xrp' ? { xrp: true } : {}),
             recipient: item.counterparty,
           });
         }}
@@ -560,6 +716,8 @@ function WalletShellContent({
               portfolio={portfolio}
               evmPortfolio={evmPortfolio}
               solPortfolio={solPortfolio}
+              btcPortfolio={btcPortfolio}
+              xrpPortfolio={xrpPortfolio}
               activity={activity}
               pending={pending}
               assets={assets}

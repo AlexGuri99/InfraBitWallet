@@ -1,6 +1,6 @@
 /**
  * Same-origin client for the Solana proxy. The Mini App never talks to an RPC provider directly:
- * it calls `/api/sol/*` only, so CSP `connect-src` stays 'self'.
+ * it calls `/api/chain/sol/*` only, so CSP `connect-src` stays 'self'.
  */
 import type {
   SolActivityItem,
@@ -111,7 +111,11 @@ export function createSolApi(fetchImpl: FetchLike = fetch as unknown as FetchLik
   return {
     async getPortfolio(address, signal) {
       const params = new URLSearchParams({ address });
-      const json = await readJson(`/api/sol/portfolio?${params.toString()}`, fetchImpl, signal);
+      const json = await readJson(
+        `/api/chain/sol/portfolio?${params.toString()}`,
+        fetchImpl,
+        signal,
+      );
       if (
         typeof json !== 'object' ||
         json === null ||
@@ -123,20 +127,29 @@ export function createSolApi(fetchImpl: FetchLike = fetch as unknown as FetchLik
     },
     async getActivity(address, limit, signal) {
       const params = new URLSearchParams({ address, limit: String(limit) });
-      const json = await readJson(`/api/sol/activity?${params.toString()}`, fetchImpl, signal);
+      const json = await readJson(
+        `/api/chain/sol/activity?${params.toString()}`,
+        fetchImpl,
+        signal,
+      );
       const items = (json as { items?: unknown }).items;
       if (!Array.isArray(items)) throw new SolApiError('bad_response');
       return items as SolActivityItem[];
     },
     async estimateFee(request, signal) {
-      const json = await postJson('/api/sol/estimate-fee', request, fetchImpl, signal);
+      const json = await postJson('/api/chain/sol/estimate-fee', request, fetchImpl, signal);
       if (typeof json !== 'object' || json === null || !('feeRaw' in json)) {
         throw new SolApiError('bad_response');
       }
       return json as SolFeeEstimate;
     },
     async broadcast(rawTransaction, signal) {
-      const json = await postJson('/api/sol/broadcast', { rawTransaction }, fetchImpl, signal);
+      const json = await postJson(
+        '/api/chain/sol/broadcast',
+        { rawTransaction },
+        fetchImpl,
+        signal,
+      );
       if (typeof json !== 'object' || json === null || !('signature' in json)) {
         throw new SolApiError('bad_response');
       }

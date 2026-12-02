@@ -8,6 +8,8 @@ import type { ChainActivityItem, ChainId } from '@onezerowallet/core';
 import type { TonAssetBalance } from '@onezerowallet/chain-ton';
 import { getEvmNetwork, type EvmAssetBalance, type EvmNetworkId } from '@onezerowallet/chain-evm';
 import type { SolAssetBalance } from '@onezerowallet/chain-sol';
+import type { BtcPortfolio } from '@onezerowallet/chain-btc';
+import type { XrpPortfolio } from '@onezerowallet/chain-xrp';
 
 export interface AssetView {
   key: string;
@@ -16,7 +18,7 @@ export interface AssetView {
   symbol: string;
   name: string;
   decimals: number;
-  standard: 'native' | 'jetton' | 'tron' | 'evm' | 'sol';
+  standard: 'native' | 'jetton' | 'tron' | 'evm' | 'sol' | 'btc' | 'xrp';
   balanceRaw: string;
   balance: string;
   usdValue: number | null;
@@ -29,6 +31,10 @@ export interface AssetView {
   evmNative?: boolean | undefined;
   /** Solana only: true for native SOL. */
   solNative?: boolean | undefined;
+  /** Ticker for the cutout chain badge (ETH, BASE, ARB, BNB, POL, SOL, BTC, XRP, TON). */
+  chainBadge?: string | undefined;
+  /** False on L1 native coins (badge would duplicate the token itself). */
+  showChainBadge?: boolean | undefined;
   badge: string;
   /** False for chains whose balances are not wired yet. */
   live: boolean;
@@ -81,6 +87,8 @@ export function tonAssetView(asset: TonAssetBalance, index: number): AssetView {
     usdValue: asset.usdValue,
     jettonWalletAddress: asset.jettonWalletAddress,
     chain: 'ton',
+    chainBadge: 'TON',
+    showChainBadge: !native,
     badge: native ? 'TON' : 'TON · Jetton',
     live: true,
     trust,
@@ -111,6 +119,9 @@ export function evmAssetView(asset: EvmAssetBalance): AssetView {
     chain: 'evm',
     network: asset.network,
     evmNative: asset.standard === 'native',
+    chainBadge: network.badge,
+    showChainBadge:
+      asset.standard === 'token' || network.id === 'base' || network.id === 'arbitrum',
     badge: network.badge,
     live: true,
     trust: 'verified',
@@ -141,10 +152,56 @@ export function solAssetView(asset: SolAssetBalance): AssetView {
     usdValue: asset.usdValue,
     chain: 'sol',
     solNative: asset.standard === 'native',
+    chainBadge: 'SOL',
+    showChainBadge: asset.standard === 'token',
     badge: 'SOL',
     live: true,
     trust: 'verified',
     testId: `asset-${asset.symbol.toUpperCase()}-SOL`,
+  };
+}
+
+/** Bitcoin portfolio → a single native row (no chain badge: BTC already is the token). */
+export function btcAssetView(portfolio: BtcPortfolio): AssetView {
+  return {
+    key: 'btc:native',
+    id: 'native',
+    symbol: 'BTC',
+    name: 'Bitcoin',
+    decimals: 8,
+    standard: 'btc',
+    balanceRaw: portfolio.balanceRaw,
+    balance: portfolio.balance,
+    usdValue: portfolio.usdValue,
+    chain: 'btc',
+    chainBadge: 'BTC',
+    showChainBadge: false,
+    badge: 'BTC',
+    live: true,
+    trust: 'verified',
+    testId: 'asset-BTC-BTC',
+  };
+}
+
+/** XRP portfolio → a single native row. */
+export function xrpAssetView(portfolio: XrpPortfolio): AssetView {
+  return {
+    key: 'xrp:native',
+    id: 'native',
+    symbol: 'XRP',
+    name: 'XRP',
+    decimals: 6,
+    standard: 'xrp',
+    balanceRaw: portfolio.balanceRaw,
+    balance: portfolio.balance,
+    usdValue: portfolio.usdValue,
+    chain: 'xrp',
+    chainBadge: 'XRP',
+    showChainBadge: false,
+    badge: 'XRP',
+    live: true,
+    trust: 'verified',
+    testId: 'asset-XRP-XRP',
   };
 }
 

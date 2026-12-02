@@ -101,52 +101,93 @@ try {
   // EVM handlers resolve @onezerowallet/chain-evm from its built dist and fail closed before any
   // RPC call on malformed input.
   await invoke(
-    'evm/[route]',
-    { method: 'GET', query: { route: 'portfolio', address: '0x1234' } },
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'evm', route: 'portfolio', address: '0x1234' } },
     'invalid_address',
   );
   await invoke(
-    'evm/[route]',
-    { method: 'GET', query: { route: 'activity', address: '0x1234' } },
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'evm', route: 'activity', address: '0x1234' } },
     'invalid_address',
   );
   await invoke(
-    'evm/[route]',
-    { method: 'POST', query: { route: 'estimate-fee' }, body: { network: 'ethereum' } },
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'evm', route: 'estimate-fee' }, body: { network: 'ethereum' } },
     'invalid_request',
   );
   await invoke(
-    'evm/[route]',
+    'chain/[chain]/[route]',
     {
       method: 'POST',
-      query: { route: 'broadcast' },
+      query: { chain: 'evm', route: 'broadcast' },
       body: { network: 'ethereum', rawTransaction: '0xdeadbeef' },
     },
     'invalid_transaction',
   );
   // Solana handlers resolve @onezerowallet/chain-sol from its built dist.
   await invoke(
-    'sol/[route]',
-    { method: 'GET', query: { route: 'portfolio', address: 'not-base58' } },
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'sol', route: 'portfolio', address: 'not-base58' } },
     'invalid_address',
   );
   await invoke(
-    'sol/[route]',
-    { method: 'GET', query: { route: 'activity', address: 'not-base58' } },
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'sol', route: 'activity', address: 'not-base58' } },
     'invalid_address',
   );
   await invoke(
-    'sol/[route]',
-    { method: 'POST', query: { route: 'estimate-fee' }, body: {} },
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'sol', route: 'estimate-fee' }, body: {} },
     'invalid_request',
   );
   await invoke(
-    'sol/[route]',
+    'chain/[chain]/[route]',
     {
       method: 'POST',
-      query: { route: 'broadcast' },
+      query: { chain: 'sol', route: 'broadcast' },
       body: { rawTransaction: 'not-base64' },
     },
+    'invalid_transaction',
+  );
+  // Bitcoin and XRP resolve their chain packages and fail closed on malformed input.
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'btc', route: 'portfolio', address: 'not-a-bitcoin-address' } },
+    'invalid_address',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'btc', route: 'activity', address: 'not-a-bitcoin-address' } },
+    'invalid_address',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'btc', route: 'estimate-fee' }, body: {} },
+    'invalid_request',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'btc', route: 'broadcast' }, body: { rawTransaction: 'zz' } },
+    'invalid_transaction',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'xrp', route: 'portfolio', address: 'not-an-xrp-address' } },
+    'invalid_address',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'GET', query: { chain: 'xrp', route: 'activity', address: 'not-an-xrp-address' } },
+    'invalid_address',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'xrp', route: 'estimate-fee' }, body: {} },
+    'invalid_request',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'xrp', route: 'broadcast' }, body: { rawTransaction: 'zz' } },
     'invalid_transaction',
   );
   console.log('esm-smoke: OK');

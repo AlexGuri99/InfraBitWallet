@@ -44,18 +44,12 @@ describe('Vercel functions boundary', () => {
     expect(functions.length).toBeLessThanOrEqual(12);
   });
 
-  it('serves every EVM endpoint from one dynamic function', () => {
-    const evmFunctions = readdirSync(resolve(API_DIR, 'evm')).filter((file) =>
-      file.endsWith('.ts'),
-    );
-    expect(evmFunctions).toEqual(['[route].ts']);
-  });
-
-  it('serves every Solana endpoint from one dynamic function', () => {
-    const solFunctions = readdirSync(resolve(API_DIR, 'sol')).filter((file) =>
-      file.endsWith('.ts'),
-    );
-    expect(solFunctions).toEqual(['[route].ts']);
+  it('serves EVM, Solana, Bitcoin and XRP from one chain router', () => {
+    expect(readdirSync(resolve(API_DIR, 'chain'))).toEqual(['[chain]']);
+    expect(readdirSync(resolve(API_DIR, 'chain', '[chain]'))).toEqual(['[route].ts']);
+    // The legacy per-chain function directories are gone (they would consume budget again).
+    expect(() => readdirSync(resolve(API_DIR, 'evm'))).toThrow();
+    expect(() => readdirSync(resolve(API_DIR, 'sol'))).toThrow();
   });
 });
 

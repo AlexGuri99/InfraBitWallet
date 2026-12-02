@@ -12,6 +12,8 @@ import { ChainRegistry, type ChainAdapter, type ChainMetadata } from '@onezerowa
 import { TonChainAdapter, type TonNetwork } from '@onezerowallet/chain-ton';
 import { EvmChainAdapter } from '@onezerowallet/chain-evm';
 import { SolChainAdapter } from '@onezerowallet/chain-sol';
+import { BtcChainAdapter } from '@onezerowallet/chain-btc';
+import { XrpChainAdapter } from '@onezerowallet/chain-xrp';
 
 /** EVM is on unless a deployment explicitly disables it. */
 export function isEvmEnabled(
@@ -27,11 +29,29 @@ export function isSolEnabled(
   return rawValue !== 'false';
 }
 
+/** Bitcoin is on unless a deployment explicitly disables it. */
+export function isBtcEnabled(
+  rawValue: string | undefined = import.meta.env.VITE_ENABLE_BTC,
+): boolean {
+  return rawValue !== 'false';
+}
+
+/** XRP is on unless a deployment explicitly disables it. */
+export function isXrpEnabled(
+  rawValue: string | undefined = import.meta.env.VITE_ENABLE_XRP,
+): boolean {
+  return rawValue !== 'false';
+}
+
 export interface ChainRegistryOptions {
   /** Build-time switch (`VITE_ENABLE_EVM`). Defaults to enabled. */
   evmEnabled?: boolean | undefined;
   /** Build-time switch (`VITE_ENABLE_SOL`). Defaults to enabled. */
   solEnabled?: boolean | undefined;
+  /** Build-time switch (`VITE_ENABLE_BTC`). Defaults to enabled. */
+  btcEnabled?: boolean | undefined;
+  /** Build-time switch (`VITE_ENABLE_XRP`). Defaults to enabled. */
+  xrpEnabled?: boolean | undefined;
   /** Chains the active account type can derive (from the vault's public info). */
   supportedChains?: readonly string[] | undefined;
 }
@@ -51,6 +71,15 @@ export function createChainRegistry(
   const solEnabled = options.solEnabled ?? isSolEnabled();
   const supportsSol = options.supportedChains ? options.supportedChains.includes('sol') : true;
   registry.register(new SolChainAdapter(), { enabled: solEnabled && supportsSol });
+
+  const supportsBtc = options.supportedChains ? options.supportedChains.includes('btc') : true;
+  registry.register(new BtcChainAdapter(), {
+    enabled: (options.btcEnabled ?? isBtcEnabled()) && supportsBtc,
+  });
+  const supportsXrp = options.supportedChains ? options.supportedChains.includes('xrp') : true;
+  registry.register(new XrpChainAdapter(), {
+    enabled: (options.xrpEnabled ?? isXrpEnabled()) && supportsXrp,
+  });
   return registry;
 }
 
@@ -72,4 +101,14 @@ export function evmChainEnabled(registry: ChainRegistry): boolean {
 /** True when Solana is registered and enabled for this account. */
 export function solChainEnabled(registry: ChainRegistry): boolean {
   return registry.getEnabled('sol') !== undefined;
+}
+
+/** True when Bitcoin is registered and enabled for this account. */
+export function btcChainEnabled(registry: ChainRegistry): boolean {
+  return registry.getEnabled('btc') !== undefined;
+}
+
+/** True when XRP is registered and enabled for this account. */
+export function xrpChainEnabled(registry: ChainRegistry): boolean {
+  return registry.getEnabled('xrp') !== undefined;
 }
