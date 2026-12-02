@@ -105,7 +105,7 @@ function jettonWalletFor(portfolio: TonPortfolio, asset: SwapAssetPayload): stri
     ?.jettonWalletAddress;
 }
 
-export function TradeScreen({
+export function StonTradeScreen({
   manager,
   info,
   portfolio,

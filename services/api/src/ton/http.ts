@@ -3,7 +3,16 @@
  * headers or keys, so nothing sensitive can leak through an error message or stack trace.
  */
 export type ProviderName =
-  'toncenter' | 'tonapi' | 'stonfi' | 'evm' | 'evm-explorer' | 'defillama' | 'sol' | 'xrp' | 'btc';
+  | 'toncenter'
+  | 'tonapi'
+  | 'stonfi'
+  | 'evm'
+  | 'evm-explorer'
+  | 'defillama'
+  | 'sol'
+  | 'xrp'
+  | 'btc'
+  | 'swap';
 
 export class ProviderError extends Error {
   readonly provider: ProviderName;

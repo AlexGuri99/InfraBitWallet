@@ -215,3 +215,78 @@ describe('unified chain router', () => {
     expect(state.statusCode).toBe(405);
   });
 });
+
+describe('cross-chain swap routes', () => {
+  it('returns 503 swap_unavailable when the provider is not configured', async () => {
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '1000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(503);
+    expect(JSON.parse(state.body)).toMatchObject({
+      error: 'swap_unavailable',
+      reason: 'not_configured',
+    });
+  });
+
+  it('rejects incomplete quote/create bodies', async () => {
+    for (const route of ['quote', 'create']) {
+      const { state, res } = makeResponse();
+      await chainHandler({ method: 'POST', query: { chain: 'swap', route }, body: {} }, res);
+      expect(state.statusCode).toBe(400);
+      expect(JSON.parse(state.body)).toEqual({ error: 'invalid_request' });
+    }
+  });
+
+  it('refuses to create an order while signing is disabled', async () => {
+    vi.stubEnv('SIGNING_DISABLED', 'true');
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'create' },
+        body: {
+          fromAsset: 'btc:native',
+          toAsset: 'xrp:native',
+          fromAmountRaw: '1000',
+          payoutAddress: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+        },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(503);
+    expect(JSON.parse(state.body)).toEqual({ error: 'signing_disabled' });
+  });
+
+  it('quotes through the provider when configured', async () => {
+    vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
+    vi.stubEnv('SWAP_API_KEY', 'key');
+    const mock = vi.fn(() =>
+      Promise.resolve(
+        json({ toAmount: '0.05', minAmount: '0.001', estimatedTime: 600, networkFee: '0.0001' }),
+      ),
+    );
+    vi.stubGlobal('fetch', mock);
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '1000000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(200);
+    const body = JSON.parse(state.body) as { toAmount: string; provider: string };
+    expect(body.provider).toBe('changenow');
+    expect(body.toAmount).toBe('0.05');
+    const calledUrl = String(mock.mock.calls[0]?.[0]);
+    expect(calledUrl).toContain('/v2/exchange/estimated-amount');
+    expect(calledUrl).toContain('api_key=key');
+  });
+});

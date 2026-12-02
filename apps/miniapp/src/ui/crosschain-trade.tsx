@@ -1,0 +1,592 @@
+/**
+ * Cross-chain Trade (non-custodial). Quotes/orders come from the same-origin `/api/chain/swap/*`
+ * proxy; the source transfer is signed and broadcast through the chain's own adapter, so the
+ * provider only ever sees a normal deposit to its `payinAddress` (+ memo/tag when provided).
+ */
+import { useMemo, useState } from 'react';
+import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
+import type { ChainSigner } from '@onezerowallet/core';
+import type { TonNetwork } from '@onezerowallet/chain-ton';
+import { addressRequiresBounce, buildTonTransfer } from '@onezerowallet/chain-ton';
+import {
+  EvmChainAdapter,
+  formatUnits,
+  toEvmChainAssetId,
+  parseUnits,
+  type EvmNetworkId,
+} from '@onezerowallet/chain-evm';
+import { SolChainAdapter } from '@onezerowallet/chain-sol';
+import { BtcChainAdapter } from '@onezerowallet/chain-btc';
+import { XrpChainAdapter } from '@onezerowallet/chain-xrp';
+import {
+  CrossSwapApiError,
+  type CrossSwapApi,
+  type CrossSwapOrderApi,
+  type CrossSwapQuoteApi,
+} from '../swap/api';
+import type { SwapAssetOption } from '../swap/assets';
+import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
+import type { EvmApi } from '../evm/api';
+import type { SolApi } from '../sol/api';
+import type { BtcApi } from '../btc/api';
+import type { XrpApi } from '../xrp/api';
+import { activeTonAddress } from './network';
+import { Button, Card, ErrorText, Notice, PhoneFrame, ScreenHeader, TokenAvatar } from './common';
+import { useToast } from './toast';
+
+export interface CrossChainTradeProps {
+  manager: VaultManager;
+  info: PublicAccountInfo;
+  network: TonNetwork;
+  assets: SwapAssetOption[];
+  tonApi: TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi;
+  evmApi: EvmApi;
+  solApi: SolApi;
+  btcApi: BtcApi;
+  xrpApi: XrpApi;
+  swapApi: CrossSwapApi;
+  signingDisabled: boolean;
+  initialFrom?: string | undefined;
+  initialTo?: string | undefined;
+  /** TON ↔ TON pairs are routed to STON.fi by the wrapper. */
+  onTonPair: (from: SwapAssetOption, to: SwapAssetOption) => void;
+  onBack: () => void;
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof CrossSwapApiError) {
+    if (error.code === 'signing_disabled')
+      return 'Signing is temporarily disabled by the operator.';
+    if (error.code === 'invalid_request') {
+      return error.reason === 'invalid_payout_address'
+        ? 'Your destination address is not available for this swap.'
+        : 'This swap pair or amount is not supported.';
+    }
+    if (error.code === 'swap_unavailable') {
+      return error.reason === 'not_configured'
+        ? 'Cross-chain swaps are not configured on this deployment.'
+        : 'The swap provider has no quote right now. Try again.';
+    }
+    return 'Could not reach the swap service. Nothing was sent.';
+  }
+  return 'Could not complete the swap transfer. Nothing was sent.';
+}
+
+const CHAIN_BADGE: Record<string, string | undefined> = {
+  ton: undefined,
+  ethereum: 'ETH',
+  base: 'BASE',
+  arbitrum: 'ARB',
+  bsc: 'BNB',
+  polygon: 'POL',
+  solana: 'SOL',
+  bitcoin: 'BTC',
+  xrp: 'XRP',
+};
+
+function formatDuration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return '—';
+  if (seconds < 60) return `${String(Math.round(seconds))}s`;
+  return `${String(Math.round(seconds / 60))} min`;
+}
+
+export function CrossChainTradeScreen({
+  manager,
+  info,
+  network,
+  assets,
+  tonApi,
+  evmApi,
+  solApi,
+  btcApi,
+  xrpApi,
+  swapApi,
+  signingDisabled,
+  initialFrom,
+  initialTo,
+  onTonPair,
+  onBack,
+}: CrossChainTradeProps) {
+  const toast = useToast();
+  const fromAssets = assets;
+  const [fromKey, setFromKey] = useState(initialFrom ?? fromAssets[0]?.key ?? '');
+  const [toKey, setToKey] = useState(
+    initialTo ?? fromAssets.find((asset) => asset.key !== fromAssets[0]?.key)?.key ?? '',
+  );
+  const [amount, setAmount] = useState('');
+  const [quote, setQuote] = useState<CrossSwapQuoteApi | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
+  const [order, setOrder] = useState<CrossSwapOrderApi | null>(null);
+  const [txHash, setTxHash] = useState<string | null>(null);
+
+  const from = useMemo(
+    () => fromAssets.find((asset) => asset.key === fromKey),
+    [fromAssets, fromKey],
+  );
+  const to = useMemo(() => fromAssets.find((asset) => asset.key === toKey), [fromAssets, toKey]);
+  const sameChainTon = from?.chain === 'ton' && to?.chain === 'ton';
+  const sameChain = from !== undefined && to !== undefined && from.chain === to.chain;
+
+  const quoteSwap = async (): Promise<void> => {
+    if (!from || !to) {
+      setError('Choose what you sell and what you buy.');
+      return;
+    }
+    if (from.key === to.key) {
+      setError('Choose two different assets.');
+      return;
+    }
+    if (sameChainTon) {
+      onTonPair(from, to);
+      return;
+    }
+    const raw = parseUnits(amount, from.decimals);
+    if (raw === null || raw <= 0n) {
+      setError('Enter a positive amount');
+      return;
+    }
+    if (raw > BigInt(from.balanceRaw)) {
+      setError('Amount exceeds balance');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await swapApi.quote({
+        fromAsset: from.swapId,
+        toAsset: to.swapId,
+        fromAmountRaw: raw.toString(),
+      });
+      setQuote(result);
+      setStep('review');
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const executeSourceTransfer = async (
+    source: SwapAssetOption,
+    amountRaw: string,
+    swapOrder: CrossSwapOrderApi,
+  ): Promise<string> => {
+    const session = manager.getSession();
+    if (!session) throw new Error('Session locked');
+    switch (source.chain) {
+      case 'ton': {
+        const address = activeTonAddress(info.ton, network);
+        const state = await tonApi.getWalletState(address, network);
+        if (state.status === 'active' && state.seqno === 0) throw new Error('SEQNO_UNAVAILABLE');
+        const built = await buildTonTransfer(
+          {
+            publicKeyHex: info.ton.publicKeyHex,
+            network,
+            seqno: state.seqno,
+            destination: swapOrder.payinAddress,
+            amountRaw: BigInt(amountRaw),
+            bounce: addressRequiresBounce(swapOrder.payinAddress),
+            ...(swapOrder.payinExtraId !== null ? { comment: swapOrder.payinExtraId } : {}),
+            deploy: state.status === 'uninit',
+          },
+          (digest) => {
+            const signed = session.signDigest('ton', 0, digest);
+            if (!signed.ok) return Promise.reject(new Error(signed.error));
+            return Promise.resolve(signed.signature);
+          },
+        );
+        const result = await tonApi.broadcast(built.boc, network);
+        return result.messageHash.hex;
+      }
+      case 'ethereum':
+      case 'base':
+      case 'arbitrum':
+      case 'bsc':
+      case 'polygon': {
+        if (!info.evm || !source.evmNetwork) throw new Error('NO_EVM_ACCOUNT');
+        const networkId: EvmNetworkId = source.evmNetwork;
+        const fee = await evmApi.estimateFee({
+          network: networkId,
+          from: info.evm.address,
+          to: swapOrder.payinAddress,
+          assetId: source.assetId,
+          amountRaw,
+        });
+        const adapter = new EvmChainAdapter({
+          estimateFee: () => Promise.resolve(fee),
+          broadcastRawTransaction: (raw) => evmApi.broadcast(networkId, raw),
+          accountContext: () => ({
+            network: networkId,
+            chainId: fee.chainId,
+            from: info.evm?.address ?? '',
+            nonce: fee.nonce,
+            gasLimit: BigInt(fee.gasLimit),
+            maxFeePerGas: BigInt(fee.maxFeePerGas),
+            maxPriorityFeePerGas: BigInt(fee.maxPriorityFeePerGas),
+            accountIndex: 0,
+          }),
+        });
+        const signer: ChainSigner = {
+          signDigest: (chainId, index, digest) => session.signDigest('evm', index, digest),
+        };
+        const draft = await adapter.buildTransfer({
+          from: info.evm.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+          assetId: toEvmChainAssetId(networkId, source.assetId),
+        });
+        const signed = await adapter.signTransfer(draft, signer);
+        const result = await evmApi.broadcast(networkId, signed.payload);
+        return result.txHash;
+      }
+      case 'solana': {
+        if (!info.sol) throw new Error('NO_SOL_ACCOUNT');
+        const fee = await solApi.estimateFee({
+          from: info.sol.address,
+          to: swapOrder.payinAddress,
+          assetId: source.assetId,
+          amountRaw,
+        });
+        const adapter = new SolChainAdapter({
+          accountContext: () => ({
+            recentBlockhash: fee.recentBlockhash,
+            recipientAtaExists: !fee.requiresAtaCreation,
+            accountIndex: 0,
+          }),
+          broadcastRawTransaction: (payload) => solApi.broadcast(payload),
+        });
+        const signer: ChainSigner = {
+          signDigest: (chainId, index, digest) => session.signDigest('sol', index, digest),
+        };
+        const draft = await adapter.buildTransfer({
+          from: info.sol.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+          assetId: source.assetId,
+        });
+        const signed = await adapter.signTransfer(draft, signer);
+        const result = await solApi.broadcast(signed.payload);
+        return result.signature;
+      }
+      case 'bitcoin': {
+        if (!info.btc) throw new Error('NO_BTC_ACCOUNT');
+        const fee = await btcApi.estimateFee({
+          from: info.btc.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+        });
+        const adapter = new BtcChainAdapter({
+          accountContext: () => ({
+            utxos: fee.utxos.map((utxo) => ({ ...utxo, value: BigInt(utxo.value) })),
+            feeRate: fee.feeRate,
+            changeAddress: info.btc?.address ?? '',
+            publicKeyHex: info.btc?.publicKeyHex ?? '',
+            accountIndex: 0,
+          }),
+          broadcastRawTransaction: (raw) => btcApi.broadcast(raw),
+        });
+        const signer: ChainSigner = {
+          signDigest: (chainId, index, digest) => session.signDigest('btc', index, digest),
+        };
+        const draft = await adapter.buildTransfer({
+          from: info.btc.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+          assetId: 'native',
+        });
+        const signed = await adapter.signTransfer(draft, signer);
+        const result = await btcApi.broadcast(signed.payload);
+        return result.txid;
+      }
+      case 'xrp': {
+        if (!info.xrp) throw new Error('NO_XRP_ACCOUNT');
+        const tag = swapOrder.payinExtraId ?? undefined;
+        const fee = await xrpApi.estimateFee({
+          from: info.xrp.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+          ...(tag !== undefined ? { destinationTag: tag } : {}),
+        });
+        const adapter = new XrpChainAdapter({
+          accountContext: () => ({
+            sequence: fee.sequence,
+            feeDrops: BigInt(fee.feeDrops),
+            lastLedgerSequence: fee.lastLedgerSequence,
+            recipientActivated: fee.recipientActivated,
+            balanceDrops: BigInt(fee.balanceDrops),
+            publicKeyHex: info.xrp?.publicKeyHex ?? '',
+            accountIndex: 0,
+          }),
+          broadcastTxBlob: (blob) => xrpApi.broadcast(blob),
+        });
+        const signer: ChainSigner = {
+          signDigest: (chainId, index, digest) => session.signDigest('xrp', index, digest),
+        };
+        const draft = await adapter.buildTransfer({
+          from: info.xrp.address,
+          to: swapOrder.payinAddress,
+          amountRaw,
+          assetId: 'native',
+          ...(tag !== undefined ? { destinationTag: tag } : {}),
+        });
+        const signed = await adapter.signTransfer(draft, signer);
+        const result = await xrpApi.broadcast(signed.payload);
+        return result.txHash;
+      }
+      default:
+        throw new Error('UNSUPPORTED_SOURCE_CHAIN');
+    }
+  };
+
+  const confirm = async (): Promise<void> => {
+    if (!from || !to || !quote || busy) return;
+    if (signingDisabled) {
+      setError('Signing is temporarily disabled by the operator.');
+      return;
+    }
+    if (!to.address) {
+      setError('No destination address is available for the buy asset.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await swapApi.create({
+        fromAsset: from.swapId,
+        toAsset: to.swapId,
+        fromAmountRaw: quote.fromAmountRaw,
+        payoutAddress: to.address,
+      });
+      setOrder(created);
+      const hash = await executeSourceTransfer(from, quote.fromAmountRaw, created);
+      setTxHash(hash);
+      setStep('done');
+      toast.show('Swap order created');
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === 'done' && order && txHash) {
+    return (
+      <PhoneFrame>
+        <ScreenHeader title="Swap submitted" onBack={onBack} />
+        <main className="flex flex-1 flex-col items-center gap-4 px-5 pt-6">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-positive-bg text-[26px] font-bold text-positive">
+            ✓
+          </div>
+          <p className="text-center text-[13px] leading-relaxed text-ink-2">
+            Deposit sent. The provider will deliver {order.toAsset.symbol} after confirmation.
+          </p>
+          <Card className="w-full break-all p-4 text-[12px] text-ink-2">
+            <p>
+              Order: <span className="font-mono text-ink">{order.id}</span>
+            </p>
+            <p className="mt-1">
+              Deposit address: <span className="font-mono text-ink">{order.payinAddress}</span>
+            </p>
+            {order.payinExtraId !== null ? (
+              <p className="mt-1">
+                Memo / tag: <span className="font-mono text-ink">{order.payinExtraId}</span>
+              </p>
+            ) : null}
+            <p className="mt-1">
+              Source tx: <span className="font-mono text-ink">{txHash}</span>
+            </p>
+          </Card>
+          <Button onClick={onBack}>Done</Button>
+        </main>
+      </PhoneFrame>
+    );
+  }
+
+  if (step === 'review' && quote && from && to) {
+    return (
+      <PhoneFrame>
+        <ScreenHeader
+          title="Review swap"
+          onBack={() => {
+            setStep('form');
+          }}
+        />
+        <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
+          <Card className="flex flex-col gap-2 p-4 text-[13px]">
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">You sell</span>
+              <span className="tabular font-semibold text-ink">
+                {formatUnits(BigInt(quote.fromAmountRaw), from.decimals)} {from.symbol}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">You receive (est.)</span>
+              <span className="tabular font-semibold text-positive">
+                {quote.toAmount} {to.symbol}
+              </span>
+            </div>
+            {quote.minAmountRaw !== null ? (
+              <div className="flex items-center justify-between">
+                <span className="text-ink-2">Minimum</span>
+                <span className="tabular text-ink">
+                  {formatUnits(BigInt(quote.minAmountRaw), from.decimals)} {from.symbol}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">Rate</span>
+              <span className="tabular text-ink">
+                1 {from.symbol} ≈ {quote.rate.toFixed(6)} {to.symbol}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">Provider</span>
+              <span className="font-semibold text-ink">ChangeNOW</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">Estimated time</span>
+              <span className="text-ink">{formatDuration(quote.estimatedTimeSeconds)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">Network fee</span>
+              <span className="tabular text-ink">
+                {quote.networkFeeRaw !== null
+                  ? `${formatUnits(BigInt(quote.networkFeeRaw), from.decimals)} ${from.symbol}`
+                  : 'Included by provider'}
+              </span>
+            </div>
+          </Card>
+          <Notice tone="info">
+            The provider gives you a deposit address. Your wallet sends {from.symbol} there; the
+            provider delivers {to.symbol} to {to.address.slice(0, 10)}…
+          </Notice>
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <div className="mt-auto flex flex-col gap-2.5 pt-4">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setStep('form');
+              }}
+              disabled={busy}
+            >
+              Back
+            </Button>
+            <Button onClick={() => void confirm()} disabled={busy || signingDisabled}>
+              {busy ? 'Working…' : 'Confirm swap'}
+            </Button>
+          </div>
+        </main>
+      </PhoneFrame>
+    );
+  }
+
+  return (
+    <PhoneFrame>
+      <ScreenHeader title="Cross-chain" onBack={onBack} />
+      <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="xc-from" className="px-1 text-[12.5px] font-semibold text-ink-2">
+            You sell
+          </label>
+          <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
+            <TokenAvatar
+              symbol={from?.symbol ?? 'TON'}
+              chainBadge={from ? CHAIN_BADGE[from.chain] : undefined}
+              size={36}
+            />
+            <select
+              id="xc-from"
+              data-testid="xc-from"
+              className="min-h-10 flex-1 bg-transparent text-[15px] font-semibold text-ink focus:outline-none"
+              value={fromKey}
+              onChange={(event) => {
+                setFromKey(event.target.value);
+                setQuote(null);
+                setError(null);
+              }}
+            >
+              {fromAssets.map((asset) => (
+                <option key={asset.key} value={asset.key}>
+                  {asset.symbol} · {asset.chain} —{' '}
+                  {formatUnits(BigInt(asset.balanceRaw), asset.decimals)}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="xc-amount" className="px-1 text-[12.5px] font-semibold text-ink-2">
+            Amount
+          </label>
+          <input
+            id="xc-amount"
+            data-testid="xc-amount"
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value);
+              setError(null);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0.0"
+            className="tabular min-h-14 w-full rounded-2xl border border-hairline bg-surface px-4 font-mono text-[20px] font-semibold text-ink placeholder:text-ink-muted focus:outline-none"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="xc-to" className="px-1 text-[12.5px] font-semibold text-ink-2">
+            You buy
+          </label>
+          <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
+            <TokenAvatar
+              symbol={to?.symbol ?? 'ETH'}
+              chainBadge={to ? CHAIN_BADGE[to.chain] : undefined}
+              size={36}
+            />
+            <select
+              id="xc-to"
+              data-testid="xc-to"
+              className="min-h-10 flex-1 bg-transparent text-[15px] font-semibold text-ink focus:outline-none"
+              value={toKey}
+              onChange={(event) => {
+                setToKey(event.target.value);
+                setQuote(null);
+                setError(null);
+              }}
+            >
+              {fromAssets.map((asset) => (
+                <option key={asset.key} value={asset.key}>
+                  {asset.symbol} · {asset.chain}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {sameChainTon ? (
+          <Notice tone="info">TON ↔ TON swaps use the STON.fi DEX route automatically.</Notice>
+        ) : null}
+        {sameChain && !sameChainTon ? (
+          <Notice tone="warning">
+            Same-chain swaps are not supported by the cross-chain provider. Choose a different
+            network.
+          </Notice>
+        ) : null}
+
+        {error ? <ErrorText>{error}</ErrorText> : null}
+
+        <div className="mt-auto flex flex-col gap-2.5 pt-2">
+          <Button onClick={() => void quoteSwap()} disabled={busy || !from || !to}>
+            {busy ? 'Working…' : sameChainTon ? 'Open STON.fi route' : 'Get quote'}
+          </Button>
+          <p className="text-center text-[11.5px] text-ink-muted">
+            Non-custodial. Your wallet signs the deposit transfer.
+          </p>
+        </div>
+      </main>
+    </PhoneFrame>
+  );
+}

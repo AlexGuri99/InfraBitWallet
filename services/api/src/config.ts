@@ -27,6 +27,8 @@ export interface ServerConfig {
   toncenterApiKey?: string | undefined;
   toncenterTestnetApiKey?: string | undefined;
   tonapiApiKey?: string | undefined;
+  /** Optional public Tonstakers metrics base (defaults to TonAPI mainnet). */
+  tonstakersApiBase?: string | undefined;
   /**
    * STON.fi REST base URL (mainnet). `api.ston.fi` serves mainnet data only (docs.ston.fi
    * "Setup and environments"), so testnet quotes require an operator-provided endpoint.
@@ -65,6 +67,10 @@ const envSchema = z.object({
   TONCENTER_API_KEY: optionalKey,
   TONCENTER_TESTNET_API_KEY: optionalKey,
   TONAPI_API_KEY: optionalKey,
+  TONSTAKERS_API_BASE: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().trim().pipe(z.url()).optional(),
+  ),
   STON_API_BASE_URL: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.string().trim().pipe(z.url()).optional(),
@@ -142,6 +148,7 @@ export function loadServerConfig(
     TONCENTER_API_KEY: env['TONCENTER_API_KEY'],
     TONCENTER_TESTNET_API_KEY: env['TONCENTER_TESTNET_API_KEY'],
     TONAPI_API_KEY: env['TONAPI_API_KEY'],
+    TONSTAKERS_API_BASE: env['TONSTAKERS_API_BASE'],
     STON_API_BASE_URL: env['STON_API_BASE_URL'],
     STON_TESTNET_API_BASE_URL: env['STON_TESTNET_API_BASE_URL'],
     STON_REFERRAL_ADDRESS: env['STON_REFERRAL_ADDRESS'],
@@ -161,6 +168,9 @@ export function loadServerConfig(
     toncenterApiKey: parsed.data.TONCENTER_API_KEY,
     toncenterTestnetApiKey: parsed.data.TONCENTER_TESTNET_API_KEY,
     tonapiApiKey: parsed.data.TONAPI_API_KEY,
+    ...(parsed.data.TONSTAKERS_API_BASE
+      ? { tonstakersApiBase: parsed.data.TONSTAKERS_API_BASE }
+      : {}),
     stonApiBaseUrl: parsed.data.STON_API_BASE_URL,
     stonTestnetApiBaseUrl: parsed.data.STON_TESTNET_API_BASE_URL,
     stonReferralAddress: parsed.data.STON_REFERRAL_ADDRESS,

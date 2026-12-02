@@ -1152,3 +1152,28 @@ Sources (fetched 2026-12-02): Solana program ids and transaction format
 Sources (fetched 2026-12-02): BIP-143/BIP-84, https://mempool.space/docs/api/rest,
 https://xrpl.org/serialization.html, https://xrpl.org/addresses.html, Circle/Tether Solana data
 as in PR 5.
+
+## Decision: staking metrics fallback + cross-chain swap provider (2026-12-02)
+
+**Status:** Accepted
+
+- **Tonstakers 503 root cause.** The proxy relied on a single TonAPI `/v2/staking/pool/...`
+  request carrying the configured key. A stale/rejected production key (401) mapped to
+  `staking_unavailable` (503). The service now tries the configured base/key, then the same base
+  keyless, then the public `https://tonapi.io` base, and returns a sanitized `reason`
+  (`provider_unauthorized`, `provider_unavailable`) with a server-side warning. No provider body,
+  address or key is surfaced. `TONSTAKERS_API_BASE` optionally overrides the public base.
+- **Earn symbol.** The staking flow is TON-native (stake TON → receive tsTON; unstake tsTON →
+  receive TON). The UI now labels the native side **TON** consistently.
+- **Cross-chain swap adapter.** Provider-agnostic ChangeNOW v2/LetsExchange-shaped REST behind
+  `SWAP_API_BASE` + optional `SWAP_API_KEY`. Quotes and orders are created server-side; the wallet
+  never custodies funds. The reviewed asset table maps all nine chains (TON, Ethereum, Base,
+  Arbitrum, BNB Chain, Polygon, Solana, Bitcoin, XRP) plus curated USDC/USDT variants to provider
+  currency/network ids.
+- **Routing.** Same-chain TON↔TON stays on the existing STON.fi DEX v2 path. Every other pair uses
+  the cross-chain provider. `POST /api/chain/swap/{quote,create}` ride the existing dynamic
+  function, so the deployment remains at 11/12 serverless functions.
+- **Execution.** After order creation the client sends the source amount to `payinAddress` (plus
+  `payinExtraId` as the TON comment / XRP Destination Tag) using the source chain's existing
+  adapter and vault signing. Kill switch and signing-disabled rules apply to both the order and
+  the broadcast.

@@ -49,7 +49,9 @@ import { createEvmApi, type EvmApi } from '../evm/api';
 import { createSolApi, type SolApi } from '../sol/api';
 import { createBtcApi, type BtcApi } from '../btc/api';
 import { createXrpApi, type XrpApi } from '../xrp/api';
-import { TradeScreen } from './trade';
+import { createCrossSwapApi, type CrossSwapApi } from '../swap/api';
+import { buildSwapAssets } from '../swap/assets';
+import { TradeScreen } from './trade-router';
 import { EarnScreen } from './earn';
 import { CoinDetailScreen } from './coin-detail';
 import { TxDetailScreen } from './tx-detail';
@@ -79,6 +81,9 @@ const defaultBtcApi = createBtcApi();
 
 /** Same-origin XRP proxy client. */
 const defaultXrpApi = createXrpApi();
+
+/** Same-origin cross-chain swap proxy client. */
+const defaultSwapApi = createCrossSwapApi();
 
 /** Abort check through a function so TypeScript does not narrow a readonly flag to `false`. */
 function isAborted(signal: AbortSignal): boolean {
@@ -149,6 +154,7 @@ function WalletShellContent({
   solApi = defaultSolApi,
   btcApi = defaultBtcApi,
   xrpApi = defaultXrpApi,
+  swapApi = defaultSwapApi,
   biometry,
   tonConfig = DEFAULT_TON_CONFIG,
   tab,
@@ -168,6 +174,8 @@ function WalletShellContent({
   btcApi?: BtcApi | undefined;
   /** Injectable XRP proxy client (same-origin by default). */
   xrpApi?: XrpApi | undefined;
+  /** Injectable cross-chain swap proxy client (same-origin by default). */
+  swapApi?: CrossSwapApi | undefined;
   biometry: BiometryApi;
   tonConfig?: TonConfig | undefined;
   tab: WalletTab;
@@ -389,6 +397,24 @@ function WalletShellContent({
       (a, b) => b.timestamp - a.timestamp,
     );
   }, [activity, evmActivity, solActivity, btcActivity, xrpActivity]);
+
+  const swapAssets = useMemo(
+    () =>
+      info
+        ? buildSwapAssets({
+            info,
+            network,
+            tonAssets: assets.filter((asset) => asset.chain === 'ton'),
+            evmAssets: evmAssetsAll,
+            solAssets: solAssetsAll,
+            btcBalanceRaw: btcPortfolioReady?.balanceRaw ?? null,
+            btcUsd: btcPortfolioReady?.usdValue ?? null,
+            xrpBalanceRaw: xrpPortfolioReady?.balanceRaw ?? null,
+            xrpUsd: xrpPortfolioReady?.usdValue ?? null,
+          })
+        : [],
+    [info, network, assets, evmAssetsAll, solAssetsAll, btcPortfolioReady, xrpPortfolioReady],
+  );
 
   const openSend = (prefill: SendPrefill): void => {
     if (btcEnabled && prefill.btc === true) {
@@ -614,6 +640,12 @@ function WalletShellContent({
           setRoute({ kind: 'root' });
         }}
         onSubmitted={handleSubmitted}
+        swapAssets={swapAssets}
+        evmApi={evmApi}
+        solApi={solApi}
+        btcApi={btcApi}
+        xrpApi={xrpApi}
+        swapApi={swapApi}
       />
     );
   }

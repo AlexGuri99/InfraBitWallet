@@ -190,6 +190,16 @@ try {
     { method: 'POST', query: { chain: 'xrp', route: 'broadcast' }, body: { rawTransaction: 'zz' } },
     'invalid_transaction',
   );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'swap', route: 'quote' }, body: {} },
+    'invalid_request',
+  );
+  await invoke(
+    'chain/[chain]/[route]',
+    { method: 'POST', query: { chain: 'swap', route: 'create' }, body: {} },
+    'invalid_request',
+  );
   console.log('esm-smoke: OK');
 } finally {
   rmSync(outDir, { recursive: true, force: true });

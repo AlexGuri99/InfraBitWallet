@@ -32,11 +32,14 @@ export type StakingErrorCode = 'invalid_request' | 'staking_unavailable';
 
 export class StakingError extends Error {
   readonly code: StakingErrorCode;
+  /** Sanitized diagnostic (no provider body, address or key). */
+  readonly reason: string;
 
-  constructor(code: StakingErrorCode) {
+  constructor(code: StakingErrorCode, reason: string = code) {
     super(code);
     this.name = 'StakingError';
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -73,14 +76,41 @@ export class StakingService {
     this.fetchImpl = options.fetchImpl;
   }
 
-  private get<T>(path: string): Promise<T> {
-    // TonAPI works keyless but is rate-limited; a configured key stays in the header only.
-    return fetchJson<T>('tonapi', `${TONAPI_MAINNET_URL}${path}`, {
-      headers: this.config.tonapiApiKey
-        ? { Authorization: `Bearer ${this.config.tonapiApiKey}` }
-        : {},
-      fetchImpl: this.fetchImpl,
-    });
+  /**
+   * Fetch pool metrics with a public fallback. If a configured key is rejected (e.g. a stale
+   * production key), retry the same public TonAPI keyless; if a custom base fails, fall back to
+   * the public TonAPI. No provider body, address or key is surfaced.
+   */
+  private async get<T>(path: string): Promise<T> {
+    const bases = [
+      ...new Set([this.config.tonstakersApiBase ?? TONAPI_MAINNET_URL, TONAPI_MAINNET_URL]),
+    ];
+    let lastReason = 'provider_unavailable';
+    for (const base of bases) {
+      const attempts: Array<Record<string, string> | null> = [];
+      if (base === TONAPI_MAINNET_URL && this.config.tonapiApiKey) {
+        attempts.push({ Authorization: `Bearer ${this.config.tonapiApiKey}` });
+      }
+      attempts.push(null);
+      for (const headers of attempts) {
+        try {
+          return await fetchJson<T>('tonapi', `${base}${path}`, {
+            ...(headers ? { headers } : {}),
+            fetchImpl: this.fetchImpl,
+          });
+        } catch (error) {
+          if (error instanceof ProviderError) {
+            lastReason =
+              error.status === 401 || error.status === 403
+                ? 'provider_unauthorized'
+                : 'provider_unavailable';
+            continue;
+          }
+          throw error;
+        }
+      }
+    }
+    throw new StakingError('staking_unavailable', lastReason);
   }
 
   async info(request: { network: string }): Promise<StakingInfo> {

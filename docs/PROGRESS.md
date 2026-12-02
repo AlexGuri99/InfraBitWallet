@@ -732,3 +732,23 @@ All RPC/price calls remain server-side (CSP unchanged).
 | Receive tabs for Bitcoin and XRP (with destination-tag note); Send flows + explorers     | DONE   | `ui/deposit.tsx`, `ui/send-btc.tsx`, `ui/send-xrp.tsx`, `ui/tx-detail.tsx`        |
 | Tests: chain packages, services, handlers, TokenAvatar, Playwright Chromium + WebKit     | DONE   | `chain-*/src/*.test.ts`, `test/api/chain/handlers.test.ts`, `e2e/btc-xrp.spec.ts` |
 | Bitcoin/XRP swaps or staking                                                             | N/A    | Out of scope                                                                      |
+
+---
+
+### P17: Tonstakers live metrics fix + cross-chain swaps (2026-12-02)
+
+Branch `feat/earn-and-crosschain-swap`. CSP and the 11/12 serverless budget are unchanged; all
+provider traffic stays server-side.
+
+| Area                                                                                       | Status | Evidence                                                                                      |
+| ------------------------------------------------------------------------------------------ | ------ | --------------------------------------------------------------------------------------------- |
+| Staking metrics fall back to keyless public TonAPI when a configured key is rejected       | DONE   | `services/api/src/ton/staking.ts`, `staking.test.ts`                                          |
+| Optional `TONSTAKERS_API_BASE`; public TonAPI fallback if it fails                         | DONE   | `services/api/src/config.ts`, `staking.ts`                                                    |
+| Sanitized 503 diagnostics (`reason`) + server warning                                      | DONE   | `apps/miniapp/api/ton/staking/info.ts`                                                        |
+| Earn displays **TON** (native) with tsTON liquid-staking output                            | DONE   | `ui/earn.tsx`                                                                                 |
+| Cross-chain swap service (ChangeNOW v2-compatible REST) with 9-chain registry              | DONE   | `services/api/src/swap/{assets,crosschain}.ts`, tests                                         |
+| `POST /api/chain/swap/quote` and `/create` in the unified router (still 11 functions)      | DONE   | `apps/miniapp/api/chain/[chain]/[route].ts`, `test/api/chain`                                 |
+| Trade mode switch: TON↔TON stays on STON.fi; every other pair uses the provider            | DONE   | `ui/trade-router.tsx`, `ui/crosschain-trade.tsx`                                              |
+| All-chain sell/buy selectors with cutout chain badges; quote, min, time and network fee    | DONE   | `ui/crosschain-trade.tsx`, `src/swap/assets.ts`                                               |
+| Order creation uses `payinAddress`/`payinExtraId`; source transfer via the chain adapter   | DONE   | `ui/crosschain-trade.tsx`                                                                     |
+| Tests: staking fallback, swap service, router routes, Trade routing, E2E Chromium + WebKit | DONE   | `staking.test.ts`, `swap/*.test.ts`, `ui-trade-crosschain.test.tsx`, `e2e/crosschain.spec.ts` |
