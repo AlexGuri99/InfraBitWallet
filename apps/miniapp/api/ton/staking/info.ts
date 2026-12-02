@@ -56,7 +56,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     send(res, 200, await new StakingService({ config: loaded.config }).info({ network }));
   } catch (error) {
     if (error instanceof StakingError) {
-      send(res, error.code === 'invalid_request' ? 400 : 503, { error: error.code });
+      if (error.code !== 'invalid_request') {
+        console.warn(`[ton/staking] unavailable reason=${error.reason}`);
+      }
+      send(res, error.code === 'invalid_request' ? 400 : 503, {
+        error: error.code,
+        ...(error.code === 'invalid_request' ? {} : { reason: error.reason }),
+      });
       return;
     }
     send(res, 500, { error: 'internal_error' });

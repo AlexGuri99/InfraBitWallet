@@ -11,6 +11,10 @@
  * Vercel Hobby functions.
  */
 import {
+  createCrossSwapOrder,
+  getCrossSwapQuote,
+  loadCrossSwapConfig,
+  CrossSwapError,
   broadcastBtcTransaction,
   broadcastEvmTransaction,
   broadcastSolTransaction,
@@ -541,9 +545,99 @@ async function xrpHandler(route: string, req: ApiRequest, res: ApiResponse): Pro
   send(res, 404, { error: 'not_found' });
 }
 
+// ---------------------------------------------------------------- Cross-chain swap
+
+async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  const readAssets = (
+    body: Record<string, unknown> | null,
+  ): { fromAsset: string; toAsset: string; fromAmountRaw: string } | null => {
+    const fromAsset = body?.['fromAsset'];
+    const toAsset = body?.['toAsset'];
+    const fromAmountRaw = body?.['fromAmountRaw'];
+    if (
+      typeof fromAsset !== 'string' ||
+      typeof toAsset !== 'string' ||
+      typeof fromAmountRaw !== 'string' ||
+      !/^\d+$/.test(fromAmountRaw)
+    ) {
+      return null;
+    }
+    return { fromAsset, toAsset, fromAmountRaw };
+  };
+
+  if (route === 'quote') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const request = readAssets(readBody(req.body, 20_000));
+    if (!request) {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await getCrossSwapQuote(request, { config: loadCrossSwapConfig(process.env) }),
+      );
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        send(res, error.code === 'invalid_request' ? 400 : 503, {
+          error: error.code,
+          reason: error.reason,
+        });
+        return;
+      }
+      send(res, 500, { error: 'internal_error' });
+    }
+    return;
+  }
+
+  if (route === 'create') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 20_000);
+    const assets = readAssets(body);
+    const payoutAddress = body?.['payoutAddress'];
+    if (!assets || typeof payoutAddress !== 'string') {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(
+        res,
+        200,
+        await createCrossSwapOrder(
+          { ...assets, payoutAddress },
+          { config: loadCrossSwapConfig(process.env) },
+        ),
+      );
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        send(res, error.code === 'invalid_request' ? 400 : 503, {
+          error: error.code,
+          reason: error.reason,
+        });
+        return;
+      }
+      send(res, 500, { error: 'internal_error' });
+    }
+    return;
+  }
+
+  send(res, 404, { error: 'not_found' });
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const chain = first(req.query?.['chain']);
   const route = first(req.query?.['route']);
+  if (chain === 'swap' && route) {
+    return swapHandler(route, req, res);
+  }
   if (!isChain(chain) || !route) {
     send(res, 404, { error: 'not_found' });
     return;

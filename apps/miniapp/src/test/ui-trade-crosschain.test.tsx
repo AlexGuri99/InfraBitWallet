@@ -1,0 +1,255 @@
+/**
+ * Cross-chain Trade: quote review, order creation + source-chain transfer, and TON ↔ TON
+ * automatic routing to STON.fi.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
+import type { EvmFeeEstimate } from '@onezerowallet/chain-evm';
+import type { PublicAccountInfo } from '@onezerowallet/crypto-vault';
+import type { CrossSwapApi } from '../swap/api';
+import type { SwapAssetOption } from '../swap/assets';
+import type { EvmApi } from '../evm/api';
+import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
+import { CrossChainTradeScreen } from '../ui/crosschain-trade';
+import { renderWithProviders } from './ui-helpers';
+import { MNEMONIC_12_HARDHAT, PASS } from './fixtures';
+
+const FAST = { argon2TimeCost: 2, argon2MemoryCost: 19456, argon2Parallelism: 1 };
+
+async function unlocked(): Promise<VaultManager> {
+  const manager = new VaultManager({ sealStorage: new InMemoryStorage(), config: FAST });
+  const imported = await manager.importWallet(MNEMONIC_12_HARDHAT, PASS, {
+    accountType: 'bip39-multichain',
+  });
+  expect(imported.ok).toBe(true);
+  expect((await manager.unlock(PASS)).success).toBe(true);
+  return manager;
+}
+
+function tonApi(): TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi {
+  return {
+    getPortfolio: () => Promise.reject(new Error('not used')),
+    getActivity: () => Promise.resolve([]),
+    getWalletState: () => Promise.reject(new Error('not used')),
+    emulate: () => Promise.reject(new Error('not used')),
+    broadcast: () => Promise.reject(new Error('not used')),
+    getSwapAssets: () => Promise.reject(new Error('not used')),
+    getSwapQuote: () => Promise.reject(new Error('not used')),
+    getStakingInfo: () => Promise.reject(new Error('not used')),
+  };
+}
+
+const EVM_FEE: EvmFeeEstimate = {
+  network: 'base',
+  chainId: 8453,
+  nonce: 4,
+  gasLimit: '21000',
+  maxFeePerGas: '3000000000',
+  maxPriorityFeePerGas: '1000000000',
+  estimatedFeeRaw: '63000000000000',
+  nativeSymbol: 'ETH',
+  usdValue: 0.126,
+};
+
+function assets(info: PublicAccountInfo): SwapAssetOption[] {
+  return [
+    {
+      swapId: 'evm:base:native',
+      key: 'evm:base:native',
+      chain: 'base',
+      symbol: 'ETH',
+      decimals: 18,
+      balanceRaw: '1000000000000000000',
+      usdValue: 2000,
+      assetId: 'native',
+      evmNetwork: 'base',
+      address: info.evm?.address ?? '',
+    },
+    {
+      swapId: 'xrp:native',
+      key: 'xrp:native',
+      chain: 'xrp',
+      symbol: 'XRP',
+      decimals: 6,
+      balanceRaw: '10000000',
+      usdValue: 20,
+      assetId: 'native',
+      address: info.xrp?.address ?? '',
+    },
+    {
+      swapId: 'ton:native',
+      key: 'ton:native',
+      chain: 'ton',
+      symbol: 'TON',
+      decimals: 9,
+      balanceRaw: '5000000000',
+      usdValue: 10,
+      assetId: 'native',
+      address: info.ton.addressNonBounceable,
+    },
+    {
+      swapId: 'ton:usdt',
+      key: 'ton:usdt',
+      chain: 'ton',
+      symbol: 'USDT',
+      decimals: 6,
+      balanceRaw: '1000000',
+      usdValue: 1,
+      assetId: '-1:usdt',
+      address: info.ton.addressNonBounceable,
+    },
+  ];
+}
+
+describe('CrossChainTradeScreen', () => {
+  it('quotes, creates an order and sends the source transfer', async () => {
+    const user = userEvent.setup();
+    const manager = await unlocked();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('missing info');
+    const quote = vi.fn(() =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        fromAsset: { id: 'evm:base:native', symbol: 'ETH', decimals: 18 },
+        toAsset: { id: 'xrp:native', symbol: 'XRP', decimals: 6 },
+        fromAmountRaw: '1000000000000000',
+        toAmountRaw: '5000000',
+        toAmount: '5',
+        minAmountRaw: '100000000000',
+        rate: 5000,
+        estimatedTimeSeconds: 600,
+        networkFeeRaw: '0',
+        updatedAt: 1,
+      }),
+    );
+    const create = vi.fn(() =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        id: 'order-1',
+        fromAsset: { id: 'evm:base:native', symbol: 'ETH', decimals: 18 },
+        toAsset: { id: 'xrp:native', symbol: 'XRP', decimals: 6 },
+        fromAmountRaw: '1000000000000000',
+        payinAddress: info.evm?.address ?? '',
+        payinExtraId: null,
+        payoutAddress: info.xrp?.address ?? '',
+        status: 'new',
+        createdAt: 1,
+      }),
+    );
+    const broadcast = vi.fn(() =>
+      Promise.resolve({ txHash: `0x${'ab'.repeat(32)}`, explorerUrl: '' }),
+    );
+    const evmApi: EvmApi = {
+      getPortfolio: () => Promise.reject(new Error('not used')),
+      getActivity: () => Promise.resolve([]),
+      estimateFee: () => Promise.resolve(EVM_FEE),
+      broadcast,
+    };
+    const swapApi: CrossSwapApi = { quote, create };
+    renderWithProviders(
+      <CrossChainTradeScreen
+        manager={manager}
+        info={info}
+        network="testnet"
+        assets={assets(info)}
+        tonApi={tonApi()}
+        evmApi={evmApi}
+        solApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        btcApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        xrpApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        swapApi={swapApi}
+        signingDisabled={false}
+        onTonPair={() => {}}
+        onBack={() => {}}
+      />,
+    );
+
+    await user.selectOptions(screen.getByTestId('xc-from'), 'evm:base:native');
+    await user.selectOptions(screen.getByTestId('xc-to'), 'xrp:native');
+    await user.type(screen.getByTestId('xc-amount'), '0.001');
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review swap' })).toBeInTheDocument();
+    expect(screen.getByText('ChangeNOW')).toBeInTheDocument();
+    expect(screen.getByText('10 min')).toBeInTheDocument();
+    expect(screen.getByText(/5 XRP/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirm swap' }));
+    expect(await screen.findByText('Swap submitted')).toBeInTheDocument();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(broadcast).toHaveBeenCalledTimes(1);
+    const [orderArg] = create.mock.calls[0] as unknown as [{ payoutAddress: string }];
+    expect(orderArg.payoutAddress).toBe(info.xrp?.address);
+  });
+
+  it('routes a TON ↔ TON pair to STON.fi instead of the provider', async () => {
+    const user = userEvent.setup();
+    const manager = await unlocked();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('missing info');
+    const onTonPair = vi.fn();
+    const quote = vi.fn();
+    renderWithProviders(
+      <CrossChainTradeScreen
+        manager={manager}
+        info={info}
+        network="testnet"
+        assets={assets(info)}
+        tonApi={tonApi()}
+        evmApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        solApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        btcApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        xrpApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        swapApi={{ quote, create: () => Promise.reject(new Error('not used')) }}
+        signingDisabled={false}
+        initialFrom="ton:native"
+        initialTo="ton:usdt"
+        onTonPair={onTonPair}
+        onBack={() => {}}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/TON ↔ TON swaps use the STON.fi/)).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Open STON.fi route' }));
+    expect(onTonPair).toHaveBeenCalledTimes(1);
+    expect(quote).toHaveBeenCalledTimes(0);
+  });
+});

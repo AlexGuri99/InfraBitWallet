@@ -80,3 +80,13 @@ All four chain families share `apps/miniapp/api/chain/[chain]/[route].ts` (11/12
 
 Routes: `GET /api/chain/{btc,xrp}/portfolio`, `GET /api/chain/{btc,xrp}/activity`,
 `POST /api/chain/{btc,xrp}/estimate-fee`, `POST /api/chain/{btc,xrp}/broadcast`.
+
+### Cross-chain swaps (2026-12-02)
+
+| Variable              | Meaning                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| `SWAP_API_BASE`       | Provider REST base (ChangeNOW v2-compatible). Defaults to `https://api.changenow.io`.          |
+| `SWAP_API_KEY`        | Provider integrator key. Unset ⇒ `POST /api/chain/swap/*` returns 503 `swap_unavailable`.      |
+| `TONSTAKERS_API_BASE` | Optional staking-metrics base. Defaults to public `https://tonapi.io` (with keyless fallback). |
+
+Routes: `POST /api/chain/swap/quote` and `POST /api/chain/swap/create`.

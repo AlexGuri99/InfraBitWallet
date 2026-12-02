@@ -195,6 +195,56 @@ describe('StakingService.info', () => {
     expect((error as StakingError).code).toBe('staking_unavailable');
     expect(JSON.stringify(error)).not.toContain('secret');
   });
+  it('falls back to keyless TonAPI when a configured key is rejected', async () => {
+    const calls: Call[] = [];
+    const fetchImpl: FetchLike = (url, init) => {
+      calls.push({ url, method: init?.method ?? 'GET', headers: init?.headers });
+      if (init?.headers && 'Authorization' in init.headers) {
+        return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });
+      }
+      const res = defaultHandler(url);
+      return Promise.resolve({
+        ok: res.ok,
+        status: res.status,
+        json: () => Promise.resolve(res.body),
+      });
+    };
+    const info = await new StakingService({
+      config: { ...MAINNET, tonapiApiKey: 'stale-key' },
+      fetchImpl,
+    }).info({ network: 'mainnet' });
+    expect(info.tsTonSymbol).toBe('tsTON');
+    expect(calls[0]?.headers).toEqual({ Authorization: 'Bearer stale-key' });
+    expect(calls.some((call) => call.headers === undefined)).toBe(true);
+  });
+
+  it('falls back to the public TonAPI when a custom base fails', async () => {
+    const fetchImpl: FetchLike = (url) => {
+      if (url.startsWith('https://custom.example')) {
+        return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) });
+      }
+      const res = defaultHandler(url);
+      return Promise.resolve({
+        ok: res.ok,
+        status: res.status,
+        json: () => Promise.resolve(res.body),
+      });
+    };
+    const info = await new StakingService({
+      config: { ...MAINNET, tonstakersApiBase: 'https://custom.example' },
+      fetchImpl,
+    }).info({ network: 'mainnet' });
+    expect(info.apy).toBe(12.5);
+  });
+
+  it('reports a sanitized reason when every provider attempt fails', async () => {
+    const { fetchImpl } = mock(() => ({ ok: false, status: 502, body: {} }));
+    const error = await new StakingService({ config: MAINNET, fetchImpl })
+      .info({ network: 'mainnet' })
+      .catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(StakingError);
+    expect((error as StakingError).reason).toBe('provider_unavailable');
+  });
 });
 
 /** Wrap the pool response so only the implementation name differs. */

@@ -64,7 +64,7 @@ const UNSTAKE_MODES: ReadonlyArray<{ value: UnstakeMode; label: string }> = [
 
 const UNSTAKE_MODE_HINT: Record<UnstakeMode, string> = {
   standard: 'Withdraw at the round rate. You receive a withdrawal NFT you can redeem later.',
-  instant: 'Fill-or-kill against the pool’s instant liquidity, if enough GRAM is available now.',
+  instant: 'Fill-or-kill against the pool’s instant liquidity, if enough TON is available now.',
   'best-rate': 'Wait for the next round and unstake at the projected (best) rate.',
 };
 
@@ -158,7 +158,7 @@ export function EarnScreen({
     amountRaw !== null && amountRaw > 0n && rate !== null
       ? estimateOut(mode, amountRaw, rate)
       : null;
-  const outputSymbol = mode === 'stake' ? (staking?.tsTonSymbol ?? 'tsTON') : 'GRAM';
+  const outputSymbol = mode === 'stake' ? (staking?.tsTonSymbol ?? 'tsTON') : 'TON';
 
   const setMax = (): void => {
     if (mode === 'stake') {
@@ -175,12 +175,12 @@ export function EarnScreen({
     if (mode === 'stake') {
       if (amountRaw < MIN_STAKE_RAW) return t('earn.minimum');
       const spendable = BigInt(maxStakeAmountRaw(tonBalanceRaw));
-      if (amountRaw > spendable) return 'Amount exceeds balance minus the 1.1 GRAM gas reserve';
+      if (amountRaw > spendable) return 'Amount exceeds balance minus the 1.1 TON gas reserve';
     } else {
       if (amountRaw > BigInt(tsTonBalanceRaw)) return 'Amount exceeds your tsTON balance';
       if (!tsTonAsset?.jettonWalletAddress) return 'No tsTON wallet found for this account';
       if (BigInt(tonBalanceRaw) < UNSTAKE_GAS_RESERVE_RAW) {
-        return 'Keep at least 1.05 GRAM in your wallet for the unstake gas';
+        return 'Keep at least 1.05 TON in your wallet for the unstake gas';
       }
     }
     return null;
@@ -277,7 +277,7 @@ export function EarnScreen({
     try {
       const result = await api.broadcast(step.built.boc, network);
       // Stake leaves TON; unstake burns tsTON. Both are what the Activity row should show.
-      const symbol = step.mode === 'stake' ? 'GRAM' : step.info.tsTonSymbol;
+      const symbol = step.mode === 'stake' ? 'TON' : step.info.tsTonSymbol;
       const decimals = step.mode === 'stake' ? 9 : step.info.tsTonDecimals;
       const amountRaw = step.staking.amountRaw;
       onSubmitted(step.decoded, { symbol, decimals, amountRaw });
@@ -354,11 +354,11 @@ export function EarnScreen({
               <>
                 <Row
                   label="You stake"
-                  value={`${formatDecimal(stakingDecoded.amountRaw, 9)} GRAM`}
+                  value={`${formatDecimal(stakingDecoded.amountRaw, 9)} TON`}
                 />
                 <Row
                   label="Gas reserve"
-                  value={`${formatDecimalShort(STAKE_GAS_RESERVE_RAW.toString(), 9, 2)} GRAM`}
+                  value={`${formatDecimalShort(STAKE_GAS_RESERVE_RAW.toString(), 9, 2)} TON`}
                 />
               </>
             ) : (
@@ -369,7 +369,7 @@ export function EarnScreen({
                 />
                 <Row
                   label="Gas reserve"
-                  value={`${formatDecimalShort(UNSTAKE_GAS_RESERVE_RAW.toString(), 9, 2)} GRAM`}
+                  value={`${formatDecimalShort(UNSTAKE_GAS_RESERVE_RAW.toString(), 9, 2)} TON`}
                 />
                 <Row
                   label="Mode"
@@ -381,11 +381,11 @@ export function EarnScreen({
               </>
             )}
             <Row
-              label={`Estimated ${step.mode === 'stake' ? step.info.tsTonSymbol : 'GRAM'}`}
+              label={`Estimated ${step.mode === 'stake' ? step.info.tsTonSymbol : 'TON'}`}
               value={
                 step.estimateTon === null
                   ? '—'
-                  : `≈ ${step.estimateTon} ${step.mode === 'stake' ? step.info.tsTonSymbol : 'GRAM'}`
+                  : `≈ ${step.estimateTon} ${step.mode === 'stake' ? step.info.tsTonSymbol : 'TON'}`
               }
             />
             <Row label="Rate" value={formatRate(step.info.exchangeRate)} />
@@ -401,7 +401,7 @@ export function EarnScreen({
           <Card className="flex flex-col gap-2 p-4">
             <Row
               label="Network fee (est.)"
-              value={`~${formatDecimalShort(step.emulation.estimatedFeeRaw, 9, 6)} GRAM`}
+              value={`~${formatDecimalShort(step.emulation.estimatedFeeRaw, 9, 6)} TON`}
             />
             {step.emulation.balanceChanges.map((change) => (
               <Row
@@ -483,17 +483,17 @@ export function EarnScreen({
               }
             />
             <Row
-              label="GRAM value"
+              label="TON value"
               value={
                 tsTonTonValue === null
                   ? '—'
-                  : `≈ ${formatDecimalShort(String(Math.trunc(tsTonTonValue * 1e9)), 9, 4)} GRAM`
+                  : `≈ ${formatDecimalShort(String(Math.trunc(tsTonTonValue * 1e9)), 9, 4)} TON`
               }
             />
             <Row label="Exchange rate" value={rate === null ? '—' : formatRate(rate)} />
             <Row
               label="Total staked"
-              value={staking === null ? '—' : `${formatDecimalShort(staking.tvlRaw, 9, 2)} GRAM`}
+              value={staking === null ? '—' : `${formatDecimalShort(staking.tvlRaw, 9, 2)} TON`}
             />
             <Row
               label="Stakers"
@@ -504,7 +504,7 @@ export function EarnScreen({
               value={
                 staking === null
                   ? '—'
-                  : `${formatDecimalShort(staking.instantLiquidityRaw, 9, 2)} GRAM`
+                  : `${formatDecimalShort(staking.instantLiquidityRaw, 9, 2)} TON`
               }
             />
             <Row label="Wallet fee" value="0%" />
@@ -531,7 +531,7 @@ export function EarnScreen({
               {mode === 'stake' ? 'Amount to stake' : 'Amount to unstake'}
             </span>
             <span className="rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-semibold text-ink-2">
-              {mode === 'stake' ? 'GRAM' : (staking?.tsTonSymbol ?? 'tsTON')}
+              {mode === 'stake' ? 'TON' : (staking?.tsTonSymbol ?? 'tsTON')}
             </span>
           </div>
           <div className="mt-3 flex items-center gap-2">
@@ -556,7 +556,7 @@ export function EarnScreen({
           </div>
           <p className="mt-1 text-[12px] text-ink-muted">
             {mode === 'stake'
-              ? `Balance ${formatDecimal(tonBalanceRaw, 9)} GRAM · min 1 GRAM`
+              ? `Balance ${formatDecimal(tonBalanceRaw, 9)} TON · min 1 TON`
               : `Balance ${formatDecimal(tsTonBalanceRaw, tsTonDecimals)} ${staking?.tsTonSymbol ?? 'tsTON'}`}
           </p>
         </Card>
@@ -582,7 +582,7 @@ export function EarnScreen({
         {rate !== null ? (
           <Card className="flex flex-col gap-2 p-4 text-[13px]">
             <Row
-              label={mode === 'stake' ? 'Estimated tsTON received' : 'Estimated GRAM received'}
+              label={mode === 'stake' ? 'Estimated tsTON received' : 'Estimated TON received'}
               value={estimate === null ? '—' : `≈ ${formatEstimate(estimate)} ${outputSymbol}`}
             />
             <Row label="Rate" value={formatRate(rate)} />
@@ -590,8 +590,8 @@ export function EarnScreen({
               label="Gas reserve"
               value={
                 mode === 'stake'
-                  ? `${formatDecimalShort(STAKE_GAS_RESERVE_RAW.toString(), 9, 2)} GRAM`
-                  : `${formatDecimalShort(UNSTAKE_GAS_RESERVE_RAW.toString(), 9, 2)} GRAM`
+                  ? `${formatDecimalShort(STAKE_GAS_RESERVE_RAW.toString(), 9, 2)} TON`
+                  : `${formatDecimalShort(UNSTAKE_GAS_RESERVE_RAW.toString(), 9, 2)} TON`
               }
             />
             <Row label="Staking fee" value="0%" />
@@ -629,5 +629,5 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function formatRate(rate: number): string {
   if (!Number.isFinite(rate) || rate <= 0) return '—';
-  return `1 tsTON ≈ ${rate.toFixed(4)} GRAM`;
+  return `1 tsTON ≈ ${rate.toFixed(4)} TON`;
 }

@@ -24,6 +24,8 @@ export * from './sol/rpc.js';
 export * from './sol/price.js';
 export * from './sol/service.js';
 export * from './price.js';
+export * from './swap/assets.js';
+export * from './swap/crosschain.js';
 export * from './btc/config.js';
 export * from './btc/service.js';
 export * from './xrp/config.js';
