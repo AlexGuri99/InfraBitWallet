@@ -14,7 +14,13 @@ import { fileURLToPath } from 'node:url';
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const API_DIR = resolve(APP_DIR, 'api');
-const VERCEL_JSON = resolve(APP_DIR, '..', '..', 'vercel.json');
+// Two configs exist: the repository root file and the one in apps/miniapp, which is the Vercel
+// project's Root Directory config and therefore the one that actually deploys. Both must keep
+// /api/* out of the SPA fallback.
+const VERCEL_CONFIGS = [
+  resolve(APP_DIR, '..', '..', 'vercel.json'),
+  resolve(APP_DIR, 'vercel.json'),
+];
 
 function walk(directory: string): string[] {
   const files: string[] = [];
@@ -53,25 +59,27 @@ describe('Vercel routing', () => {
   }
 
   it('never rewrites /api/* requests to the SPA entry', () => {
-    const raw = JSON.parse(readFileSync(VERCEL_JSON, 'utf8')) as { rewrites?: RewriteRule[] };
-    const rewrites = raw.rewrites ?? [];
-    const spaRules = rewrites.filter(
-      (rule) => rule.destination === '/index.html' || rule.destination === '/',
-    );
-    expect(spaRules.length).toBeGreaterThan(0);
+    for (const configPath of VERCEL_CONFIGS) {
+      const raw = JSON.parse(readFileSync(configPath, 'utf8')) as { rewrites?: RewriteRule[] };
+      const rewrites = raw.rewrites ?? [];
+      const spaRules = rewrites.filter(
+        (rule) => rule.destination === '/index.html' || rule.destination === '/',
+      );
+      expect(spaRules.length, configPath).toBeGreaterThan(0);
 
-    for (const rule of spaRules) {
-      // The historical shadowing bug: "/(.*)" -> "/" served index.html for /api/evm/*.
-      expect(rule.source).not.toBe('/(.*)');
-      // Vercel supports a negative lookahead in the path matcher; the SPA fallback must exclude
-      // /api/ so every /api/ton/*, /api/evm/* and future /api/sol/* reaches its function.
-      expect(String(rule.source)).toContain('(?!api/');
-    }
+      for (const rule of spaRules) {
+        // The historical shadowing bug: "/(.*)" -> "/" served index.html for /api/evm/*.
+        expect(rule.source, configPath).not.toBe('/(.*)');
+        // Vercel supports a negative lookahead in the path matcher; the SPA fallback must exclude
+        // /api/ so every /api/ton/*, /api/evm/* and future /api/sol/* reaches its function.
+        expect(String(rule.source), configPath).toContain('(?!api/');
+      }
 
-    for (const rule of rewrites) {
-      if (typeof rule.source === 'string' && rule.source.startsWith('/api')) {
-        expect(rule.destination).not.toBe('/index.html');
-        expect(rule.destination).not.toBe('/');
+      for (const rule of rewrites) {
+        if (typeof rule.source === 'string' && rule.source.startsWith('/api')) {
+          expect(rule.destination, configPath).not.toBe('/index.html');
+          expect(rule.destination, configPath).not.toBe('/');
+        }
       }
     }
   });
