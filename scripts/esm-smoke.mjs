@@ -124,6 +124,31 @@ try {
     },
     'invalid_transaction',
   );
+  // Solana handlers resolve @onezerowallet/chain-sol from its built dist.
+  await invoke(
+    'sol/[route]',
+    { method: 'GET', query: { route: 'portfolio', address: 'not-base58' } },
+    'invalid_address',
+  );
+  await invoke(
+    'sol/[route]',
+    { method: 'GET', query: { route: 'activity', address: 'not-base58' } },
+    'invalid_address',
+  );
+  await invoke(
+    'sol/[route]',
+    { method: 'POST', query: { route: 'estimate-fee' }, body: {} },
+    'invalid_request',
+  );
+  await invoke(
+    'sol/[route]',
+    {
+      method: 'POST',
+      query: { route: 'broadcast' },
+      body: { rawTransaction: 'not-base64' },
+    },
+    'invalid_transaction',
+  );
   console.log('esm-smoke: OK');
 } finally {
   rmSync(outDir, { recursive: true, force: true });

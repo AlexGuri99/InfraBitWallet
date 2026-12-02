@@ -60,7 +60,11 @@ export function CoinDetailScreen({
   const balanceText = asset.live ? `${asset.balance} ${asset.symbol}` : '—';
   const fiatText = asset.usdValue === null ? '—' : formatUsd(asset.usdValue);
   const chainLabel =
-    asset.chain === 'evm' && asset.network ? getEvmNetwork(asset.network).name : 'TON';
+    asset.chain === 'evm' && asset.network
+      ? getEvmNetwork(asset.network).name
+      : asset.chain === 'sol'
+        ? 'Solana'
+        : 'TON';
 
   return (
     <PhoneFrame>
@@ -97,7 +101,7 @@ export function CoinDetailScreen({
           </div>
         </section>
 
-        <div className={`grid gap-2 ${asset.chain === 'evm' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        <div className={`grid gap-2 ${asset.chain === 'ton' ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {(
             [
               {

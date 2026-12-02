@@ -1084,3 +1084,38 @@ reverted and the work is tracked as its own change.
 - **RPC defaults:** public PublicNode endpoints per network, overridable with
   `EVM_RPC_ETHEREUM|BASE|ARBITRUM|BSC|POLYGON`. A network with no usable URL is reported in
   `failedNetworks`, not guessed; if every network fails the route returns `upstream_unavailable`.
+
+## Decision: Solana adapter and single-function API (PR 5, 2026-12-02)
+
+**Status:** Accepted
+
+- **No third-party Solana SDK.** `packages/chain-sol` uses only `@noble/curves/ed25519`,
+  `@noble/hashes` and `@scure/base` (all already audited and MIT/BSD). It implements the small,
+  verifiable subset the wallet needs: Base58 validation, PDA/ATA derivation, three instructions,
+  the legacy message compiler and the wire serializer. This avoids a large dependency surface and
+  keeps `pnpm audit`/license scanning clean.
+- **Derivation and signing.** Solana uses the existing `m/44'/501'/{accountIndex}'/0'` path in
+  `crypto-vault`; the address is the Base58 Ed25519 public key. `session.signDigest('sol', …)`
+  signs the compiled message bytes (variable length, bounded by 1232) and zero-fills the key in
+  `finally`, exactly like the other chains.
+- **Curated mints.** Only USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) and USDT
+  (`Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`) are displayed or spendable; symbols/decimals
+  come from this reviewed file, never from an RPC account payload. Native identity is protocol-based
+  (`assetId: 'native'`).
+- **Fees.** Base fee is 5,000 lamports per signature. An SPL transfer to a recipient without an
+  Associated Token Account prepends idempotent ATA creation and adds the 165-byte rent-exempt
+  minimum (2,039,280 lamports); the review screen itemizes it.
+- **Server-only providers.** `SOL_RPC_URL` (default public Mainnet) and the keyless DeFiLlama
+  price endpoint live in `services/api/src/sol`. Prices are cached 60 s; a price outage yields
+  `usdValue: null`. Activity requires no key but is bounded to 50 signatures.
+- **Function budget.** All four Solana endpoints share `apps/miniapp/api/sol/[route].ts`, bringing
+  the deployment to exactly 12 serverless functions — the Hobby maximum. Future chains must
+  consolidate further or move to `.ts` routes that share a dispatcher.
+- **Routing.** The SPA fallback already excludes `/api/` in both `vercel.json` files, so
+  `/api/sol/*` reaches the dynamic function.
+
+Sources (fetched 2026-12-02): Solana program ids and transaction format
+<https://solana.com/docs/core/transactions>; ATA program
+<https://github.com/solana-program/associated-token-account>; USDC Solana addresses
+<https://developers.circle.com/stablecoins/usdc-contract-addresses>; Tether protocols
+<https://tether.to/en/supported-protocols/>.

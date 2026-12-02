@@ -7,6 +7,7 @@
 import type { ChainActivityItem, ChainId } from '@onezerowallet/core';
 import type { TonAssetBalance } from '@onezerowallet/chain-ton';
 import { getEvmNetwork, type EvmAssetBalance, type EvmNetworkId } from '@onezerowallet/chain-evm';
+import type { SolAssetBalance } from '@onezerowallet/chain-sol';
 
 export interface AssetView {
   key: string;
@@ -15,7 +16,7 @@ export interface AssetView {
   symbol: string;
   name: string;
   decimals: number;
-  standard: 'native' | 'jetton' | 'tron' | 'evm';
+  standard: 'native' | 'jetton' | 'tron' | 'evm' | 'sol';
   balanceRaw: string;
   balance: string;
   usdValue: number | null;
@@ -26,6 +27,8 @@ export interface AssetView {
   network?: EvmNetworkId | undefined;
   /** EVM only: true for the native coin (ETH/BNB/POL). */
   evmNative?: boolean | undefined;
+  /** Solana only: true for native SOL. */
+  solNative?: boolean | undefined;
   badge: string;
   /** False for chains whose balances are not wired yet. */
   live: boolean;
@@ -122,6 +125,27 @@ export function shouldShowEvmAsset(asset: EvmAssetBalance): boolean {
   } catch {
     return asset.pinned;
   }
+}
+
+/** Solana asset → view model. Every row carries the SOL network badge. */
+export function solAssetView(asset: SolAssetBalance): AssetView {
+  return {
+    key: `sol:${asset.assetId}`,
+    id: asset.assetId,
+    symbol: asset.symbol,
+    name: asset.name,
+    decimals: asset.decimals,
+    standard: 'sol',
+    balanceRaw: asset.balanceRaw,
+    balance: asset.balance,
+    usdValue: asset.usdValue,
+    chain: 'sol',
+    solNative: asset.standard === 'native',
+    badge: 'SOL',
+    live: true,
+    trust: 'verified',
+    testId: `asset-${asset.symbol.toUpperCase()}-SOL`,
+  };
 }
 
 export function shortAddress(value: string, head = 4, tail = 4): string {

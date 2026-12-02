@@ -19,3 +19,7 @@ export * from './evm/config.js';
 export * from './evm/rpc.js';
 export * from './evm/price.js';
 export * from './evm/service.js';
+export * from './sol/config.js';
+export * from './sol/rpc.js';
+export * from './sol/price.js';
+export * from './sol/service.js';

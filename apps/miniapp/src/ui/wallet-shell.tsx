@@ -15,17 +15,20 @@ import {
   type TonPortfolio,
 } from '@onezerowallet/chain-ton';
 import type { EvmActivityItem, EvmAssetBalance, EvmPortfolio } from '@onezerowallet/chain-evm';
+import type { SolActivityItem, SolAssetBalance, SolPortfolio } from '@onezerowallet/chain-sol';
 import type { AssetView } from './asset';
-import { evmAssetView, shouldShowEvmAsset, tonAssetView } from './asset';
+import { evmAssetView, shouldShowEvmAsset, solAssetView, tonAssetView } from './asset';
 import type { Load } from './home';
 import { WalletHome } from './home';
 import type { WalletTab } from './nav';
-import { createChainRegistry, evmChainEnabled, primaryChain } from './chains';
+import { createChainRegistry, evmChainEnabled, primaryChain, solChainEnabled } from './chains';
 import { PhoneFrame } from './common';
 import { DepositScreen } from './deposit';
 import { SendScreen, type SendPrefill } from './send';
 import { EvmSendScreen, type EvmSendPrefill } from './send-evm';
+import { SolSendScreen, type SolSendPrefill } from './send-sol';
 import { createEvmApi, type EvmApi } from '../evm/api';
+import { createSolApi, type SolApi } from '../sol/api';
 import { TradeScreen } from './trade';
 import { EarnScreen } from './earn';
 import { CoinDetailScreen } from './coin-detail';
@@ -48,6 +51,9 @@ export const UI_TON_NETWORK = 'testnet' as const;
 /** Same-origin EVM proxy client shared by every EVM surface. */
 const defaultEvmApi = createEvmApi();
 
+/** Same-origin Solana proxy client. */
+const defaultSolApi = createSolApi();
+
 /** Abort check through a function so TypeScript does not narrow a readonly flag to `false`. */
 function isAborted(signal: AbortSignal): boolean {
   return signal.aborted;
@@ -56,9 +62,10 @@ function isAborted(signal: AbortSignal): boolean {
 type Route =
   | { kind: 'root' }
   | { kind: 'wallets' }
-  | { kind: 'deposit'; network?: 'ton' | 'evm' | undefined }
+  | { kind: 'deposit'; network?: 'ton' | 'evm' | 'sol' | undefined }
   | { kind: 'send'; prefill: SendPrefill }
   | { kind: 'send-evm'; prefill: EvmSendPrefill }
+  | { kind: 'send-sol'; prefill: SolSendPrefill }
   | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
@@ -111,6 +118,7 @@ function WalletShellContent({
   manager,
   api,
   evmApi = defaultEvmApi,
+  solApi = defaultSolApi,
   biometry,
   tonConfig = DEFAULT_TON_CONFIG,
   tab,
@@ -124,6 +132,8 @@ function WalletShellContent({
   api: TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi;
   /** Injectable EVM proxy client (same-origin by default). */
   evmApi?: EvmApi | undefined;
+  /** Injectable Solana proxy client (same-origin by default). */
+  solApi?: SolApi | undefined;
   biometry: BiometryApi;
   tonConfig?: TonConfig | undefined;
   tab: WalletTab;
@@ -147,6 +157,8 @@ function WalletShellContent({
   const nativeSymbol = chainMetadata?.nativeSymbol ?? 'GRAM';
   const evmEnabled = evmChainEnabled(registry) && info?.evm !== undefined;
   const evmAddress = info?.evm?.address ?? null;
+  const solEnabled = solChainEnabled(registry) && info?.sol !== undefined;
+  const solAddress = info?.sol?.address ?? null;
   const tonAddress = info ? activeTonAddress(info.ton, network) : '';
   const activeWalletLabel =
     session?.listWallets().find((wallet) => wallet.active)?.label ?? t('home.wallets');
@@ -156,6 +168,8 @@ function WalletShellContent({
   const [activity, setActivity] = useState<Load<ChainActivityItem[]>>({ state: 'loading' });
   const [evmPortfolio, setEvmPortfolio] = useState<Load<EvmPortfolio> | null>(null);
   const [evmActivity, setEvmActivity] = useState<EvmActivityItem[]>([]);
+  const [solPortfolio, setSolPortfolio] = useState<Load<SolPortfolio> | null>(null);
+  const [solActivity, setSolActivity] = useState<SolActivityItem[]>([]);
   const [pending, setPending] = useState<ChainActivityItem | null>(null);
   const baselineRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -203,7 +217,25 @@ function WalletShellContent({
       setEvmPortfolio(null);
       setEvmActivity([]);
     }
-  }, [api, evmApi, tonAddress, network, evmEnabled, evmAddress]);
+
+    if (solEnabled && solAddress) {
+      setSolPortfolio({ state: 'loading' });
+      const [solPortfolioResult, solActivityResult] = await Promise.allSettled([
+        solApi.getPortfolio(solAddress, controller.signal),
+        solApi.getActivity(solAddress, 20, controller.signal),
+      ]);
+      if (isAborted(controller.signal)) return;
+      setSolPortfolio(
+        solPortfolioResult.status === 'fulfilled'
+          ? { state: 'ready', value: solPortfolioResult.value }
+          : { state: 'error' },
+      );
+      setSolActivity(solActivityResult.status === 'fulfilled' ? solActivityResult.value : []);
+    } else {
+      setSolPortfolio(null);
+      setSolActivity([]);
+    }
+  }, [api, evmApi, solApi, tonAddress, network, evmEnabled, evmAddress, solEnabled, solAddress]);
 
   useEffect(() => {
     void refresh();
@@ -239,6 +271,8 @@ function WalletShellContent({
   const evmAssetsAll: EvmAssetBalance[] = evmPortfolioReady
     ? evmPortfolioReady.networks.flatMap((entry) => entry.assets)
     : [];
+  const solPortfolioReady = solPortfolio?.state === 'ready' ? solPortfolio.value : null;
+  const solAssetsAll: SolAssetBalance[] = solPortfolioReady ? solPortfolioReady.assets : [];
   // TON assets first (primary network), then non-zero EVM assets plus pinned ETH/USDC on
   // Ethereum and Base. Each EVM row carries its network badge.
   const assets: AssetView[] = [
@@ -250,13 +284,24 @@ function WalletShellContent({
           chainMetadata?.nativeDecimals ?? 9,
         )),
     ...evmAssetsAll.filter(shouldShowEvmAsset).map(evmAssetView),
+    ...solAssetsAll.map(solAssetView),
   ];
   const combinedActivity = useMemo(() => {
     const tonItems = activity.state === 'ready' ? activity.value : [];
-    return [...tonItems, ...evmActivity].sort((a, b) => b.timestamp - a.timestamp);
-  }, [activity, evmActivity]);
+    return [...tonItems, ...evmActivity, ...solActivity].sort((a, b) => b.timestamp - a.timestamp);
+  }, [activity, evmActivity, solActivity]);
 
   const openSend = (prefill: SendPrefill): void => {
+    if (solEnabled && prefill.sol === true && prefill.assetId !== undefined) {
+      setRoute({
+        kind: 'send-sol',
+        prefill: {
+          assetId: prefill.assetId,
+          ...(prefill.recipient !== undefined ? { recipient: prefill.recipient } : {}),
+        },
+      });
+      return;
+    }
     // An EVM prefill (network + asset) opens the EVM flow; everything else is TON (primary).
     if (evmEnabled && prefill.network !== undefined && prefill.assetId !== undefined) {
       setRoute({
@@ -303,6 +348,12 @@ function WalletShellContent({
   };
 
   const findAssetForItem = (item: ChainActivityItem): AssetView | undefined => {
+    if (item.chainId === 'sol') {
+      return assets.find(
+        (asset) =>
+          asset.chain === 'sol' && asset.symbol.toUpperCase() === item.symbol.toUpperCase(),
+      );
+    }
     if (item.chainId === 'evm') {
       const network = (item as EvmActivityItem).network;
       return assets.find(
@@ -339,6 +390,7 @@ function WalletShellContent({
         tonAddress={tonAddress}
         nativeSymbol={nativeSymbol}
         {...(evmEnabled && evmAddress ? { evmAddress } : {})}
+        {...(solEnabled && solAddress ? { solAddress } : {})}
         {...(route.network ? { initialNetwork: route.network } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
@@ -353,6 +405,24 @@ function WalletShellContent({
         info={info}
         assets={evmAssetsAll}
         api={evmApi}
+        signingDisabled={tonConfig.signingDisabled}
+        prefill={route.prefill}
+        onBack={() => {
+          setRoute({ kind: 'root' });
+        }}
+        onSubmitted={() => {
+          void refresh();
+        }}
+      />
+    );
+  }
+  if (route.kind === 'send-sol' && info) {
+    return (
+      <SolSendScreen
+        manager={manager}
+        info={info}
+        assets={solAssetsAll}
+        api={solApi}
         signingDisabled={tonConfig.signingDisabled}
         prefill={route.prefill}
         onBack={() => {
@@ -423,12 +493,17 @@ function WalletShellContent({
           setRoute({ kind: 'root' });
         }}
         onDeposit={() => {
-          setRoute({ kind: 'deposit', network: route.asset.chain === 'evm' ? 'evm' : 'ton' });
+          setRoute({
+            kind: 'deposit',
+            network:
+              route.asset.chain === 'evm' ? 'evm' : route.asset.chain === 'sol' ? 'sol' : 'ton',
+          });
         }}
         onSend={(asset) => {
           openSend({
             assetId: asset.id,
             ...(asset.network !== undefined ? { network: asset.network } : {}),
+            ...(asset.chain === 'sol' ? { sol: true } : {}),
           });
         }}
         onSwap={(asset) => {
@@ -448,6 +523,7 @@ function WalletShellContent({
         {...(route.item.chainId === 'evm'
           ? { evmNetwork: (route.item as EvmActivityItem).network }
           : {})}
+        {...(route.item.chainId === 'sol' ? { sol: true } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
@@ -456,6 +532,7 @@ function WalletShellContent({
           openSend({
             ...(asset?.id !== undefined ? { assetId: asset.id } : {}),
             ...(asset?.network !== undefined ? { network: asset.network } : {}),
+            ...(asset?.chain === 'sol' ? { sol: true } : {}),
             recipient: item.counterparty,
           });
         }}
@@ -482,6 +559,7 @@ function WalletShellContent({
               network={network}
               portfolio={portfolio}
               evmPortfolio={evmPortfolio}
+              solPortfolio={solPortfolio}
               activity={activity}
               pending={pending}
               assets={assets}

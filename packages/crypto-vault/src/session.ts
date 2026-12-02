@@ -26,7 +26,7 @@
 import type { StorageAdapter } from './storage';
 import { STORAGE_KEYS } from './storage';
 import { deriveTonKey, deriveTronKey, deriveEvmKey } from './derivation';
-import { supportedChainsForAccountType, type DerivableChain } from './multichain';
+import { deriveChainKey, supportedChainsForAccountType, type DerivableChain } from './multichain';
 import { toBase58TronAddress, toEip55Address, tonAddressesFromPublicKey } from './address';
 import type { AccountType } from './account-type';
 import { ed25519 } from '@noble/curves/ed25519';
@@ -47,7 +47,7 @@ import { MAX_WALLETS } from './wallets';
 // Session types
 // ---------------------------------------------------------------------------
 
-export type Chain = 'ton' | 'tron' | 'evm';
+export type Chain = 'ton' | 'tron' | 'evm' | 'sol';
 
 /** Public material for one account on every chain. Nothing here is secret. */
 export interface PublicAccountInfo {
@@ -76,6 +76,8 @@ export interface PublicAccountInfo {
   tron?: { path: string; publicKeyHex: string; hexAddress: string; address: string } | undefined;
   /** Absent for ton-native-only accounts. */
   evm?: { path: string; publicKeyHex: string; rawAddress: string; address: string } | undefined;
+  /** Absent for ton-native-only accounts. `address` is the Base58 32-byte Ed25519 public key. */
+  sol?: { path: string; publicKeyHex: string; address: string } | undefined;
 }
 
 export type SignError = 'locked' | 'invalid_chain' | 'invalid_digest' | 'invalid_account';
@@ -129,7 +131,10 @@ export interface WalletSummary {
 
 export interface VaultSession {
   getPublicInfo(accountIndex?: number): PublicAccountInfo | null;
-  /** Ed25519 (TON, 64-byte signature) or recoverable secp256k1 (TRON/EVM, r||s||recovery = 65 bytes). */
+  /**
+   * Ed25519 (TON, 64-byte signature), Solana (signs the raw message, 64-byte signature) or
+   * recoverable secp256k1 (TRON/EVM, r||s||recovery = 65 bytes).
+   */
   signDigest(chain: Chain, accountIndex: number, digest: Uint8Array): SignResult;
   /** Fresh passcode check. Opens the re-auth window for one revealMnemonic() call. */
   reauthenticate(passcode: string): Promise<ReauthResult>;
@@ -170,7 +175,7 @@ export type UnlockResult =
 
 export const DEFAULT_REAUTH_WINDOW_MS = 60_000;
 const MAX_ACCOUNT_INDEX = 0x7fffffff;
-const CHAINS: readonly Chain[] = ['ton', 'tron', 'evm'];
+const CHAINS: readonly Chain[] = ['ton', 'tron', 'evm', 'sol'];
 
 let activeSession: VaultSession | null = null;
 let activeLock: (() => void) | null = null;
@@ -276,6 +281,15 @@ function publicInfoFor(
       rawAddress: evm.rawAddress,
       address: toEip55Address(evm.rawAddress),
     };
+    const sol = deriveChainKey(seed, 'sol', { accountIndex });
+    if (sol.chain === 'sol') {
+      info.sol = {
+        path: sol.path,
+        publicKeyHex: sol.publicKeyHex,
+        address: sol.address,
+      };
+      sol.privateKey.fill(0);
+    }
     tron.privateKey.fill(0);
     evm.privateKey.fill(0);
   }
@@ -379,18 +393,24 @@ function createSession(
       if (wallet.accountType === 'ton-native-only' && accountIndex !== 0) {
         return { ok: false, error: 'invalid_account' };
       }
-      if (!(digest instanceof Uint8Array) || digest.length !== 32) {
-        return { ok: false, error: 'invalid_digest' };
-      }
+      // TON/TRON/EVM sign a 32-byte digest. Solana signs the raw compiled message, which is
+      // variable length (bounded by the packet limit).
+      const validLength =
+        chain === 'sol'
+          ? digest instanceof Uint8Array && digest.length > 0 && digest.length <= 1232
+          : digest instanceof Uint8Array && digest.length === 32;
+      if (!validLength) return { ok: false, error: 'invalid_digest' };
       touchSession();
       const key =
         chain === 'ton'
           ? deriveTonKey(wallet.seed, accountIndex, wallet.accountType)
           : chain === 'tron'
             ? deriveTronKey(wallet.seed, accountIndex)
-            : deriveEvmKey(wallet.seed, accountIndex);
+            : chain === 'evm'
+              ? deriveEvmKey(wallet.seed, accountIndex)
+              : deriveChainKey(wallet.seed, 'sol', { accountIndex });
       try {
-        if (chain === 'ton') {
+        if (chain === 'ton' || chain === 'sol') {
           return { ok: true, signature: ed25519.sign(digest, key.privateKey) };
         }
         const sig = secp256k1.sign(digest, key.privateKey, { lowS: true });

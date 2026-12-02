@@ -217,6 +217,9 @@ importers:
       '@onezerowallet/chain-evm':
         specifier: workspace:*
         version: link:../../packages/chain-evm
+      '@onezerowallet/chain-sol':
+        specifier: workspace:*
+        version: link:../../packages/chain-sol
       '@onezerowallet/chain-ton':
         specifier: workspace:*
         version: link:../../packages/chain-ton
@@ -260,6 +263,9 @@ importers:
       '@playwright/test':
         specifier: ^1.49.0
         version: 1.65.1
+      '@scure/base':
+        specifier: ^1.2.6
+        version: 1.2.6
       '@testing-library/jest-dom':
         specifier: ^8.0.0
         version: 8.0.0(@testing-library/dom@10.4.2)(vitest@5.1.1(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@1.21.7)))
@@ -315,6 +321,28 @@ importers:
       '@noble/hashes':
         specifier: ^1.8.0
         version: 1.8.0
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@1.21.7))
+
+  packages/chain-sol:
+    dependencies:
+      '@noble/curves':
+        specifier: ^1.9.7
+        version: 1.9.7
+      '@noble/hashes':
+        specifier: ^1.8.0
+        version: 1.8.0
+      '@onezerowallet/core':
+        specifier: workspace:*
+        version: link:../core
+      '@scure/base':
+        specifier: ^1.2.6
+        version: 1.2.6
+    devDependencies:
+      '@onezerowallet/crypto-vault':
+        specifier: workspace:*
+        version: link:../crypto-vault
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@22.20.5)(jsdom@31.0.1(@noble/hashes@1.8.0))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@1.21.7))
@@ -463,6 +491,9 @@ importers:
       '@onezerowallet/chain-evm':
         specifier: workspace:*
         version: link:../../packages/chain-evm
+      '@onezerowallet/chain-sol':
+        specifier: workspace:*
+        version: link:../../packages/chain-sol
       '@onezerowallet/chain-ton':
         specifier: workspace:*
         version: link:../../packages/chain-ton
@@ -472,6 +503,9 @@ importers:
       '@onezerowallet/swap-ton':
         specifier: workspace:*
         version: link:../../packages/swap-ton
+      '@scure/base':
+        specifier: ^1.2.6
+        version: 1.2.6
       '@ton/core':
         specifier: ^0.63.1
         version: 0.63.1(@ton/crypto@3.3.0)

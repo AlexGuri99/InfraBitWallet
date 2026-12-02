@@ -11,6 +11,7 @@
 import { ChainRegistry, type ChainAdapter, type ChainMetadata } from '@onezerowallet/core';
 import { TonChainAdapter, type TonNetwork } from '@onezerowallet/chain-ton';
 import { EvmChainAdapter } from '@onezerowallet/chain-evm';
+import { SolChainAdapter } from '@onezerowallet/chain-sol';
 
 /** EVM is on unless a deployment explicitly disables it. */
 export function isEvmEnabled(
@@ -19,9 +20,18 @@ export function isEvmEnabled(
   return rawValue !== 'false';
 }
 
+/** Solana is on unless a deployment explicitly disables it. */
+export function isSolEnabled(
+  rawValue: string | undefined = import.meta.env.VITE_ENABLE_SOL,
+): boolean {
+  return rawValue !== 'false';
+}
+
 export interface ChainRegistryOptions {
   /** Build-time switch (`VITE_ENABLE_EVM`). Defaults to enabled. */
   evmEnabled?: boolean | undefined;
+  /** Build-time switch (`VITE_ENABLE_SOL`). Defaults to enabled. */
+  solEnabled?: boolean | undefined;
   /** Chains the active account type can derive (from the vault's public info). */
   supportedChains?: readonly string[] | undefined;
 }
@@ -37,6 +47,10 @@ export function createChainRegistry(
   const evmEnabled = options.evmEnabled ?? isEvmEnabled();
   const supportsEvm = options.supportedChains ? options.supportedChains.includes('evm') : true;
   registry.register(new EvmChainAdapter(), { enabled: evmEnabled && supportsEvm });
+
+  const solEnabled = options.solEnabled ?? isSolEnabled();
+  const supportsSol = options.supportedChains ? options.supportedChains.includes('sol') : true;
+  registry.register(new SolChainAdapter(), { enabled: solEnabled && supportsSol });
   return registry;
 }
 
@@ -53,4 +67,9 @@ export function primaryChain(registry: ChainRegistry): ChainAdapter | null {
 /** True when EVM is registered and enabled for this account. */
 export function evmChainEnabled(registry: ChainRegistry): boolean {
   return registry.getEnabled('evm') !== undefined;
+}
+
+/** True when Solana is registered and enabled for this account. */
+export function solChainEnabled(registry: ChainRegistry): boolean {
+  return registry.getEnabled('sol') !== undefined;
 }

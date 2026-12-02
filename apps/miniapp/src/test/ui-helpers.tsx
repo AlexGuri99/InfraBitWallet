@@ -14,6 +14,7 @@ import type { WalletTab } from '../ui/nav';
 import { DEFAULT_TON_CONFIG, type TonConfig } from '../ui/network';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
 import type { EvmApi } from '../evm/api';
+import type { SolApi } from '../sol/api';
 import { App } from '../App';
 import type { BiometryApi } from '../adapters/biometry';
 
@@ -73,13 +74,24 @@ export function renderShell(
     onTabChange?: (tab: WalletTab) => void;
     tonConfig?: TonConfig;
     evmApi?: EvmApi;
+    solApi?: SolApi;
   } = {},
 ): ReturnType<typeof render> {
+  // Deterministic Solana stub unless a test injects one: otherwise the shell would call the
+  // real same-origin proxy from jsdom.
+  const solApi: SolApi = options.solApi ?? {
+    getPortfolio: (address) =>
+      Promise.resolve({ address, assets: [], totalUsd: 0, updatedAt: Date.now() }),
+    getActivity: () => Promise.resolve([]),
+    estimateFee: () => Promise.reject(new Error('not used')),
+    broadcast: () => Promise.reject(new Error('not used')),
+  };
   return renderWithProviders(
     <WalletShell
       manager={vault.manager}
       api={api}
       {...(options.evmApi ? { evmApi: options.evmApi } : {})}
+      solApi={solApi}
       biometry={vault.biometry}
       tonConfig={
         options.tonConfig ?? {

@@ -14,6 +14,7 @@ import {
 } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
 import type { EvmPortfolio } from '@onezerowallet/chain-evm';
+import type { SolPortfolio } from '@onezerowallet/chain-sol';
 import { t } from '../i18n';
 import type { AssetView } from './asset';
 import {
@@ -234,6 +235,8 @@ export interface WalletHomeProps extends HomeActions {
   portfolio: Load<TonPortfolio>;
   /** EVM portfolio across enabled networks; null when EVM is disabled for this wallet. */
   evmPortfolio?: Load<EvmPortfolio> | null | undefined;
+  /** Solana portfolio; null when Solana is disabled for this wallet. */
+  solPortfolio?: Load<SolPortfolio> | null | undefined;
   activity: Load<ChainActivityItem[]>;
   pending: ChainActivityItem | null;
   assets: AssetView[];
@@ -251,6 +254,7 @@ export function WalletHome({
   walletLabel,
   portfolio,
   evmPortfolio = null,
+  solPortfolio = null,
   activity,
   pending,
   assets,
@@ -282,11 +286,18 @@ export function WalletHome({
   // appears only when both sides are ready, so the hero never shows a half-fetched number.
   const combinedUsd = useMemo(() => {
     const tonUsd = portfolioReady?.totalUsd ?? null;
-    if (!evmPortfolio) return tonUsd;
-    if (evmPortfolio.state !== 'ready') return tonUsd;
-    if (tonUsd === null || evmPortfolio.value.totalUsd === null) return tonUsd;
-    return tonUsd + evmPortfolio.value.totalUsd;
-  }, [portfolioReady, evmPortfolio]);
+    if (tonUsd === null) return null;
+    // Sum every chain whose read has completed. A loading or failed chain contributes nothing
+    // (and is surfaced separately) instead of hiding another chain's balance.
+    let total = tonUsd;
+    if (evmPortfolio?.state === 'ready' && evmPortfolio.value.totalUsd !== null) {
+      total += evmPortfolio.value.totalUsd;
+    }
+    if (solPortfolio?.state === 'ready' && solPortfolio.value.totalUsd !== null) {
+      total += solPortfolio.value.totalUsd;
+    }
+    return total;
+  }, [portfolioReady, evmPortfolio, solPortfolio]);
 
   const balanceDisplay = useMemo(() => {
     if (portfolio.state === 'loading') return '…';

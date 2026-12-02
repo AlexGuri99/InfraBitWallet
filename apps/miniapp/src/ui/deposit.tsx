@@ -15,6 +15,7 @@ export function DepositScreen({
   tonAddress,
   nativeSymbol = 'GRAM',
   evmAddress,
+  solAddress,
   initialNetwork = 'ton',
   onBack,
 }: {
@@ -23,15 +24,26 @@ export function DepositScreen({
   nativeSymbol?: string | undefined;
   /** Checksummed `0x…` address shared by every enabled EVM network. */
   evmAddress?: string | undefined;
-  initialNetwork?: 'ton' | 'evm' | undefined;
+  /** Base58 Solana address. */
+  solAddress?: string | undefined;
+  initialNetwork?: 'ton' | 'evm' | 'sol' | undefined;
   onBack: () => void;
 }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const [network, setNetwork] = useState<'ton' | 'evm'>(
-    initialNetwork === 'evm' && evmAddress ? 'evm' : 'ton',
+  const [network, setNetwork] = useState<'ton' | 'evm' | 'sol'>(
+    initialNetwork === 'evm' && evmAddress
+      ? 'evm'
+      : initialNetwork === 'sol' && solAddress
+        ? 'sol'
+        : 'ton',
   );
-  const address = network === 'evm' && evmAddress ? evmAddress : tonAddress;
+  const address =
+    network === 'evm' && evmAddress
+      ? evmAddress
+      : network === 'sol' && solAddress
+        ? solAddress
+        : tonAddress;
 
   const copy = async (): Promise<void> => {
     try {
@@ -54,7 +66,7 @@ export function DepositScreen({
     <PhoneFrame>
       <ScreenHeader title={t('deposit.title')} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
-        {evmAddress ? (
+        {evmAddress || solAddress ? (
           <div
             role="tablist"
             aria-label="Receive network"
@@ -63,7 +75,8 @@ export function DepositScreen({
             {(
               [
                 { id: 'ton', label: 'TON' },
-                { id: 'evm', label: 'EVM' },
+                ...(evmAddress ? [{ id: 'evm', label: 'EVM' } as const] : []),
+                ...(solAddress ? [{ id: 'sol', label: 'Solana' } as const] : []),
               ] as const
             ).map((option) => (
               <button
@@ -90,16 +103,26 @@ export function DepositScreen({
             <QrCode
               value={address}
               size={200}
-              label={network === 'evm' ? 'QR code for EVM address' : 'QR code for TON address'}
+              label={
+                network === 'evm'
+                  ? 'QR code for EVM address'
+                  : network === 'sol'
+                    ? 'QR code for Solana address'
+                    : 'QR code for TON address'
+              }
             />
           </div>
           <p className="text-center text-[12px] text-ink-muted">
             {network === 'evm'
               ? 'The same 0x… address works on Ethereum, Base, Arbitrum, BNB Smart Chain and Polygon. Send only assets on the selected network.'
-              : t('receive.tonHint')}
+              : network === 'sol'
+                ? 'Send only SOL or SPL tokens on Solana to this address.'
+                : t('receive.tonHint')}
           </p>
           <code
-            data-testid={network === 'evm' ? 'address-EVM' : 'address-TON'}
+            data-testid={
+              network === 'evm' ? 'address-EVM' : network === 'sol' ? 'address-SOL' : 'address-TON'
+            }
             className="w-full break-all rounded-2xl bg-surface-secondary px-3 py-2.5 text-center font-mono text-[11.5px] leading-relaxed text-ink-2"
           >
             {address}

@@ -55,6 +55,8 @@ export interface SendPrefill {
   recipient?: string | undefined;
   /** Set for an EVM asset; routes the shell to the EVM send flow. */
   network?: import('@onezerowallet/chain-evm').EvmNetworkId | undefined;
+  /** Set for a Solana asset; routes the shell to the Solana send flow. */
+  sol?: boolean | undefined;
 }
 
 type Step =

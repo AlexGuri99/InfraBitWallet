@@ -50,6 +50,13 @@ describe('Vercel functions boundary', () => {
     );
     expect(evmFunctions).toEqual(['[route].ts']);
   });
+
+  it('serves every Solana endpoint from one dynamic function', () => {
+    const solFunctions = readdirSync(resolve(API_DIR, 'sol')).filter((file) =>
+      file.endsWith('.ts'),
+    );
+    expect(solFunctions).toEqual(['[route].ts']);
+  });
 });
 
 describe('Vercel routing', () => {

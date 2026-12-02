@@ -156,6 +156,28 @@ async function mockApis(page: Page): Promise<{ evmRequests: string[] }> {
     await route.fulfill({ status: 404, body: '{}' });
   });
 
+  await page.route('**/api/sol/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/portfolio')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          address: url.searchParams.get('address') ?? '',
+          assets: [],
+          totalUsd: 0,
+          updatedAt: 1_700_000_000_000,
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    });
+  });
+
   await page.route('**/api/evm/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
