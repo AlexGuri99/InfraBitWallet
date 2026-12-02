@@ -1,0 +1,30 @@
+{
+  "name": "@onezerowallet/chain-sol",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src/",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/curves": "^1.9.7",
+    "@noble/hashes": "^1.8.0",
+    "@onezerowallet/core": "workspace:*",
+    "@scure/base": "^1.2.6"
+  },
+  "devDependencies": {
+    "@onezerowallet/crypto-vault": "workspace:*",
+    "vitest": "^5.1.1"
+  }
+}

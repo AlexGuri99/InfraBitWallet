@@ -55,3 +55,14 @@ Routes: `GET /api/evm/portfolio`, `GET /api/evm/activity`, `POST /api/evm/estima
 `POST /api/evm/broadcast`. All four are served by one dynamic Vercel function
 (`apps/miniapp/api/evm/[route].ts`) to stay within the Hobby 12-function budget. All responses set `Cache-Control: private, no-store`; broadcast also
 honours `SIGNING_DISABLED` and the shared rate limiter.
+
+### Solana proxy (PR 5)
+
+| Variable             | Meaning                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------ |
+| `SOL_RPC_URL`        | Solana Mainnet RPC endpoint. Defaults to the public `https://api.mainnet-beta.solana.com`. |
+| `SOL_PRICE_API_BASE` | Price endpoint override. Defaults to the keyless DeFiLlama `https://coins.llama.fi`.       |
+
+Routes: `GET /api/sol/portfolio`, `GET /api/sol/activity`, `POST /api/sol/estimate-fee`,
+`POST /api/sol/broadcast` — all served by one dynamic function (`apps/miniapp/api/sol/[route].ts`)
+to keep the deployment at 12/12 Vercel Hobby functions.

@@ -681,3 +681,29 @@ traffic (RPC, prices, explorer) is server-side, so CSP `connect-src 'self'` is u
 | EVM activity without `EVM_EXPLORER_API_KEY`                                                | FAIL-CLOSED | Returns `{ items: [] }`; never a fabricated history                                          |
 | Base/BNB activity on Etherscan V2 free tier                                                | UNVERIFIED  | Etherscan lists Base and BSC as paid-tier for API keys                                       |
 | EVM swaps / staking                                                                        | DEFERRED    | Out of PR 4 scope                                                                            |
+
+---
+
+### P15: Solana — SOL + curated SPL tokens (PR 5, 2026-12-02)
+
+Branch `feat/pr5-solana-chain`. TON stays the primary/default network; Solana is managed natively
+in the wallet UI. No dApp browser or Wallet Standard injection is added, and every RPC/price call
+stays server-side so CSP `connect-src 'self'` is unchanged. The Vercel Hobby budget is now 12/12.
+
+| Area                                                                                      | Status   | Evidence                                                                       |
+| ----------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `packages/chain-sol`: Base58 address validation, curated mints, PDA/ATA derivation        | DONE     | `chain-sol/src/{address,pda,constants}.ts`                                     |
+| Instruction builders: System transfer, TransferChecked, idempotent ATA creation           | DONE     | `chain-sol/src/instructions.ts`, `instructions.test.ts`                        |
+| Legacy message compiler, canonical account ordering, Ed25519 signing, base64 wire format  | DONE     | `chain-sol/src/transaction.ts`, `transaction.test.ts`                          |
+| `SolChainAdapter` with fail-closed injected provider / fee / broadcast / context          | DONE     | `chain-sol/src/adapter.ts`, `adapter.test.ts`                                  |
+| Vault: `sol` in `PublicAccountInfo` + Ed25519 message signing (zero-filled key)           | DONE     | `crypto-vault/src/session.ts`                                                  |
+| Server: portfolio (`getBalance` + `getTokenAccountsByOwner`), DeFiLlama prices (cached)   | DONE     | `services/api/src/sol/{service,price}.ts`, `service.test.ts`                   |
+| Server: activity (`getSignaturesForAddress` + parsed transactions), fee, broadcast        | DONE     | `services/api/src/sol/service.ts`, `service.test.ts`                           |
+| Single Vercel function `api/sol/[route].ts` (12/12 functions); guard, limits, kill switch | DONE     | `apps/miniapp/api/sol/[route].ts`, `test/api/sol/handlers.test.ts`             |
+| Home: TON → EVM → Solana rows (SOL badge), unified USD total                              | DONE     | `ui/home.tsx`, `ui/asset.ts`, `ui/wallet-shell.tsx`                            |
+| Receive: Solana tab with Base58 address + QR                                              | DONE     | `ui/deposit.tsx`                                                               |
+| Send: native SOL + curated SPL tokens, ATA rent note, local signing, Solscan receipt      | DONE     | `ui/send-sol.tsx`, `sol/api.ts`                                                |
+| `ton-native-only` wallets hide Solana                                                     | DONE     | `ui/chains.ts`, `ui-sol.test.tsx`                                              |
+| Unit tests: chain-sol (21), API handlers/services, UI (6), boundary/function budget       | DONE     | `chain-sol/src/*.test.ts`, `services/api/src/sol/*.test.ts`, `ui-sol.test.tsx` |
+| Playwright E2E: Home rows, Receive, Send (mocked RPC), TON-only hiding                    | DONE     | `src/test/e2e/sol.spec.ts` (Chromium + WebKit)                                 |
+| Solana swaps / staking                                                                    | DEFERRED | Out of PR 5 scope                                                              |

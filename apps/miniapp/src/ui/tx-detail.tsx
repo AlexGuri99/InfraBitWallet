@@ -7,6 +7,7 @@
 import type { TonNetwork } from '@onezerowallet/chain-ton';
 import type { ChainActivityItem } from '@onezerowallet/core';
 import { getEvmNetwork, type EvmNetworkId } from '@onezerowallet/chain-evm';
+import { SOL_EXPLORER_TX_BASE } from '@onezerowallet/chain-sol';
 import { t } from '../i18n';
 import {
   activityKind,
@@ -62,6 +63,7 @@ export function TxDetailScreen({
   item,
   network,
   evmNetwork,
+  sol = false,
   onBack,
   onRepeat,
 }: {
@@ -69,6 +71,8 @@ export function TxDetailScreen({
   network: TonNetwork;
   /** Set for an EVM activity item; selects the explorer and fee symbol. */
   evmNetwork?: EvmNetworkId | undefined;
+  /** Set for a Solana activity item. */
+  sol?: boolean | undefined;
   onBack: () => void;
   onRepeat: (item: ChainActivityItem) => void;
 }) {
@@ -78,25 +82,32 @@ export function TxDetailScreen({
   const incoming = kind === 'in';
   const { whole, fraction } = splitAmount(item.amount);
   const evmConfig = evmNetwork ? getEvmNetwork(evmNetwork) : null;
-  // EVM hashes are already 0x… hex; TON hashes arrive base64 and are converted for display.
-  const hashHex = evmConfig ? item.hash : hashToHex(item.hash);
+  // EVM hashes are 0x… hex and Solana hashes are Base58 signatures; TON hashes arrive base64.
+  const hashHex = evmConfig || sol ? item.hash : hashToHex(item.hash);
   const sign = incoming ? '+' : '-';
   // Pending TON items carry the raw address decoded from the signed BoC; use the non-bounceable
   // user-friendly form so the detail always matches the Activity list. EVM addresses are shown
   // exactly as returned (already checksummed by the API).
-  const counterparty = evmConfig
-    ? item.counterparty
-    : displayTonAddress(item.counterparty, network, false);
+  const counterparty =
+    evmConfig || sol ? item.counterparty : displayTonAddress(item.counterparty, network, false);
   const explorerUrl = evmConfig
     ? `${evmConfig.explorerTxBase}${hashHex}`
-    : explorerTransactionUrl(network, hashHex);
-  const explorerLabel = evmConfig ? new URL(evmConfig.explorerTxBase).host : explorerHost(network);
-  const feeSymbol = evmConfig ? evmConfig.nativeSymbol : 'GRAM';
+    : sol
+      ? `${SOL_EXPLORER_TX_BASE}${hashHex}`
+      : explorerTransactionUrl(network, hashHex);
+  const explorerLabel = evmConfig
+    ? new URL(evmConfig.explorerTxBase).host
+    : sol
+      ? 'solscan.io'
+      : explorerHost(network);
+  const feeSymbol = evmConfig ? evmConfig.nativeSymbol : sol ? 'SOL' : 'GRAM';
   const networkText = evmConfig
     ? `${evmConfig.badge} · ${evmConfig.name}`
-    : network === 'testnet'
-      ? `TON ${t('home.testnet')}`
-      : 'TON';
+    : sol
+      ? 'SOL · Solana'
+      : network === 'testnet'
+        ? `TON ${t('home.testnet')}`
+        : 'TON';
 
   return (
     <PhoneFrame>
