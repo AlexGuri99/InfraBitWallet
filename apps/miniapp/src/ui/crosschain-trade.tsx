@@ -3,7 +3,7 @@
  * proxy; the source transfer is signed and broadcast through the chain's own adapter, so the
  * provider only ever sees a normal deposit to its `payinAddress` (+ memo/tag when provided).
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import type { ChainSigner } from '@onezerowallet/core';
 import type { TonNetwork } from '@onezerowallet/chain-ton';
@@ -48,6 +48,13 @@ export interface CrossChainTradeProps {
   signingDisabled: boolean;
   initialFrom?: string | undefined;
   initialTo?: string | undefined;
+  /** Controlled pair (used by the unified Trade screen). */
+  fromOverride?: string | undefined;
+  toOverride?: string | undefined;
+  /** Hide the built-in pair pickers when the parent owns selection. */
+  hideSelectors?: boolean | undefined;
+  /** Hide the form header when embedded in the unified Trade screen. */
+  hideHeader?: boolean | undefined;
   /** TON ↔ TON pairs are routed to STON.fi by the wrapper. */
   onTonPair: (from: SwapAssetOption, to: SwapAssetOption) => void;
   onBack: () => void;
@@ -84,6 +91,15 @@ const CHAIN_BADGE: Record<string, string | undefined> = {
   xrp: 'XRP',
 };
 
+/** L1 native coins omit the badge; L2 native ETH and every token keep it. */
+function badgeForAsset(asset: SwapAssetOption | undefined): string | undefined {
+  if (!asset) return undefined;
+  if (asset.assetId === 'native' && asset.chain !== 'base' && asset.chain !== 'arbitrum') {
+    return undefined;
+  }
+  return CHAIN_BADGE[asset.chain];
+}
+
 function formatDuration(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return '—';
   if (seconds < 60) return `${String(Math.round(seconds))}s`;
@@ -104,6 +120,10 @@ export function CrossChainTradeScreen({
   signingDisabled,
   initialFrom,
   initialTo,
+  fromOverride,
+  toOverride,
+  hideSelectors = false,
+  hideHeader = false,
   onTonPair,
   onBack,
 }: CrossChainTradeProps) {
@@ -120,6 +140,13 @@ export function CrossChainTradeScreen({
   const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
   const [order, setOrder] = useState<CrossSwapOrderApi | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (fromOverride !== undefined) setFromKey(fromOverride);
+  }, [fromOverride]);
+  useEffect(() => {
+    if (toOverride !== undefined) setToKey(toOverride);
+  }, [toOverride]);
 
   const from = useMemo(
     () => fromAssets.find((asset) => asset.key === fromKey),
@@ -484,16 +511,16 @@ export function CrossChainTradeScreen({
 
   return (
     <PhoneFrame>
-      <ScreenHeader title="Cross-chain" onBack={onBack} />
+      {hideHeader ? null : <ScreenHeader title="Cross-chain" onBack={onBack} />}
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
-        <div className="flex flex-col gap-1.5">
+        <div className={`flex flex-col gap-1.5 ${hideSelectors ? 'hidden' : ''}`}>
           <label htmlFor="xc-from" className="px-1 text-[12.5px] font-semibold text-ink-2">
             You sell
           </label>
           <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
             <TokenAvatar
               symbol={from?.symbol ?? 'TON'}
-              chainBadge={from ? CHAIN_BADGE[from.chain] : undefined}
+              chainBadge={badgeForAsset(from)}
               size={36}
             />
             <select
@@ -536,16 +563,12 @@ export function CrossChainTradeScreen({
           />
         </div>
 
-        <div className="flex flex-col gap-1.5">
+        <div className={`flex flex-col gap-1.5 ${hideSelectors ? 'hidden' : ''}`}>
           <label htmlFor="xc-to" className="px-1 text-[12.5px] font-semibold text-ink-2">
             You buy
           </label>
           <div className="flex items-center gap-3 rounded-2xl border border-hairline bg-surface px-3 py-2">
-            <TokenAvatar
-              symbol={to?.symbol ?? 'ETH'}
-              chainBadge={to ? CHAIN_BADGE[to.chain] : undefined}
-              size={36}
-            />
+            <TokenAvatar symbol={to?.symbol ?? 'ETH'} chainBadge={badgeForAsset(to)} size={36} />
             <select
               id="xc-to"
               data-testid="xc-to"

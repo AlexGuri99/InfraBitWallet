@@ -18,6 +18,7 @@ import type { SolPortfolio } from '@onezerowallet/chain-sol';
 import type { BtcPortfolio } from '@onezerowallet/chain-btc';
 import type { XrpPortfolio } from '@onezerowallet/chain-xrp';
 import { t } from '../i18n';
+import { assetNetworkName } from './asset';
 import type { AssetView } from './asset';
 import {
   activityKind,
@@ -202,25 +203,22 @@ function AssetRowView({
           {asset.name}
         </span>
         <span className="mt-0.5 inline-flex flex-wrap items-center gap-1">
-          <span className="inline-block rounded-full bg-surface-secondary px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] text-ink-2">
-            {asset.badge}
-          </span>
           <span
-            data-testid={`trust-${asset.standard}`}
-            className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] ${
-              asset.trust === 'scam'
-                ? 'bg-negative/15 text-negative'
-                : asset.trust === 'unverified'
-                  ? 'bg-hero text-hero-ink'
-                  : 'bg-positive-bg text-positive'
-            }`}
+            data-testid="network-badge"
+            className="inline-block rounded-full bg-accent-primary px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.02em] text-accent-ink"
           >
-            {asset.trust === 'scam'
-              ? 'Scam'
-              : asset.trust === 'unverified'
-                ? 'Unverified'
-                : 'Verified'}
+            {assetNetworkName(asset)}
           </span>
+          {asset.trust !== 'verified' ? (
+            <span
+              data-testid={`trust-${asset.standard}`}
+              className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.02em] ${
+                asset.trust === 'scam' ? 'bg-negative/15 text-negative' : 'bg-hero text-hero-ink'
+              }`}
+            >
+              {asset.trust === 'scam' ? 'Scam' : 'Unverified'}
+            </span>
+          ) : null}
         </span>
       </span>
       <span className="tabular shrink-0 text-right">
@@ -587,7 +585,23 @@ export function WalletHome({
         ) : null}
         <Card>
           {assets.length === 0 ? (
-            <p className="px-4 py-6 text-center text-[13px] text-ink-muted">{t('home.syncing')}</p>
+            portfolio.state === 'loading' ? (
+              <p className="px-4 py-6 text-center text-[13px] text-ink-muted">
+                {t('home.syncing')}
+              </p>
+            ) : (
+              <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+                <p className="text-[13px] font-medium text-ink-2">No available funds yet</p>
+                <Button
+                  variant="secondary"
+                  onClick={onOpenDeposit}
+                  data-testid="empty-deposit"
+                  className="w-auto min-h-9 px-4 text-[12.5px]"
+                >
+                  {t('home.deposit')}
+                </Button>
+              </div>
+            )
           ) : (
             assets.map((asset, index) => (
               <div key={asset.key}>

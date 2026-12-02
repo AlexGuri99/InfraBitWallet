@@ -205,6 +205,42 @@ export function xrpAssetView(portfolio: XrpPortfolio): AssetView {
   };
 }
 
+/** Human chain name for the Home network badge. */
+export function assetNetworkName(asset: {
+  chain: ChainId;
+  network?: EvmNetworkId | undefined;
+}): string {
+  if (asset.chain === 'ton') return 'TON';
+  if (asset.chain === 'sol') return 'Solana';
+  if (asset.chain === 'btc') return 'Bitcoin';
+  if (asset.chain === 'xrp') return 'XRP';
+  switch (asset.network) {
+    case 'base':
+      return 'Base';
+    case 'arbitrum':
+      return 'Arbitrum';
+    case 'bsc':
+      return 'BNB';
+    case 'polygon':
+      return 'Polygon';
+    default:
+      return 'Ethereum';
+  }
+}
+
+/** True when an asset has a strictly positive parsed balance. */
+export function hasPositiveBalance(asset: AssetView): boolean {
+  if (/^\d+$/.test(asset.balanceRaw)) {
+    try {
+      return BigInt(asset.balanceRaw) > 0n;
+    } catch {
+      return false;
+    }
+  }
+  const value = Number.parseFloat(asset.balance);
+  return Number.isFinite(value) && value > 0;
+}
+
 export function shortAddress(value: string, head = 4, tail = 4): string {
   return value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value;
 }

@@ -191,7 +191,7 @@ describe('Solana Home', () => {
     });
     expect(screen.getByTestId('asset-SOL-SOL')).toHaveTextContent('1.500 SOL');
     expect(screen.getByTestId('asset-USDC-SOL')).toHaveTextContent('2.500 USDC');
-    expect(screen.getByTestId('asset-USDT-SOL')).toHaveTextContent('0.000 USDT');
+    expect(screen.queryByTestId('asset-USDT-SOL')).toBeNull();
     const rows = [...container.querySelectorAll('[data-testid^="asset-"]')].map((node) =>
       node.getAttribute('data-testid'),
     );

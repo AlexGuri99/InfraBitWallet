@@ -13,6 +13,7 @@ import type { SwapAssetOption } from '../swap/assets';
 import type { EvmApi } from '../evm/api';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
 import { CrossChainTradeScreen } from '../ui/crosschain-trade';
+import { badgeFor } from '../ui/trade-router';
 import { renderWithProviders } from './ui-helpers';
 import { MNEMONIC_12_HARDHAT, PASS } from './fixtures';
 
@@ -66,6 +67,7 @@ function assets(info: PublicAccountInfo): SwapAssetOption[] {
       assetId: 'native',
       evmNetwork: 'base',
       address: info.evm?.address ?? '',
+      crossChain: true,
     },
     {
       swapId: 'xrp:native',
@@ -77,6 +79,7 @@ function assets(info: PublicAccountInfo): SwapAssetOption[] {
       usdValue: 20,
       assetId: 'native',
       address: info.xrp?.address ?? '',
+      crossChain: true,
     },
     {
       swapId: 'ton:native',
@@ -88,6 +91,7 @@ function assets(info: PublicAccountInfo): SwapAssetOption[] {
       usdValue: 10,
       assetId: 'native',
       address: info.ton.addressNonBounceable,
+      crossChain: true,
     },
     {
       swapId: 'ton:usdt',
@@ -99,6 +103,7 @@ function assets(info: PublicAccountInfo): SwapAssetOption[] {
       usdValue: 1,
       assetId: '-1:usdt',
       address: info.ton.addressNonBounceable,
+      crossChain: false,
     },
   ];
 }
@@ -251,5 +256,30 @@ describe('CrossChainTradeScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Open STON.fi route' }));
     expect(onTonPair).toHaveBeenCalledTimes(1);
     expect(quote).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe('unified Trade badge policy', () => {
+  const base: SwapAssetOption = {
+    swapId: 'x',
+    key: 'x',
+    chain: 'ethereum',
+    symbol: 'ETH',
+    decimals: 18,
+    balanceRaw: '1',
+    usdValue: 1,
+    assetId: 'native',
+    crossChain: true,
+    address: '0x',
+  };
+  it('omits the badge on L1 native coins (ETH on Ethereum, XRP) and keeps L2/token badges', () => {
+    expect(badgeFor(base)).toBeUndefined();
+    expect(badgeFor({ ...base, chain: 'xrp', assetId: 'native' })).toBeUndefined();
+    expect(badgeFor({ ...base, chain: 'solana', assetId: 'native' })).toBeUndefined();
+    expect(badgeFor({ ...base, chain: 'base' })).toBe('BASE');
+    expect(badgeFor({ ...base, chain: 'arbitrum' })).toBe('ARB');
+    expect(badgeFor({ ...base, assetId: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' })).toBe(
+      'ETH',
+    );
   });
 });

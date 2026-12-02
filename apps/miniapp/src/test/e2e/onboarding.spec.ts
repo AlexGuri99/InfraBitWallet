@@ -353,7 +353,7 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
     await expect(page.getByTestId('asset-TON')).toContainText('Gram');
     await expect(page.getByTestId('asset-TON')).toContainText('1.500 GRAM');
-    await expect(page.getByTestId('asset-USDT')).toContainText('TON · Jetton');
+    await expect(page.getByTestId('asset-USDT').getByTestId('network-badge')).toHaveText('TON');
     // Focused TON v1: no TRON/Ethereum placeholder rows.
     await expect(page.getByTestId('asset-TRX')).toHaveCount(0);
     await expect(page.getByTestId('asset-ETH')).toHaveCount(0);

@@ -285,7 +285,8 @@ test.describe('Solana networks', () => {
     await expect(page.getByTestId('asset-SOL-SOL')).toHaveText(/1\.500 SOL/);
     await expect(page.getByTestId('asset-SOL-SOL')).toHaveText(/\$30\.00/);
     await expect(page.getByTestId('asset-USDC-SOL')).toHaveText(/2\.500 USDC/);
-    await expect(page.getByTestId('asset-USDT-SOL')).toHaveText(/0\.000 USDT/);
+    // Zero-balance assets are excluded from Available Funds.
+    await expect(page.getByTestId('asset-USDT-SOL')).toHaveCount(0);
 
     const order = await page
       .locator('[data-testid^="asset-"]')

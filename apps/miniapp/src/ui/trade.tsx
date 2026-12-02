@@ -112,6 +112,10 @@ export function StonTradeScreen({
   api,
   network,
   prefillOfferId,
+  offerIdOverride,
+  askIdOverride,
+  hideSelectors = false,
+  hideHeader = false,
   signingDisabled = false,
   onBack,
   onSubmitted,
@@ -124,6 +128,13 @@ export function StonTradeScreen({
   network: TonNetwork;
   /** Open the screen with a specific sell asset (e.g. from Coin Detail → Swap). */
   prefillOfferId?: string | undefined;
+  /** Controlled pair (used by the unified Trade screen). */
+  offerIdOverride?: string | undefined;
+  askIdOverride?: string | null | undefined;
+  /** Hide the built-in pair pickers when the parent owns selection. */
+  hideSelectors?: boolean | undefined;
+  /** Hide the form header when embedded in the unified Trade screen. */
+  hideHeader?: boolean | undefined;
   onBack: () => void;
   onSubmitted: (
     decoded: DecodedSignedTransfer,
@@ -140,6 +151,16 @@ export function StonTradeScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>({ kind: 'form' });
+
+  useEffect(() => {
+    if (offerIdOverride !== undefined) {
+      setOfferId(offerIdOverride);
+      setAmount('');
+    }
+  }, [offerIdOverride]);
+  useEffect(() => {
+    if (askIdOverride !== undefined) setAskId(askIdOverride);
+  }, [askIdOverride]);
 
   const walletAddress = activeTonAddress(info.ton, network);
   // The asset list is fetched once per network; the current sell side only seeds the default.
@@ -492,26 +513,28 @@ export function StonTradeScreen({
 
   return (
     <PhoneFrame>
-      <ScreenHeader title={t('trade.title')} onBack={onBack} />
+      {hideHeader ? null : <ScreenHeader title={t('trade.title')} onBack={onBack} />}
       <main className="flex flex-1 flex-col gap-2 px-4 pb-10 pt-3">
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-ink-2">You Sell</span>
-            <AssetSelect
-              label="Sell asset"
-              value={offer?.id ?? 'native'}
-              assets={list}
-              loading={assetsLoading}
-              onChange={(id) => {
-                setOfferId(id);
-                // Never leave both sides on the same asset.
-                if (askId === null || askId === id) {
-                  setAskId(pickDefaultAsk(list, id)?.id ?? null);
-                }
-                setAmount('');
-                setError(null);
-              }}
-            />
+            {hideSelectors ? null : (
+              <AssetSelect
+                label="Sell asset"
+                value={offer?.id ?? 'native'}
+                assets={list}
+                loading={assetsLoading}
+                onChange={(id) => {
+                  setOfferId(id);
+                  // Never leave both sides on the same asset.
+                  if (askId === null || askId === id) {
+                    setAskId(pickDefaultAsk(list, id)?.id ?? null);
+                  }
+                  setAmount('');
+                  setError(null);
+                }}
+              />
+            )}
           </div>
           <div className="mt-3 flex items-center gap-2">
             <input
@@ -554,17 +577,19 @@ export function StonTradeScreen({
         <Card className="p-4">
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-ink-2">You Buy</span>
-            <AssetSelect
-              label="Buy asset"
-              value={ask?.id ?? ''}
-              assets={list}
-              loading={assetsLoading}
-              onChange={(id) => {
-                if (id === offerId) return;
-                setAskId(id);
-                setError(null);
-              }}
-            />
+            {hideSelectors ? null : (
+              <AssetSelect
+                label="Buy asset"
+                value={ask?.id ?? ''}
+                assets={list}
+                loading={assetsLoading}
+                onChange={(id) => {
+                  if (id === offerId) return;
+                  setAskId(id);
+                  setError(null);
+                }}
+              />
+            )}
           </div>
           <p className="tabular mt-3 text-[30px] font-extrabold tracking-[-0.02em] text-ink-muted">
             {quoteValue

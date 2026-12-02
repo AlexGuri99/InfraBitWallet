@@ -65,10 +65,10 @@ function evmPortfolio(address: string): Record<string, unknown> {
             name: 'USD Coin',
             decimals: 6,
             standard: 'token',
-            balanceRaw: '0',
-            balance: '0',
+            balanceRaw: '2500000',
+            balance: '2.5',
             priceUsd: 1,
-            usdValue: 0,
+            usdValue: 2.5,
             pinned: true,
           },
           {
@@ -85,7 +85,7 @@ function evmPortfolio(address: string): Record<string, unknown> {
             pinned: false,
           },
         ],
-        totalUsd: 2000,
+        totalUsd: 2002.5,
         updatedAt: 1_700_000_000_000,
       },
       {
@@ -112,7 +112,7 @@ function evmPortfolio(address: string): Record<string, unknown> {
       },
     ],
     failedNetworks: [],
-    totalUsd: 3000,
+    totalUsd: 3002.5,
     updatedAt: 1_700_000_000_000,
   };
 }
@@ -315,11 +315,13 @@ test.describe('EVM networks', () => {
     await mockApis(page);
     await createWallet(page);
 
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,002.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75');
     await expect(page.getByTestId('asset-TON')).toHaveText(/1\.500 GRAM/);
     await expect(page.getByTestId('asset-ETH-ETH')).toHaveText(/1\.000 ETH/);
+    await expect(page.getByTestId('asset-ETH-ETH')).toHaveText(/Ethereum/);
+    await expect(page.getByTestId('asset-ETH-BASE')).toHaveText(/Base/);
     await expect(page.getByTestId('asset-ETH-ETH')).toHaveText(/\$2,000\.00/);
-    await expect(page.getByTestId('asset-USDC-ETH')).toHaveText(/0\.000 USDC/);
+    await expect(page.getByTestId('asset-USDC-ETH')).toHaveText(/2\.500 USDC/);
     await expect(page.getByTestId('asset-ETH-BASE')).toHaveText(/0\.500 ETH/);
     // A zero-balance token that is not pinned stays out of the list.
     await expect(page.getByTestId('asset-USDT-ETH')).toHaveCount(0);
@@ -334,7 +336,7 @@ test.describe('EVM networks', () => {
   test('Receive offers the shared 0x… address for every EVM network', async ({ page }) => {
     await mockApis(page);
     await createWallet(page);
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,002.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75');
 
     await page.getByRole('button', { name: 'Deposit' }).click();
     await expect(page.getByTestId('address-TON')).toHaveText(/^0Q/);

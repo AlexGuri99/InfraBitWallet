@@ -22,6 +22,7 @@ import type { AssetView } from './asset';
 import {
   btcAssetView,
   evmAssetView,
+  hasPositiveBalance,
   shouldShowEvmAsset,
   solAssetView,
   tonAssetView,
@@ -391,6 +392,8 @@ function WalletShellContent({
     ...(btcPortfolioReady ? [btcAssetView(btcPortfolioReady)] : []),
     ...(xrpPortfolioReady ? [xrpAssetView(xrpPortfolioReady)] : []),
   ];
+  // Available Funds on Home shows only spendable balances; Deposit/Trade/Send keep the full list.
+  const homeAssets = useMemo(() => assets.filter(hasPositiveBalance), [assets]);
   const combinedActivity = useMemo(() => {
     const tonItems = activity.state === 'ready' ? activity.value : [];
     return [...tonItems, ...evmActivity, ...solActivity, ...btcActivity, ...xrpActivity].sort(
@@ -752,7 +755,7 @@ function WalletShellContent({
               xrpPortfolio={xrpPortfolio}
               activity={activity}
               pending={pending}
-              assets={assets}
+              assets={homeAssets}
               nativeSymbol={nativeSymbol}
               onRefresh={() => {
                 void refresh();

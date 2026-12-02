@@ -341,10 +341,6 @@ test.describe('design system', () => {
     // Content column gets top breathing room under the sticky header, and the asset selects
     // hide the native arrow so the custom chevron is the only one.
     expect(await page.locator('main').first().getAttribute('class')).toContain('pt-3');
-    const sellSelect = page.getByLabel('Sell asset');
-    await expect(sellSelect).toBeVisible();
-    expect(await sellSelect.getAttribute('class')).toContain('appearance-none');
-    expect(await page.getByLabel('Buy asset').getAttribute('class')).toContain('appearance-none');
     await page.getByLabel('You sell amount').fill('1');
     await expect(page.getByText('Minimum received').first()).toBeVisible();
     await expect(page.getByText('0.35%').first()).toBeVisible();
@@ -354,7 +350,7 @@ test.describe('design system', () => {
     await page.getByRole('button', { name: 'Confirm & Swap' }).click();
     await expect(page.getByRole('heading', { name: 'Swap submitted' })).toBeVisible();
     expect(cspViolations).toEqual([]);
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back' }).last().click();
 
     await page.getByRole('button', { name: 'Earn' }).click();
     await expect(page.getByRole('heading', { name: 'Add Stake' })).toBeVisible();

@@ -148,6 +148,26 @@ describe('Wallet home: live TON data', () => {
     expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
+  it('shows an empty Available Funds state with a Deposit action when every balance is zero', async () => {
+    const user = userEvent.setup();
+    const empty = portfolio();
+    empty.balanceRaw = '0';
+    empty.balance = '0';
+    empty.totalUsd = 0;
+    empty.assets = empty.assets.map((asset) => ({
+      ...asset,
+      balanceRaw: '0',
+      balance: '0',
+      usdValue: null,
+    }));
+    const manager = await unlockedManager();
+    renderShell({ ...makeVault(), manager }, apiWith(empty));
+    expect(await screen.findByText('No available funds yet')).toBeVisible();
+    expect(screen.queryByTestId('asset-TON')).toBeNull();
+    await user.click(screen.getByTestId('empty-deposit'));
+    expect(await screen.findByRole('heading', { name: 'Fund' })).toBeVisible();
+  });
+
   it('queries the exact testnet address it displays (same 256-bit hash)', async () => {
     const user = userEvent.setup();
     const requested: string[] = [];
@@ -258,7 +278,8 @@ describe('Wallet home: live TON data', () => {
       apiWith(() => pending),
     );
     expect(screen.getByTestId('hero-balance')).toHaveTextContent('…');
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('…');
+    // Zero/placeholder balances never render as Available Funds rows.
+    expect(screen.queryByTestId('asset-TON')).toBeNull();
     resolve(portfolio());
     await waitFor(() => {
       expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
@@ -286,7 +307,7 @@ describe('Wallet home: live TON data', () => {
     renderShell({ ...makeVault(), manager }, api);
     expect(await screen.findByRole('alert')).toHaveTextContent(/Offline/);
     expect(screen.getByTestId('hero-balance')).toHaveTextContent('—');
-    expect(screen.getByTestId('asset-TON')).toHaveTextContent('—');
+    expect(screen.queryByTestId('asset-TON')).toBeNull();
     expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Retry' }));
