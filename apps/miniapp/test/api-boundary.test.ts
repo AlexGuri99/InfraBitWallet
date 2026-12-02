@@ -8,11 +8,13 @@
  *    one dynamic route so new chains can be added without exhausting the budget.
  */
 import { describe, expect, it } from 'vitest';
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const API_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'api');
+const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const API_DIR = resolve(APP_DIR, 'api');
+const VERCEL_JSON = resolve(APP_DIR, '..', '..', 'vercel.json');
 
 function walk(directory: string): string[] {
   const files: string[] = [];
@@ -41,5 +43,36 @@ describe('Vercel functions boundary', () => {
       file.endsWith('.ts'),
     );
     expect(evmFunctions).toEqual(['[route].ts']);
+  });
+});
+
+describe('Vercel routing', () => {
+  interface RewriteRule {
+    source?: unknown;
+    destination?: unknown;
+  }
+
+  it('never rewrites /api/* requests to the SPA entry', () => {
+    const raw = JSON.parse(readFileSync(VERCEL_JSON, 'utf8')) as { rewrites?: RewriteRule[] };
+    const rewrites = raw.rewrites ?? [];
+    const spaRules = rewrites.filter(
+      (rule) => rule.destination === '/index.html' || rule.destination === '/',
+    );
+    expect(spaRules.length).toBeGreaterThan(0);
+
+    for (const rule of spaRules) {
+      // The historical shadowing bug: "/(.*)" -> "/" served index.html for /api/evm/*.
+      expect(rule.source).not.toBe('/(.*)');
+      // Vercel supports a negative lookahead in the path matcher; the SPA fallback must exclude
+      // /api/ so every /api/ton/*, /api/evm/* and future /api/sol/* reaches its function.
+      expect(String(rule.source)).toContain('(?!api/');
+    }
+
+    for (const rule of rewrites) {
+      if (typeof rule.source === 'string' && rule.source.startsWith('/api')) {
+        expect(rule.destination).not.toBe('/index.html');
+        expect(rule.destination).not.toBe('/');
+      }
+    }
   });
 });
