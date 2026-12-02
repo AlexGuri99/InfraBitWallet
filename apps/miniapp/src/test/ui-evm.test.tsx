@@ -205,7 +205,10 @@ describe('EVM Home', () => {
     expect(screen.getByTestId('asset-TON')).toHaveTextContent('1.500 GRAM');
     expect(screen.getByTestId('asset-ETH-ETH')).toHaveTextContent('1.000 ETH');
     expect(screen.getByTestId('asset-ETH-ETH')).toHaveTextContent('$2,000.00');
-    expect(screen.getByTestId('asset-USDC-ETH')).toHaveTextContent('0.000 USDC');
+    expect(screen.getByTestId('asset-ETH-ETH')).toHaveTextContent('Ethereum');
+    expect(screen.getByTestId('asset-ETH-BASE')).toHaveTextContent('Base');
+    // Zero-balance tokens are not listed in Available Funds.
+    expect(screen.queryByTestId('asset-USDC-ETH')).toBeNull();
     expect(screen.getByTestId('asset-ETH-BASE')).toHaveTextContent('0.500 ETH');
 
     const rows = [...container.querySelectorAll('[data-testid^="asset-"]')].map((node) =>

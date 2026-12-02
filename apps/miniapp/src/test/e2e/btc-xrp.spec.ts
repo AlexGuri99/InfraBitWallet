@@ -66,14 +66,14 @@ function evmPortfolio(address: string): Record<string, unknown> {
             name: 'USD Coin',
             decimals: 6,
             standard: 'token',
-            balanceRaw: '0',
-            balance: '0',
+            balanceRaw: '2500000',
+            balance: '2.5',
             priceUsd: 1,
-            usdValue: 0,
+            usdValue: 2.5,
             pinned: true,
           },
         ],
-        totalUsd: 2000,
+        totalUsd: 2002.5,
         updatedAt: 1_700_000_000_000,
       },
       {
@@ -86,7 +86,7 @@ function evmPortfolio(address: string): Record<string, unknown> {
       },
     ],
     failedNetworks: [],
-    totalUsd: 3000,
+    totalUsd: 3002.5,
     updatedAt: 1_700_000_000_000,
   };
 }
@@ -311,7 +311,7 @@ test.describe('Bitcoin and XRP', () => {
     await mockApis(page);
     await createWallet(page);
 
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,522.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,524.75');
     await expect(page.getByTestId('asset-BTC-BTC')).toHaveText(/0\.010 BTC/);
     await expect(page.getByTestId('asset-XRP-XRP')).toHaveText(/10\.000 XRP/);
 

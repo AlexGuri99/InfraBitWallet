@@ -27,6 +27,8 @@ export interface SwapAssetOption {
   evmNetwork?: 'ethereum' | 'base' | 'arbitrum' | 'bsc' | 'polygon' | undefined;
   /** The user's own address on this chain (the swap payout destination). */
   address: string;
+  /** False for TON jettons the cross-chain provider does not list. */
+  crossChain: boolean;
 }
 
 const EVM_PREFIX: Record<string, string> = {
@@ -58,31 +60,22 @@ export function buildSwapAssets(params: {
   const options: SwapAssetOption[] = [];
 
   for (const asset of params.tonAssets) {
-    if (asset.standard === 'native') {
-      options.push({
-        swapId: 'ton:native',
-        key: `ton:${asset.id}`,
-        chain: 'ton',
-        symbol: 'TON',
-        decimals: asset.decimals,
-        balanceRaw: asset.balanceRaw,
-        usdValue: asset.usdValue,
-        assetId: 'native',
-        address: tonAddress,
-      });
-    } else if (asset.symbol.toUpperCase() === 'USDT') {
-      options.push({
-        swapId: 'ton:usdt',
-        key: `ton:${asset.id}`,
-        chain: 'ton',
-        symbol: 'USDT',
-        decimals: asset.decimals,
-        balanceRaw: asset.balanceRaw,
-        usdValue: asset.usdValue,
-        assetId: asset.id,
-        address: tonAddress,
-      });
-    }
+    const native = asset.standard === 'native';
+    const isUsdt = asset.symbol.toUpperCase() === 'USDT';
+    // Every TON asset is offered to STON.fi; only native TON and USDT exist in the
+    // cross-chain provider registry.
+    options.push({
+      swapId: native ? 'ton:native' : isUsdt ? 'ton:usdt' : `ton:${asset.id}`,
+      key: `ton:${asset.id}`,
+      chain: 'ton',
+      symbol: native ? 'TON' : asset.symbol,
+      decimals: asset.decimals,
+      balanceRaw: asset.balanceRaw,
+      usdValue: asset.usdValue,
+      assetId: native ? 'native' : asset.id,
+      address: tonAddress,
+      crossChain: native || isUsdt,
+    });
   }
 
   const evmAddress = info.evm?.address ?? '';
@@ -107,6 +100,7 @@ export function buildSwapAssets(params: {
       assetId: asset.assetId,
       evmNetwork: asset.network,
       address: evmAddress,
+      crossChain: true,
     });
   }
 
@@ -126,6 +120,7 @@ export function buildSwapAssets(params: {
       usdValue: asset.usdValue,
       assetId: asset.assetId,
       address: solAddress,
+      crossChain: true,
     });
   }
 
@@ -140,6 +135,7 @@ export function buildSwapAssets(params: {
       usdValue: params.btcUsd,
       assetId: 'native',
       address: info.btc.address,
+      crossChain: true,
     });
   }
   if (params.xrpBalanceRaw !== null && info.xrp) {
@@ -153,6 +149,7 @@ export function buildSwapAssets(params: {
       usdValue: params.xrpUsd,
       assetId: 'native',
       address: info.xrp.address,
+      crossChain: true,
     });
   }
 

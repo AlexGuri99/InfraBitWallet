@@ -104,6 +104,47 @@ async function mockApis(page: Page): Promise<void> {
       });
       return;
     }
+    if (path.endsWith('/swap/assets')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          assets: [
+            {
+              id: 'native',
+              symbol: 'TON',
+              name: 'Toncoin',
+              decimals: 9,
+              kind: 'native',
+              contractAddress: 'ton',
+              imageUrl: null,
+              priceUsd: 2,
+              verified: true,
+            },
+            {
+              id: '-1:usdt-ton',
+              symbol: 'USDT',
+              name: 'Tether USD',
+              decimals: 6,
+              kind: 'jetton',
+              contractAddress: '-1:usdt-ton',
+              imageUrl: null,
+              priceUsd: 1,
+              verified: true,
+            },
+          ],
+        }),
+      });
+      return;
+    }
+    if (path.endsWith('/portfolio')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(TON_PORTFOLIO),
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -280,16 +321,19 @@ test.describe('cross-chain Trade', () => {
     await expect(page.getByTestId('asset-XRP-XRP')).toBeVisible();
 
     await page.getByRole('button', { name: 'Trade' }).click();
-    await page.getByTestId('trade-mode-cross').click();
 
-    await page.getByTestId('xc-from').selectOption('evm:base:native');
-    await page.getByTestId('xc-to').selectOption('xrp:native');
+    await page.getByTestId('trade-from').selectOption('evm:base:native');
+    await page.getByTestId('trade-to').selectOption('xrp:native');
     // Selector avatars carry the real chain badge.
-    await expect(page.getByTestId('chain-badge-BASE').first()).toBeVisible();
-    await expect(page.getByTestId('chain-badge-XRP').first()).toBeVisible();
+    await expect(page.getByTestId('chain-badge-BASE')).not.toHaveCount(0);
+    // L1 native XRP (like ETH on Ethereum) intentionally has no cutout badge.
+    await expect(page.getByTestId('chain-badge-XRP')).toHaveCount(0);
 
-    await page.getByTestId('xc-amount').fill('0.001');
-    await page.getByRole('button', { name: 'Get quote' }).click();
+    const quoteButton = page.getByRole('button', { name: 'Get quote' });
+    await expect(quoteButton).toBeVisible();
+    await page.getByLabel('Amount').fill('0.001');
+    await expect(page.getByLabel('Amount')).toHaveValue('0.001');
+    await quoteButton.click();
 
     await expect(page.getByRole('heading', { name: 'Review swap' })).toBeVisible();
     await expect(page.getByText('ChangeNOW')).toBeVisible();
@@ -306,12 +350,11 @@ test.describe('cross-chain Trade', () => {
     await mockApis(page);
     await createWallet(page);
     await page.getByRole('button', { name: 'Trade' }).click();
-    await page.getByTestId('trade-mode-cross').click();
 
-    await page.getByTestId('xc-from').selectOption({ index: 0 });
-    await page.getByTestId('xc-to').selectOption({ index: 1 });
-    await expect(page.getByText(/TON ↔ TON swaps use the STON.fi/)).toBeVisible();
-    await page.getByRole('button', { name: 'Open STON.fi route' }).click({ force: true });
-    await expect(page.getByTestId('trade-mode-ston')).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId('trade-from').selectOption({ index: 0 });
+    await page.getByTestId('trade-to').selectOption({ index: 1 });
+    // Both assets are TON → the STON.fi engine renders without any manual mode tab.
+    await expect(page.getByText('Quoted by STON.fi DEX v2.')).toBeVisible();
+    await expect(page.getByTestId('trade-mode-cross')).toHaveCount(0);
   });
 });
