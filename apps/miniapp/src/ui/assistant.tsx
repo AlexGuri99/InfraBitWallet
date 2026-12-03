@@ -22,19 +22,19 @@ export function AssistantScreen() {
       >
         <div className="flex items-center justify-between">
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Assistant</h1>
-          <span className="flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.02em] text-ink-2 shadow-card">
+          <span className="glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.02em] text-ink-2">
             <SparkleIcon size={12} />
             Coming soon
           </span>
         </div>
 
-        <div className="flex items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2.5 text-[12px] font-medium text-ink-2">
+        <div className="glass-panel flex items-center gap-2 rounded-2xl px-3 py-2.5 text-[12px] font-medium text-ink-2">
           <SparkleIcon size={15} className="shrink-0" />
           The assistant will explain fees, routes and staking in plain language. It never reads your
           keys or recovery phrase.
         </div>
 
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[24px] bg-surface px-5 py-10 text-center shadow-card">
+        <div className="glass-panel flex flex-1 flex-col items-center justify-center gap-3 px-5 py-10 text-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-hero text-hero-ink">
             <SparkleIcon size={26} />
           </span>
@@ -53,14 +53,14 @@ export function AssistantScreen() {
               onClick={() => {
                 toast.show('Assistant — coming soon');
               }}
-              className="pressable shrink-0 rounded-full bg-surface px-3.5 py-2 text-[12px] font-semibold text-ink shadow-card"
+              className="pressable glass-pill shrink-0 rounded-full px-3.5 py-2 text-[12px] font-semibold text-ink"
             >
               {prompt}
             </button>
           ))}
         </div>
 
-        <div className="flex items-center gap-2 rounded-full bg-surface p-1.5 shadow-card">
+        <div className="glass-pill flex items-center gap-2 rounded-full p-1.5">
           <input
             aria-label="Message the assistant"
             value={draft}

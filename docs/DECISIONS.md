@@ -1198,3 +1198,27 @@ as in PR 5.
 - **Tests.** `ui-fullscreen` asserts the header geometry contract in jsdom; the Playwright
   Chromium/WebKit specs assert `header.top === 0`, an opaque background, controls below
   `safe + content` insets, and zero overlap with the first card in both fullscreen and sheet mode.
+
+## Decision: Floating Glossy Design System (2026-12-03)
+
+**Status:** Accepted
+
+- **Single source of truth.** `infrabit_wallet_floating_glossy_design_system.md` was reconciled into
+  `DESIGN.md` and deleted; the design doc now describes the shipped app (routes, 9 networks,
+  TokenAvatar L1 rules, safe-area contract) rather than a parallel prototype.
+- **Glass tokens, existing palette.** Light/dark `--glass-*` tokens, `--accent-primary: #E6F04A`
+  (dark) / `#D9E62E` (light) and the `--glass-*` shadows were added alongside the existing canvas
+  tokens. Canvas colours were deliberately **not** re-paletted: they are mirrored verbatim into
+  Telegram's native header/background (`bridge.ts`, `preferences.tsx`) and asserted by tests.
+- **Opaque chrome.** `.glass-header` keeps a fully opaque `--glass-header-chrome` background even
+  though it also declares a blur — the Playwright fullscreen contract asserts an opaque bar, and no
+  scrolled card may show through it.
+- **Primitives, not one-off classes.** `.glass-panel`, `.glass-hero-card`, `.glass-sheet`,
+  `.glass-pill`, `.glass-input`, `.glass-orb`, `.quick-orb`, `.btn-primary-gloss`,
+  `.btn-secondary-glass`, `.animate-float-card` are consumed through `common.tsx` (`Card`, `Button`,
+  `Sheet`, `Field`, `IconButton`, `ScreenHeader`) so every screen inherits the system.
+- **Live-only APY.** The Home "Available Funds" APY pill is bound to `getStakingInfo`; it hides when
+  the network publishes no Tonstakers metrics or staking is disabled. Its accessible name omits
+  "Earn" so it never collides with the Quick-Action `Earn` button in role queries.
+- **No demo affordances.** The onboarding carousel has no "Skip" bypass, and Market/Assistant stay
+  honest "Coming soon" shells.

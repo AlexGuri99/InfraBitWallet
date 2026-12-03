@@ -1,172 +1,267 @@
-# DESIGN.md — InfraBitWallet (Botanical Citron & Forest Crypto Wallet)
+# DESIGN.md — InfraBitWallet (Floating Glossy Design System)
 
-## 1. Design Philosophy & Aesthetic Direction
+## 1. Visual Direction & Core Principles
 
-**InfraBitWallet** combines a **soft botanical fintech palette** with the **high-density, list-driven information architecture** of modern mobile crypto wallets.
+**InfraBitWallet** merges a **Deep Obsidian & Frosted-Glass** interface with luminous **Citron-Volt (`#E6F04A`)** focal accents and high-density, multi-chain mobile wallet ergonomics.
 
-- **Dual-Theme Polarity**:
-  - **Mint Light Mode (Default)**: Soft sage-mint canvas (`#DFF2E6`), pure white elevated cards (`#FFFFFF`), high-contrast canary-yellow hero balance surfaces (`#FFF34C`), and deep obsidian ink (`#111814`).
-  - **Forest & Citron Dark Mode**: Deep organic forest-black canvas (`#0A0F0D`), dark moss elevated cards (`#141D19`), luminous electric-citron accents (`#E6F04A`), and crisp off-white ink (`#F2F7F4`).
-- **Clarity & Privacy First**: Financial metrics use strict `tabular-nums` alignment so digits never jitter during live scrubbing, currency switching, or privacy masking.
-- **Tactile Mobile Ergonomics**: Built inside a mobile-first viewport (`max-width: 430px`) with generous corner radii (`20px–28px`), pill controls (`9999px`), subtle spring-like press feedback (`scale(0.97)`), and header-driven navigation (Settings is a top-right gear; every sub-screen has `< Back`).
+- **Four-Layer Glass Stack**: Every elevated card, hero surface, swap panel, bottom sheet and modal is built from four layers:
+  1. **Backdrop blur** — `backdrop-filter: blur(20px) saturate(160%)` (plus `-webkit-` prefix).
+  2. **Translucent tint + solid fallback** — `--glass-surface` / `--glass-surface-elevated`, with `--surface-solid` for clients that cannot composite blur.
+  3. **1px specular rim** — `--glass-border` / `--glass-border-strong` separating floating surfaces from the ambient canvas.
+  4. **Top-edge inner highlight + ambient elevation** — `box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);` so panels read as physical beveled glass.
+- **Zero-Overlap Fullscreen Chrome**: Top headers sit flush at `top: 0` with an **opaque** top chrome spanning `calc(var(--tg-safe-area-inset-top) + var(--tg-content-safe-area-inset-top))`, so scrolling glass cards never collide with native status bars or Telegram Mini App controls (`X Close` / `v`). This is a hard contract covered by `ui-fullscreen.test.tsx` and the Playwright top-bar overlap checks (see §7).
+- **Strict Numeric Discipline**: All monetary balances, token quantities, swap quotes and chart prices enforce `font-variant-numeric: tabular-nums` so digits never jitter during live price scrubbing, currency switching or privacy masking.
+- **Privacy & Capability First**: Every feature visible in the shipped app is live or honestly disabled ("Coming soon"). No demo bypass links, no fabricated balances, no fake AI answers.
 
 ---
 
 ## 2. Color System & Design Tokens
 
-All colors are defined as semantic CSS custom properties so components transition smoothly between Light and Dark modes without per-element overrides.
+All colours are semantic CSS custom properties (`apps/miniapp/src/index.css`). Components never hardcode a one-off hex value. The canvas colours are mirrored verbatim into the Telegram chrome (`ui/preferences.tsx`, `telegram/bridge.ts`) and must stay opaque.
 
-### 2.1 Surface & Background Tokens
+### 2.1 Safe-Area & Viewport Clearance
 
-| Token                    | Mint Light Mode             | Forest Dark Mode         | Usage                                                         |
-| :----------------------- | :-------------------------- | :----------------------- | :------------------------------------------------------------ |
-| `--bg-canvas`            | `#DFF2E6`                   | `#0A0F0D`                | Primary viewport background                                   |
-| `--bg-surface`           | `#FFFFFF`                   | `#141D19`                | Grouped list cards, action docks, input wells                 |
-| `--bg-surface-secondary` | `#F3F9F5`                   | `#1B2722`                | Nested rows, segmented control tracks, chart containers       |
-| `--bg-surface-elevated`  | `#EBF6EF`                   | `#22312A`                | Date pill headers, hover states, secondary buttons            |
-| `--bg-glass`             | `rgba(255, 255, 255, 0.84)` | `rgba(20, 29, 25, 0.84)` | Translucent sheets and toasts (`backdrop-filter: blur(18px)`) |
+```css
+:root {
+  /* Written at runtime from Telegram.WebApp safeAreaInset / contentSafeAreaInset. */
+  --tg-safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --tg-safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --tg-content-safe-area-inset-top: 0px;
+  --tg-content-safe-area-inset-bottom: 0px;
+  /* Sum, consumed by every top bar as padding-top. */
+  --app-safe-top: calc(var(--tg-safe-area-inset-top) + var(--tg-content-safe-area-inset-top));
+}
+```
 
-### 2.2 Brand & Accent Tokens
+- `--tg-safe-area-inset-top` is `max(Telegram safeAreaInset.top, env(safe-area-inset-top))` so the iPhone Dynamic Island (~59px) is always cleared.
+- In fullscreen, `--tg-content-safe-area-inset-top` is `max(contentSafeAreaInset.top, 46)` (Telegram's floating pill bar); in sheet mode it is `0`.
+- `PhoneFrame` applies no top padding — the first child (a header, or the screen's own top padding via `SAFE_AREA_TOP_PADDING`) owns the band, and a fixed `pointer-events-none` canvas mask of height `--app-safe-top` backs the native controls.
 
-| Token                  | Mint Light Mode                   | Forest Dark Mode                  | Usage                                                             |
-| :--------------------- | :-------------------------------- | :-------------------------------- | :---------------------------------------------------------------- |
-| `--hero-bg`            | `#FFF34C` (gradient to `#F7E831`) | `#E6F04A` (gradient to `#CFE030`) | Hero wallet balance card                                          |
-| `--hero-ink`           | `#111814`                         | `#0A0F0D`                         | Text & icons inside the canary/citron hero card                   |
-| `--hero-pill-bg`       | `rgba(17, 24, 20, 0.08)`          | `rgba(10, 15, 13, 0.12)`          | Currency badge and 24h gain pill inside hero card                 |
-| `--accent-primary`     | `#111814`                         | `#E6F04A`                         | Primary CTA buttons, active tab indicators                        |
-| `--accent-primary-ink` | `#FFFFFF`                         | `#0A0F0D`                         | Text on primary CTA buttons                                       |
-| `--accent-link`        | `#0F766E`                         | `#5EEAD4`                         | Inline interactive links (`Max`, `Details >`, `Why this is safe`) |
+### 2.2 Frosted Citron Light (`[data-theme="light"]`, default)
 
-### 2.3 Text & Semantic Status Tokens
+| Token                              | Value                                   | Usage                             |
+| :--------------------------------- | :-------------------------------------- | :-------------------------------- |
+| `--bg-canvas`                      | `#DFF2E6`                               | Viewport + Telegram header chrome |
+| `--bg-surface` / `--surface-solid` | `#FFFFFF`                               | Solid fallback surfaces           |
+| `--bg-surface-secondary`           | `#F3F9F5`                               | Nested rows, segmented tracks     |
+| `--bg-surface-elevated`            | `#EBF6EF`                               | Date pills, secondary buttons     |
+| `--glass-surface`                  | `rgba(255, 255, 255, 0.72)`             | `.glass-panel` tint               |
+| `--glass-surface-elevated`         | `rgba(255, 255, 255, 0.88)`             | Sheets, orbs                      |
+| `--glass-surface-interactive`      | `rgba(15, 23, 20, 0.04)`                | Secondary buttons, inputs         |
+| `--glass-header-chrome`            | `#DFF2E6` (opaque)                      | Sticky top chrome                 |
+| `--glass-border` / `-strong`       | `rgba(15,23,20,0.09)` / `0.16`          | Specular rims                     |
+| `--glass-border-accent`            | `rgba(132, 145, 12, 0.45)`              | Citron rim                        |
+| `--glass-highlight`                | `rgba(255, 255, 255, 0.9)`              | Inner top highlight               |
+| `--glass-shadow`                   | `0 18px 38px -14px rgba(15,23,20,0.12)` | Ambient elevation                 |
+| `--accent-primary`                 | `#D9E62E`                               | Primary CTA, active pills         |
+| `--accent-primary-ink`             | `#0B0F0D`                               | Text on primary CTA               |
+| `--accent-primary-glow`            | `0 8px 22px -4px rgba(180,195,14,0.35)` | CTA glow                          |
+| `--hero-bg` → `--hero-bg-end`      | `#E6F04A` → `#C4D626`                   | Citron hero card                  |
+| `--hero-ink`                       | `#0B0F0D`                               | Text inside hero                  |
+| `--bg-ambient-glow`                | radial Citron/emerald wash              | Onboarding ambience               |
 
-| Token                  | Mint Light Mode           | Forest Dark Mode            | Usage                                                     |
-| :--------------------- | :------------------------ | :-------------------------- | :-------------------------------------------------------- |
-| `--text-primary`       | `#111814`                 | `#F2F7F4`                   | Headings, balances, primary labels                        |
-| `--text-secondary`     | `#52665B`                 | `#94A89E`                   | Subtitles, timestamps, truncated addresses                |
-| `--text-muted`         | `#83998D`                 | `#5E7368`                   | Placeholders, dimmed middle characters of hashes          |
-| `--status-positive`    | `#15803D`                 | `#34D399`                   | Incoming funds (`Received`), positive 24h `%`, APY badges |
-| `--status-positive-bg` | `rgba(21, 128, 61, 0.12)` | `rgba(52, 211, 153, 0.15)`  | Received icon badge & transaction detail pill             |
-| `--status-negative`    | `#DC2626`                 | `#F87171`                   | Negative 24h price change                                 |
-| `--status-swap`        | `#0284C7`                 | `#38BDF8`                   | Swapped transaction badge & flip button                   |
-| `--border-subtle`      | `rgba(17, 24, 20, 0.07)`  | `rgba(242, 247, 244, 0.08)` | Card hairlines & list dividers                            |
+### 2.3 Obsidian Glass Dark (`[data-theme="dark"]`)
+
+| Token                                  | Value                                   | Usage                             |
+| :------------------------------------- | :-------------------------------------- | :-------------------------------- |
+| `--bg-canvas`                          | `#0A0F0D`                               | Viewport + Telegram header chrome |
+| `--bg-surface` / `--surface-solid`     | `#141D19` / `#0F1412`                   | Solid fallback surfaces           |
+| `--bg-surface-secondary` / `-elevated` | `#1B2722` / `#22312A`                   | Nested rows, pills                |
+| `--glass-surface`                      | `rgba(18, 24, 21, 0.68)`                | `.glass-panel` tint               |
+| `--glass-surface-elevated`             | `rgba(24, 32, 28, 0.78)`                | Sheets, orbs                      |
+| `--glass-surface-interactive`          | `rgba(255, 255, 255, 0.05)`             | Secondary buttons, inputs         |
+| `--glass-header-chrome`                | `#0A0F0D` (opaque)                      | Sticky top chrome                 |
+| `--glass-border` / `-strong`           | `rgba(255,255,255,0.11)` / `0.18`       | Specular rims                     |
+| `--glass-border-accent`                | `rgba(230, 240, 74, 0.42)`              | Citron rim                        |
+| `--glass-highlight`                    | `rgba(255, 255, 255, 0.14)`             | Inner top highlight               |
+| `--glass-shadow`                       | `0 20px 44px -16px rgba(0,0,0,0.65)`    | Ambient elevation                 |
+| `--accent-primary`                     | `#E6F04A`                               | Primary CTA, active pills         |
+| `--accent-primary-ink`                 | `#090D0B`                               | Text on primary CTA               |
+| `--accent-primary-glow`                | `0 8px 24px -4px rgba(230,240,74,0.35)` | CTA glow                          |
+| `--hero-bg` → `--hero-bg-end`          | `#E6F04A` → `#CFE030`                   | Citron hero card                  |
+| `--hero-ink`                           | `#0A0F0D`                               | Text inside hero                  |
+
+### 2.4 Text, Status & Chain Accents (both themes)
+
+| Token               | Light                 | Dark                     | Usage                             |
+| :------------------ | :-------------------- | :----------------------- | :-------------------------------- |
+| `--text-primary`    | `#111814`             | `#F2F7F4`                | Headings, balances                |
+| `--text-secondary`  | `#52665B`             | `#94A89E`                | Subtitles, addresses              |
+| `--text-muted`      | `#83998D`             | `#5E7368`                | Placeholders, dimmed hash middles |
+| `--status-positive` | `#15803D`             | `#34D399`                | Received, APY badges              |
+| `--status-negative` | `#DC2626`             | `#F87171`                | Negative deltas                   |
+| `--status-swap`     | `#0284C7`             | `#38BDF8`                | Swapped badge, flip orb           |
+| `--border-subtle`   | `rgba(17,24,20,0.07)` | `rgba(242,247,244,0.08)` | Hairlines, dividers               |
+| `--accent-link`     | `#0F766E`             | `#5EEAD4`                | Inline links (`Max`, `Details >`) |
+
+### 2.5 Spacing, Radii & Motion
+
+```css
+:root {
+  --radius-card: 24px;
+  --radius-card-inner: 18px;
+  --radius-input: 16px;
+  --radius-pill: 9999px;
+  --blur-panel: blur(20px) saturate(160%);
+  --blur-sheet: blur(28px) saturate(180%);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 150ms;
+  --duration-normal: 240ms;
+}
+```
 
 ---
 
-## 3. Typography & Hierarchy
+## 3. Typography & Brand Identity
 
-- **Font Stack**: Self-hosted `@fontsource-variable/plus-jakarta-sans` paired with `@fontsource-variable/jetbrains-mono` (OF-licensed `.woff2` bundled locally via Vite; strict CSP `font-src 'self'` enforced with zero Google Fonts/CDN external links).
+- **Font Stack**: self-hosted `@fontsource-variable/plus-jakarta-sans` plus `@fontsource-variable/jetbrains-mono` (bundled locally via Vite; strict CSP `font-src 'self'`, zero CDN fonts).
   - **Sans**: `'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif`
-  - **Mono**: `'JetBrains Mono Variable', 'JetBrains Mono', monospace`
-- **Numeric Discipline**: All monetary balances, token amounts, percentages, and chart prices enforce `font-variant-numeric: tabular-nums`.
+  - **Mono**: `'JetBrains Mono Variable', 'JetBrains Mono', monospace` — addresses and 64-char hashes.
+- **Numeric discipline**: `font-variant-numeric: tabular-nums` on every amount, percentage and price.
 
-| Role                      | Size                 | Weight            | Tracking   | Example                       |
-| :------------------------ | :------------------- | :---------------- | :--------- | :---------------------------- |
-| **Hero Balance**          | `38px` (`2.375rem`)  | `800` (ExtraBold) | `-0.03em`  | `$26,887.09`                  |
-| **Coin / Tx Detail Hero** | `34px` (`2.125rem`)  | `800` (ExtraBold) | `-0.025em` | `−235` `.91 USDT`             |
-| **Screen Title**          | `17px` (`1.0625rem`) | `700` (Bold)      | `-0.01em`  | `Fund`, `Trade`, `Tron`       |
-| **Section Header**        | `14px` (`0.875rem`)  | `700` (Bold)      | `0.01em`   | `Available Funds`, `Activity` |
-| **List Row Primary**      | `15px` (`0.9375rem`) | `600` (SemiBold)  | `-0.01em`  | `Tron`, `62 TRX`, `Sent`      |
-| **List Row Secondary**    | `12.5px` (`0.78rem`) | `500` (Medium)    | `0`        | `$0.31 · ↑ 0.67%`             |
-| **Pill / Micro Label**    | `11.5px` (`0.72rem`) | `600` (SemiBold)  | `0.02em`   | `November 21`, `13.62%`       |
+| Role                      | Size        | Weight | Tracking   | Example                       |
+| :------------------------ | :---------- | :----- | :--------- | :---------------------------- |
+| **Hero Unified Balance**  | `38px`      | `800`  | `-0.03em`  | `$26,887.09`                  |
+| **Tx / Coin Detail Hero** | `34–36px`   | `800`  | `-0.025em` | `−235.91 USDT`                |
+| **Onboarding Headline**   | `27px`      | `800`  | `-0.03em`  | `InfraBitWallet`              |
+| **Screen Header Title**   | `17px`      | `700`  | `-0.01em`  | `Trade`, `Fund`, `Toncoin`    |
+| **Card Section Title**    | `14px`      | `700`  | `0.01em`   | `Available Funds`, `Activity` |
+| **Asset Row Primary**     | `15px`      | `600`  | `-0.01em`  | `Toncoin`, `62 TRX`           |
+| **Asset Row Secondary**   | `12.5px`    | `500`  | `0`        | `$5.42 · ↑ 3.18%`             |
+| **Pill / Micro Label**    | `11–11.5px` | `600`  | `0.02em`   | `⚡ 13.62% APY`, `December 3` |
 
----
-
-## 4. Layout Architecture & Spatial Grid
-
-- **Viewport Frame**: Centered mobile container (`max-width: 430px`, `min-height: 100dvh`), `16px` horizontal outer padding, and `calc(env(safe-area-inset-bottom) + 16px)` bottom clearance. There is no floating dock: the Activity list uses the freed bottom viewport.
-- **Card Geometry**:
-  - **Connected Hero + Action Dock**: Top hero card (`border-radius: 26px 26px 0 0`) sits flush above the 4-column action dock (`border-radius: 0 0 26px 26px`) with a `1px` subtle seam, visually unifying balance and immediate actions.
-  - **Grouped List Containers**: `border-radius: 24px`, `padding: 6px 0`, with `14px 16px` row padding and hairline dividers inset `64px` from the left (aligning with text, not icons).
-- **Header-Driven Navigation (PR 3, Option 1)**:
-  - The floating 4-tab bottom dock was removed. **Settings** is a `36px` gear button (`aria-label="Settings"`) in the Home header's right cluster, so it stays one tap away.
-  - The Settings screen opens with a `< Back` pill that returns to Wallet Home; Home keeps the middle action dock (`Deposit | Send | Trade | Earn`) unchanged.
-  - Market and Assistant remain feature-flagged shells (`ui/features.ts`) and have no live entry point.
+- **Brand mark**: the self-hosted `InfraBitLogo` PNG (22% corner radius). Onboarding shows it inside the floating glossy wallet illustration; Settings uses it as the profile emblem.
 
 ---
 
-## 5. Screen-by-Screen Specifications
+## 4. Core Surface Primitives
 
-### 5.1 Top Bar (Persistent on Wallet Home)
+Defined in `apps/miniapp/src/index.css` and applied through the shared primitives in `ui/common.tsx`.
 
-- **Left**: Wallet Selector Pill showing the **active wallet label** (default `Wallet 1`) with a chevron; tapping it opens **My Wallets** (switch, create, import, rename, remove). The pill's accessible name is `My Wallets — <label>`. Shows an inline `Testnet` badge in Testnet mode.
-- **Right Utility Cluster**: Five `36px × 36px` circular icon buttons, `6px` apart, single-line down to a `360px` viewport (the left wallet-selector pill truncates gracefully):
-  1. **Privacy Eye Toggle**: Masks/unmasks all balances and amounts across every screen with `••••`.
-  2. **Fullscreen Toggle**: Expands to the 4-corner outward icon (`aria-label="Enter fullscreen"`, `aria-pressed="false"`) and compresses to the inward icon (`aria-label="Exit fullscreen"`, `aria-pressed="true"`). Uses Telegram Mini Apps Bot API 8.0+ `requestFullscreen` / `exitFullscreen` with `fullscreenChanged` / `fullscreenFailed` events, falls back to the standard browser Fullscreen API outside Telegram, and is hidden entirely when neither is supported. Entering fullscreen applies `--app-safe-top` = `max(env(safe-area-inset-top), safeAreaInset.top + contentSafeAreaInset.top)` so the top bar clears the device notch and Telegram's floating controls.
-  3. **Theme Switcher**: Toggles between Mint Light Mode and Forest Dark Mode (`data-theme`).
-  4. **Quick QR Button**: Opens the Receive / QR sheet directly.
-  5. **Settings Gear** (`aria-label="Settings"`): Opens the Settings screen (replaces the old bottom-nav Settings tab).
-
-### 5.2 Wallet Home Screen
-
-1. **Hero Balance Card**: Canary-yellow surface displaying a top currency pill (`USD ⌄` cycling display), oversized tabular balance from `/api/ton/portfolio`, and bottom 24h PnL pill (`↑ $421.03 (+1.59%)`). Truncated copyable `0Q...` address pill at bottom right.
-2. **4-Column Action Dock**: Connected directly beneath the hero card with four equal tap targets: **Deposit** (Receive), **Send** (P2b Live Send), **Trade** (P3 Swap Shell), and **Earn** (P3b live Tonstakers staking).
-3. **Available Funds List**: Single rounded card containing vertical token rows (`TON` + live Jettons). Multichain mode includes static `TRX` / `ETH` rows; `ton-native-only` filters strictly to TON assets. Tapping any row opens the **Coin Detail Screen**.
-4. **Activity / Transactions List**: Single rounded card with centered date pill dividers (`November 21`), circular directional status badges (`↗` Sent, `↙` Received, `⇄` Swapped, `Bounced`, `Pending`), counterparty address & timestamp (`to TB53…wKxS · 01:25`), and signed token + fiat amounts. Tapping any row opens the **Transaction Detail Screen**.
-
-### 5.3 Action Sub-Screens (`< Back` Header Pattern)
-
-All secondary screens share a standardized top bar: `< Back` pill button on the left, centered bold screen title, and an optional overflow (`•••`) pill on the right.
-
-- **Deposit (`Fund`) Screen**:
-  - Horizontal network selector pills (`TON` active with live `0Q...` address + `200×200` inline-SVG QR card + copy toast; `TRON`/`EVM` active in multichain mode; extra network pills like `Solana`/`BNB`/`Base` marked as `"Coming soon"` shells).
-  - 3-row grouped action card: **Buy with Card**, **Buy with Crypto**, **Create Deposit Link** (rendered as clean non-functional `"Coming soon"` triggers).
-- **Send / Sell Screen**:
-  - Centered segmented pill toggle switching between **Send** and **Sell** modes.
-  - **Send Mode (Live P2b)**: Live address validation, `Max` balance helper, token selector, comment field, and pre-sign Emulation Review screen (`First send — deploys Wallet V5R1`, simulated fee & balance deltas, fail-closed warnings) launching broadcast.
-  - **Sell Mode (UI Shell)**: Designed payout UI shell with a `"Coming soon"` disabled CTA.
-- **Trade Screen (UI Shell — P3 Placeholder)**:
-  - **You Sell** card with `Max` balance helper, numeric input, and token picker.
-  - Overlapping `40px` circular blue/accent **Flip (`↑↓`)** button centered between cards.
-  - **You Buy** card with output calculation line and target token picker.
-  - Expandable `Details >` accordion showing placeholder exchange rate, slippage tolerance (`0.5%`), route, and network fee, above a `"Coming in P3"` disabled CTA.
-- **Earn (`Add Stake`) Screen (Live P3b — Tonstakers tsTON)**:
-  - **Staking Overview** card: live APY pill badge, the user's `tsTON` balance and TON equivalent, `tsTON/TON` exchange rate, total staked, stakers, instant-unstake liquidity, and `Wallet fee 0%`.
-  - **Stake / Unstake** segmented toggle, amount input with a `Max` helper that keeps the `1.1 TON` stake reserve (unstake keeps `1.05 TON` for gas and caps at the `tsTON` balance), and a 1 TON minimum.
-  - **Unstake mode** segmented selector: `Standard`, `Instant`, `Best rate`, each with a one-line explainer.
-  - **Anti-drainer Review**: decoded signed BoC (pool or tsTON wallet, amount, reserve, mode, seqno), emulation fee and warnings, fail-closed `Confirm & Stake` / `Confirm & Unstake`, then broadcast and a Pending Activity row. When the network has no published Tonstakers metrics, the screen shows a clean unavailable notice and a disabled CTA.
-
-### 5.4 Coin Detail Screen
-
-- **Header & Identity**: `< Back` button, centered coin name (`Toncoin`), `56px` circular token icon, large token balance, and fiat value + 24h change.
-- **4-Button Action Grid**: `Buy` (shell), `Sell` (shell), `Fund` (opens Deposit), `Send` (pre-fills Send screen for this token).
-- **Interactive Price Chart Card (Preview Shell)**:
-  - Historical start price on left, current price on right.
-  - Smooth SVG area spline with timeframe selector pills (`All`, `Y`, `3M`, `M`, `W`, `D`) clearly tagged as static preview data.
-- **Info & Tokenomics Card**: Project description, social link pills (`𝕏 X`, `Telegram`, `Website`), and key-value rows (`Market Cap`, `Circulating Supply`).
-- **Filtered Coin Activity**: Real date-grouped transaction history filtered exclusively to the selected token.
-
-### 5.5 Transaction Detail Screen (Live)
-
-- **Header**: `< Back` button, status title (`Sent`, `Received`, `Swapped`, `Bounced`), and timestamp subtitle.
-- **Hero Amount Pill**: Rounded container (`border-radius: 22px`) tinted neutral for outgoing/swapped and soft emerald (`--status-positive-bg`) for incoming, rendering integer digits at `36px` and decimal + ticker at `18px` (`+64.958387 TON`), paired with a smaller fiat value pill below.
-- **Address & Hash Cards**:
-  - **Recipient / Sender**: Full address displaying first 6 and last 6 characters in `--text-primary` and middle characters dimmed in `--text-muted`, plus one-tap copy.
-  - **Transaction ID**: Full 64-character hex hash with tap-to-copy feedback and `testnet.tonviewer.com` link.
-- **Bottom Action**: Centered `Repeat` pill button (pre-fills Send screen with recipient and token) or `Share Receipt` for incoming transfers.
-
-### 5.6 Settings & Supporting Tabs
-
-- **Settings Screen**: Centered `64px` **InfraBit logo**, active wallet label + live balance (`Wallet 1 · $26,887.09`), copyable address, **My Wallets** card, `Portfolio` analytics shell, and grouped settings list:
-  - **Working Items**: **Appearance** (Light/Dark toggle), **Security** (Change PIN, Biometrics toggle, Auto-Lock timer, Reveal Recovery Phrase, Test Backup, Wipe Wallet).
-  - **UI Shell Items**: **Assets & Activity**, **Sounds**, **Language** (marked as `"Coming soon"` shells).
-- **My Wallets Screen** (`< Back` header): list of wallets (InfraBit logo, label, truncated testnet address, `Active` pill). Tapping a row switches the active wallet; every row offers **Rename** and **Remove** (remove is hidden for the last wallet). Bottom actions: **Create new wallet** and **Import existing wallet** (12 or 24 words, existing smart-paste grid). Adding requires the current PIN (it seals the new envelope); removing requires retyping that wallet's own recovery phrase. Switching needs no passcode because all wallets are opened by the single unlock.
-- **Market Tab (UI Shell)**: Live search bar, category filter chips (`All`, `Top Gainers`, `Layer 1`, `DeFi`), and static preview coin rows clearly tagged `"Preview — live market data coming soon"` (tapping opens Coin Detail shell).
-- **Assistant Tab (UI Shell)**: Conversational AI chat layout with quick-prompt chips (_"Analyze my portfolio"_, _"Best staking yield"_, _"Explain TON fees"_) and a clean `"Coming soon"` banner with disabled input field (no fake AI responses pretending to access private wallet keys).
-
-### 5.7 Onboarding, Create Wallet & Import Wallet Flows
-
-- **Onboarding Screen**: The self-hosted **InfraBit logo** (square PNG, `22%` corner radius) replaces the old canary-citron monogram everywhere it appeared (welcome, unlock, settings card). **InfraBitWallet** title, _"More about InfraBitWallet ›"_ self-custody info modal (containing non-custodial risk disclosure & _"We will never ask for your recovery phrase."_), **Create New Wallet** primary pill CTA, and **Import Existing Wallet** bottom sheet trigger.
-- **Create Wallet Flow (2 Steps — Security Precedence)**:
-  1. **Recovery Phrase (Step 1 of 2)**: 24-word recovery phrase displayed in a 2-column numbered grid (`1–12` | `13–24`) with tap-to-reveal protection and auto-hide on window blur. While revealed, a **Copy phrase** button (next to **Hide phrase**) copies every word in order, **tab-separated** (`words.join('\t')`), shows `Copied`, and clears the clipboard after 60 seconds where the browser allows it; a security reminder sits under the buttons. Required _"I've stored the seed phrase in a secure place."_ checkbox. No mandatory 3-word verification during creation (kept inside Settings → **Test backup**).
-  2. **4-Digit PIN (Step 2 of 2)**: 4-digit numeric PIN setup + confirmation sealing the crypto-vault via uncontrolled inputs.
-- **Import Wallet Flow (2 Steps — Security Precedence)**:
-  1. **Import Method & Word Grid (Step 1 of 2)**: Import method bottom sheet (**Secret Words** active; **View Any Address** UI shell marked coming soon), leading to the 12/24 secret word input grid with smart paste, wordlist validation, and auto-detection (`bip39-multichain` vs `ton-native-only`).
-  2. **4-Digit PIN (Step 2 of 2)**: 4-digit numeric PIN setup + confirmation sealing the vault.
+| Primitive                 | CSS recipe (summary)                                                                                                                                                                                                                        | Usage                                                                                             |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------ |
+| **`.glass-panel`**        | `background: var(--glass-surface); backdrop-filter: var(--blur-panel); border: 1px solid var(--glass-border); border-radius: 24px; box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);`                                  | Available Funds, Activity, swap panels, staking overview, detail blocks, market/assistant cards   |
+| **`.glass-hero-card`**    | Citron gradient (`--hero-bg` → `--hero-bg-end`), `blur(16px)`, `1px rgba(255,255,255,0.45)` rim, `radius 28px`, specular inset + citron glow, `color: var(--hero-ink)`                                                                      | Home unified balance card                                                                         |
+| **`.glass-header`**       | `position: sticky; top: 0; z-index: 40; background: var(--glass-header-chrome)` (**opaque**); `backdrop-filter: blur(24px) saturate(180%)`; hairline bottom border. `padding-top` is supplied by the component from `SAFE_AREA_TOP_PADDING` | Every top bar: Home, Trade, Send, Fund/Deposit, Earn, Market, Assistant, Settings, detail screens |
+| **`.glass-sheet`**        | `background: var(--glass-surface-elevated); backdrop-filter: var(--blur-sheet); border-top: 1px solid var(--glass-border-strong); border-radius: 28px 28px 0 0;`                                                                            | Import drawer, QR/receive sheet, all modal sheets                                                 |
+| **`.glass-pill`**         | `background: var(--glass-surface-interactive); border: 1px solid var(--glass-border); color: var(--text-secondary)`                                                                                                                         | Network / status / filter pills                                                                   |
+| **`.glass-input`**        | interactive glass tint + `--glass-border` + `radius 16px`                                                                                                                                                                                   | `Field`, `PhraseInput`, amount wells                                                              |
+| **`.glass-orb`**          | 36–40px interactive glass circle with specular rim                                                                                                                                                                                          | Header utility cluster, Back pill, segmented tracks                                               |
+| **`.quick-orb`**          | `52px` circular elevated glass orb with highlight + ambient shadow                                                                                                                                                                          | Home 4-orb Quick-Action Dock                                                                      |
+| **`.glow-ambient`**       | `--bg-ambient-glow` radial Citron/emerald wash                                                                                                                                                                                              | Onboarding backdrop                                                                               |
+| **`.animate-float-card`** | `@keyframes floatSlow` — 4.5s levitation with slight rotation; disabled under `prefers-reduced-motion`                                                                                                                                      | Onboarding wallet illustration                                                                    |
 
 ---
 
-## 6. Motion & Micro-Interactions
+## 5. Buttons, Controls & Navigation
 
-- **Screen Transitions**: Smooth horizontal slide/fade (`220ms cubic-bezier(0.22, 1, 0.36, 1)`) when drilling into Coin Detail, Transaction Detail, or Action flows.
-- **Tactile Press Feedback**: All interactive cards, list rows, and buttons apply `transform: scale(0.98)` on `:active` (`120ms ease-out`).
-- **Toast Notifications**: Floating top/bottom pill toast (`Copied to clipboard`, `Transaction submitted`) with automatic `2.2s` dismissal.
+### 5.1 Action Buttons
+
+| Class                      | Visual spec                                                                                                                                                              | States                                                                                                               | Where used                                                                              |
+| :------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| **`.btn-primary-gloss`**   | Full-width `min-height: 52px`, `border-radius: 18px`, `background: var(--accent-primary)`, `color: var(--accent-primary-ink)`, specular top rim, `--accent-primary-glow` | hover `--accent-primary-hover` + `translateY(-1px)`; active `scale(0.985)`; disabled `opacity-40 cursor-not-allowed` | `Create a wallet`, `Review swap`, `Confirm & Send`, `Confirm & Stake`, `Next`, `Verify` |
+| **`.btn-secondary-glass`** | Full-width `min-height: 52px`, `border-radius: 18px`, interactive glass tint, `--glass-border-strong`, inner highlight                                                   | hover `--glass-surface-hover`; active `scale(0.985)`                                                                 | `Import a wallet`, `Hide phrase`, `Copy phrase`, `Retry`, `Copy address`                |
+| **`danger` variant**       | `bg-negative text-white`                                                                                                                                                 | same press feedback                                                                                                  | Wipe / destructive actions                                                              |
+
+### 5.2 Home Quick-Action Dock
+
+- Four equal columns directly below `.glass-hero-card`: **Deposit**, **Send**, **Trade**, **Earn** (labels from i18n).
+- Each is a `.quick-orb` (52px glass circle) over a `12px` `font-medium` `--text-secondary` label.
+- `Trade` / `Earn` are honestly disabled (opacity 60 + toast) when the server disables swaps/staking for the network.
+
+### 5.3 Header & Utility Controls
+
+| Control                  | Visual spec                                                                        | Behaviour                                                       |
+| :----------------------- | :--------------------------------------------------------------------------------- | :-------------------------------------------------------------- |
+| **`‹ Back` pill**        | `h-9` `.glass-orb` pill, `13px` semibold                                           | Pops the navigation stack                                       |
+| **Header utility orbs**  | `36px` `.glass-orb` circles, `6px` apart                                           | Privacy eye, fullscreen toggle, theme switch, QR, Settings gear |
+| **Wallet selector pill** | glass pill with chevron, accessible name `My Wallets — <label>`                    | Opens **My Wallets**                                            |
+| **Hero pills**           | `--hero-pill-bg` with `--hero-ink` text                                            | Currency cycle (`USD`/`GRAM`), 24h PnL, copy address            |
+| **Swap flip orb**        | `44px` accent-primary circle, `4px` canvas ring, accent glow, `-my-3.5` overlap    | Flips sell/buy and re-quotes                                    |
+| **Max / Paste chips**    | `--accent-link` text on interactive glass                                          | Fill max balance / paste address                                |
+| **Segmented control**    | `.glass-orb` pill track; active segment `--glass-surface-elevated` + `shadow-card` | Send/Sell, Stake/Unstake, timeframes, categories                |
+
+### 5.4 Navigation & Routes
+
+- **Routes**: Wallet (Home), Market, Assistant, Settings, plus the Home Quick-Action Dock (`Send`, `Deposit`, `Trade`, `Earn`) and drilled-in Coin Detail / Transaction Detail / My Wallets.
+- There is **no floating bottom tab dock**; **Settings** is the top-right gear (`aria-label="Settings"`), Market and Assistant are feature-flagged shells (`ui/features.ts`).
+- **Onboarding has no "Skip" / demo bypass link** — the only exits are `Create a wallet` and `Import a wallet`.
+
+---
+
+## 6. Asset Rows, Badges & Inputs
+
+### 6.1 `<TokenAvatar />` & Network Badges
+
+- **Primary coin orb**: `42px` circular avatar, `ring-1 ring-white/10` / hairline ring.
+- **Cutout chain badge (`16px`, `-bottom-0.5 -right-0.5`)**: rendered **only** for non-L1 tokens and L2 native assets (e.g. `USDT` on TON, `USDC` on Base), with a `2px` solid cutout ring (`--surface-solid`).
+- **L1 native coins have no corner cutout badge**: `TON`, `ETH` on Ethereum, `SOL`, `BTC`, `XRP`.
+- **Network pill**: `.glass-pill` (`11px`, `font-semibold`, `0.02em`) naming the exact network (`TON`, `Ethereum`, `Base`, `Arbitrum`, `BNB`, `Polygon`, `Solana`, `Bitcoin`, `XRP`) inline beside the token name.
+- Nine networks stay enabled in chain order: `TON → Ethereum → Base → Arbitrum → BNB → Polygon → Solana → Bitcoin → XRP`.
+
+### 6.2 Inputs
+
+- `input, textarea, select { -webkit-user-select: text; user-select: text; }` so iOS WKWebView always allows typing inside `select-none` shells.
+- Native `<select>` options are pinned to `--bg-surface` / `--text-primary` so dark mode never renders white-on-white.
+- Amount inputs are `inputMode="decimal"`, uncontrolled where a secret is involved (PIN / phrase), and never auto-copied.
+
+---
+
+## 7. Screen-by-Screen Architecture
+
+### 7.1 Wallet Home
+
+1. **Sticky `.glass-header`** (`data-testid="home-header"`): wallet selector pill (+ testnet badge) on the left; privacy eye, fullscreen toggle, theme switch, QR and Settings gear on the right.
+2. **`.glass-hero-card`**: currency pill and copyable address pill on top, `38px` tabular unified balance from `/api/ton/portfolio` (+ EVM/Solana/Bitcoin/XRP when ready), then the secondary native balance and the 24h PnL pill.
+3. **4-orb Quick-Action Dock** (`.glass-panel` + `.quick-orb`): `Deposit`, `Send`, `Trade`, `Earn`.
+4. **Available Funds `.glass-panel`**: section header with a **live Tonstakers APY shortcut pill** (`data-testid="funds-apy"`, `⚡ 13.62% APY`, opens Earn) — bound to `getStakingInfo`, **hidden when metrics are unavailable or staking is disabled**, never hardcoded — plus a refresh orb. Rows are TON + jettons and every enabled chain, ordered by the chain registry.
+5. **Activity `.glass-panel`**: date-pill groups, directional status badges (`↗` Sent, `↙` Received, `⇄` Swapped, `Bounced`, `Pending`), counterparty + time, signed token and fiat amounts. Rows open the Transaction Detail receipt.
+
+### 7.2 Onboarding, Create & Import
+
+- **Welcome**: theme switcher orb top-right; `256×220` floating glossy illustration (ambient Citron glow, levitating frosted wallet card with the InfraBit mark, floating BTC and SOL coins, `animate-float-card`); `InfraBitWallet` h1 with `More about InfraBitWallet ›`; a **3-slide swipeable carousel** (`Your keys, your coins` / `Self-custody first` / `Instant exchanges`) with expanding pill indicators (`w-7` active / `w-2` idle); Telegram local-data warning panel (`.glass-panel`); "we will never ask" reminder and legal links; pinned `.btn-primary-gloss` `Create a wallet` and `.btn-secondary-glass` `Import a wallet`.
+- **Import sheet** (`.glass-sheet`): **Secret Words** (12/24-word restore) and **View Any Address** (read-only, "Coming soon").
+- **Create Wallet (2 steps)**: recovery phrase grid with tap-to-reveal, auto-hide on blur/visibility change, explicit **Copy phrase** (TAB-separated, 60s clipboard clear), acknowledgement checkbox → 6-digit PIN sealing the vault.
+- **Import Wallet (2 steps)**: method sheet → 12/24-word grid with smart paste and `bip39-multichain` / `ton-native-only` auto-detection → PIN.
+
+### 7.3 Trade / Exchange
+
+- Two `.glass-panel` cards — **You Sell** (Max chip, `30px` decimal input, token pill, balance caption) and **You Buy** (route badge `STON.fi DEX v2` or `Cross-Chain`, quoted output, token pill).
+- Overlapping Citron **flip orb** between them.
+- Routing/telemetry panel: rate, slippage segmented pills (`0.5%` / `1.0%` / `3.0%`), price impact, LP fee.
+- Full-width `.btn-primary-gloss` `Review swap`; fee line items are shown before signing and the client enforces the 1% cap.
+
+### 7.4 Send, Deposit / Fund, Earn
+
+- **Send**: segmented Send/Sell, address validation, `Max` helper, comment field, pre-sign emulation review (`First send — deploys Wallet V5R1`) → `.btn-primary-gloss` confirm.
+- **Deposit / Fund**: network pills (TON + enabled chains) with live address and inline QR, grouped "Buy with card / Buy with crypto / Create deposit link" actions (honestly disabled).
+- **Earn**: staking overview panel with live APY, tsTON balance, exchange rate, TVL, stakers, instant liquidity, `Wallet fee 0%`; Stake/Unstake segmented control with reserve-aware Max; anti-drainer review decoding the signed BoC, then confirm/broadcast. When the network publishes no Tonstakers metrics the screen shows an unavailable notice and a disabled CTA.
+
+### 7.5 Coin Detail, Transaction Detail
+
+- **Coin Detail**: `< Back` header, `56px` avatar, large balance, fiat + 24h change, 4-button action grid (Buy/Sell shells, Fund, Send), SVG price chart preview with timeframe pills, tokenomics card, filtered activity.
+- **Transaction Detail**: status title, hero amount pill (emerald tint for received), recipient/sender and transaction-hash cards with copy + explorer link, `Repeat` / `Share receipt` action.
+
+### 7.6 Market, Assistant, Settings
+
+- **Market (UI shell)**: glass search pill, category chips (`All`, `Top Gainers`, `Layer 1`, `DeFi`), preview coin rows clearly tagged `"Preview — live market data coming soon"`.
+- **Assistant (UI shell)**: glass chat surface, quick-prompt chips, "Coming soon" badge and disabled composer. It never claims access to keys or balances.
+- **Settings**: profile `.glass-panel` with logo, wallet label and live balance; My Wallets; Appearance (light/dark), Security (change PIN, biometrics, auto-lock, reveal phrase, test backup, wipe), and honest "Coming soon" shells.
+
+---
+
+## 8. Motion & Micro-Interactions
+
+- **Screen transitions**: horizontal slide/fade (`220ms cubic-bezier(0.22, 1, 0.36, 1)`).
+- **Press feedback**: interactive cards, rows and buttons use `scale(0.98)` on `:active` (`120ms ease-out`); gloss buttons use `scale(0.985)`.
+- **Levitation**: `.animate-float-card` runs the 4.5s `floatSlow` loop on the onboarding illustration only; all animation is disabled under `prefers-reduced-motion`.
+- **Toasts**: floating pill, `2.2s` auto-dismiss, `aria-live` polite.
+
+---
+
+## 9. Implementation Invariants
+
+- **No hardcoded colours in components** — semantic tokens only (`text-ink`, `bg-canvas`, `.glass-*`, `--glass-*`).
+- **Top chrome is opaque and flush at `top: 0`** — `SAFE_AREA_TOP_PADDING`, the `--app-safe-top` mask, `data-testid="home-header"` and `ScreenHeader` must keep passing `ui-fullscreen.test.tsx` and the Playwright top-bar overlap checks.
+- **Self-hosted assets only** — fonts and the InfraBit logo ship from the bundle; no third-party scripts; strict CSP.
+- **No new bypass or fake paths** — no "Skip" link, no simulated AI replies, no fabricated balances; unavailable features are disabled and labelled.

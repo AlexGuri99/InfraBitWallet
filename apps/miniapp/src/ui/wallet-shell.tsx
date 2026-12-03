@@ -222,8 +222,32 @@ function WalletShellContent({
   const [xrpPortfolio, setXrpPortfolio] = useState<Load<XrpPortfolio> | null>(null);
   const [xrpActivity, setXrpActivity] = useState<XrpActivityItem[]>([]);
   const [pending, setPending] = useState<ChainActivityItem | null>(null);
+  // Live Tonstakers APY for the Home "Available Funds" shortcut pill. Null until the network
+  // publishes real metrics (or when staking is disabled); the pill hides rather than guessing.
+  const [stakingApy, setStakingApy] = useState<number | null>(null);
   const baselineRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!tonConfig.stakingEnabled) {
+      setStakingApy(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    api
+      .getStakingInfo(network, controller.signal)
+      .then((info) => {
+        if (controller.signal.aborted) return;
+        setStakingApy(Number.isFinite(info.apy) && info.apy > 0 ? info.apy : null);
+      })
+      .catch(() => {
+        // No published metrics (or a transient provider failure): keep the pill hidden.
+        if (!controller.signal.aborted) setStakingApy(null);
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [api, network, tonConfig.stakingEnabled]);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!tonAddress) return;
@@ -774,6 +798,7 @@ function WalletShellContent({
               onOpenTrade={() => {
                 setRoute({ kind: 'trade' });
               }}
+              stakingApy={stakingApy}
               onOpenEarn={() => {
                 setRoute({ kind: 'earn' });
               }}

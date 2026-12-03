@@ -8,6 +8,12 @@ const en = {
   'app.name': 'InfraBitWallet',
   'app.tagline': 'A self-custodial multi-chain wallet for Telegram',
   'welcome.title': 'Your keys, your coins',
+  'welcome.slide.custody': 'Self-custody first',
+  'welcome.slide.custodyBody':
+    'Your keys never leave this device. Back up your recovery phrase to keep access for good.',
+  'welcome.slide.exchange': 'Instant exchanges',
+  'welcome.slide.exchangeBody':
+    'Swap across TON, Ethereum, Solana, Bitcoin and XRP from one wallet.',
   'welcome.body':
     'You control this wallet. No one — including us — can recover your recovery phrase or your funds if you lose it.',
   'welcome.telegram.body':

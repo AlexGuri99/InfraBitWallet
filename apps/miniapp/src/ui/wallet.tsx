@@ -432,7 +432,7 @@ export function SettingsTab({
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
         </header>
 
-        <section className="flex flex-col items-center gap-2 rounded-[24px] bg-surface px-5 py-5 text-center shadow-card">
+        <section className="glass-panel flex flex-col items-center gap-2 px-5 py-5 text-center">
           <InfraBitLogo size={64} className="shadow-hero" />
           <p className="text-[17px] font-bold tracking-[-0.01em] text-ink">{walletLabel}</p>
           <p className="tabular text-[13px] font-medium text-ink-2">

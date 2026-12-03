@@ -20,8 +20,18 @@ import {
   ScreenShell,
   Sheet,
 } from './common';
-import { ChevronDownIcon, ChevronRightIcon, CloseIcon, CopyIcon, ShieldIcon } from './icons';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  CopyIcon,
+  MoonIcon,
+  ShieldIcon,
+  SunIcon,
+} from './icons';
 import { InfraBitLogo } from './logo';
+import { CoinIcon } from './coin-icons';
+import { usePreferences } from './preferences';
 import { copyPhraseToClipboard } from './clipboard';
 import { useToast } from './toast';
 import { LegalLinks } from './legal';
@@ -92,9 +102,30 @@ function pickPositions(count: number, take: number): number[] {
   return positions.slice(0, Math.min(take, count)).sort((a, b) => a - b);
 }
 
-/** Brand mark: the InfraBit logo replaces the rounded monogram emblem. */
-function Emblem({ size = 88 }: { size?: number }) {
-  return <InfraBitLogo size={size} className="shadow-card" />;
+/**
+ * Floating glossy welcome illustration: an ambient Citron glow behind a levitating frosted wallet
+ * card, with Bitcoin and Solana coins drifting at its corners. Purely decorative.
+ */
+function WelcomeIllustration() {
+  return (
+    <div
+      aria-hidden="true"
+      className="relative flex h-[220px] w-full max-w-[300px] items-center justify-center"
+    >
+      <span className="glow-ambient absolute inset-4 rounded-full blur-2xl" />
+      <span className="absolute left-2 top-7 -rotate-12 drop-shadow-lg">
+        <CoinIcon symbol="BTC" size={44} />
+      </span>
+      <span className="absolute bottom-8 right-1 rotate-12 drop-shadow-lg">
+        <CoinIcon symbol="SOL" size={40} />
+      </span>
+      <div className="animate-float-card relative flex h-[150px] w-[232px] items-center justify-center rounded-[26px] border border-[color:var(--glass-border-strong)] bg-[var(--glass-surface-elevated)] shadow-[var(--glass-shadow)] backdrop-blur-xl">
+        <span className="absolute left-6 top-4 h-1.5 w-12 rounded-full bg-white/70" />
+        <InfraBitLogo size={68} className="shadow-hero" />
+        <span className="absolute bottom-3 right-4 h-2.5 w-2.5 rounded-full bg-white/90 shadow" />
+      </div>
+    </div>
+  );
 }
 
 /** Recovery-phrase copy control (tab-separated words, one-minute clipboard auto-clear). */
@@ -137,6 +168,12 @@ function AboutSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+const WELCOME_SLIDES = [
+  { id: 'custody', title: t('welcome.title'), body: t('app.tagline') },
+  { id: 'self', title: t('welcome.slide.custody'), body: t('welcome.slide.custodyBody') },
+  { id: 'swap', title: t('welcome.slide.exchange'), body: t('welcome.slide.exchangeBody') },
+] as const;
+
 export function WelcomeScreen({
   onCreate,
   onImport,
@@ -145,15 +182,40 @@ export function WelcomeScreen({
   onImport: () => void;
 }) {
   const [sheet, setSheet] = useState<'import' | 'about' | null>(null);
+  const [slide, setSlide] = useState(0);
+  const railRef = useRef<HTMLDivElement>(null);
+  const { theme, toggleTheme } = usePreferences();
+
+  // Swipeable carousel: the rail scrolls with snap points and the pills follow the offset.
+  const onRailScroll = (): void => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const width = rail.clientWidth > 0 ? rail.clientWidth : 1;
+    const next = Math.round(rail.scrollLeft / width);
+    setSlide(Math.max(0, Math.min(WELCOME_SLIDES.length - 1, next)));
+  };
+
   return (
     <PhoneFrame>
       <main
-        className="flex flex-1 flex-col justify-between px-5 pb-10"
-        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 40px)` }}
+        className="glow-ambient flex flex-1 flex-col justify-between px-5 pb-10"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 16px)` }}
       >
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
-          <Emblem />
-          <div className="flex flex-col items-center gap-1.5">
+        <div className="flex items-center justify-end">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+            aria-pressed={theme === 'dark'}
+            className="pressable glass-orb flex h-10 w-10 items-center justify-center rounded-full text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+          >
+            {theme === 'light' ? <MoonIcon size={18} /> : <SunIcon size={18} />}
+          </button>
+        </div>
+
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+          <WelcomeIllustration />
+          <div className="flex flex-col items-center gap-1">
             <h1 className="text-[27px] font-extrabold tracking-[-0.03em] text-ink">
               {t('app.name')}
             </h1>
@@ -168,13 +230,38 @@ export function WelcomeScreen({
               <ChevronRightIcon size={15} />
             </button>
           </div>
-          <div className="flex max-w-[300px] flex-col gap-2">
-            <h2 className="text-[17px] font-bold tracking-[-0.01em] text-ink">
-              {t('welcome.title')}
-            </h2>
-            <p className="text-[13px] leading-relaxed text-ink-2">{t('app.tagline')}</p>
+
+          <div
+            ref={railRef}
+            onScroll={onRailScroll}
+            role="group"
+            aria-label="Introduction"
+            className="no-scrollbar flex w-full snap-x snap-mandatory overflow-x-auto"
+          >
+            {WELCOME_SLIDES.map((item) => (
+              <section
+                key={item.id}
+                className="flex min-w-full snap-center flex-col gap-1.5 px-2"
+                aria-label={item.title}
+              >
+                <h2 className="text-[17px] font-bold tracking-[-0.01em] text-ink">{item.title}</h2>
+                <p className="text-[13px] leading-relaxed text-ink-2">{item.body}</p>
+              </section>
+            ))}
           </div>
-          <div className="w-full max-w-[330px] rounded-[22px] bg-surface px-4 py-3.5 text-left text-[12.5px] leading-relaxed text-ink-2 shadow-card">
+
+          <div className="flex items-center gap-1.5" aria-hidden="true">
+            {WELCOME_SLIDES.map((item, index) => (
+              <span
+                key={item.id}
+                className={`h-1.5 rounded-full transition-all duration-200 ${
+                  index === slide ? 'w-7 bg-accent-primary' : 'w-2 bg-ink-muted/40'
+                }`}
+              />
+            ))}
+          </div>
+
+          <div className="glass-panel w-full max-w-[330px] px-4 py-3.5 text-left text-[12.5px] leading-relaxed text-ink-2">
             {t('welcome.telegram.body')}
           </div>
           <p className="max-w-[320px] text-[12px] font-semibold text-ink-2">
@@ -217,7 +304,7 @@ export function WelcomeScreen({
               setSheet(null);
               onImport();
             }}
-            className="pressable flex items-center gap-3 rounded-[20px] bg-surface-secondary p-3.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+            className="pressable glass-panel flex items-center gap-3 p-3.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-positive-bg font-mono text-[12px] font-bold text-positive">
               Aa
@@ -232,7 +319,7 @@ export function WelcomeScreen({
           </button>
           <div
             aria-disabled="true"
-            className="flex items-center gap-3 rounded-[20px] bg-surface-secondary p-3.5 opacity-60"
+            className="glass-panel flex items-center gap-3 p-3.5 opacity-60"
           >
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-surface-elevated text-ink-2">
               <CloseIcon size={17} />
