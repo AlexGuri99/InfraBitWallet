@@ -49,7 +49,7 @@ import {
   SunIcon,
   SwapIcon,
 } from './icons';
-import { Button, Card, SectionHeader, Sheet, TokenAvatar } from './common';
+import { Button, Card, SAFE_AREA_TOP_PADDING, SectionHeader, Sheet, TokenAvatar } from './common';
 import type { WalletTab } from './nav';
 import type { TonNetwork } from '@onezerowallet/chain-ton';
 
@@ -361,7 +361,13 @@ export function WalletHome({
 
   return (
     <div className="screen-enter flex flex-col pb-[calc(env(safe-area-inset-bottom)+16px)]">
-      <header className="flex items-center justify-between gap-2 px-4 py-3">
+      {/* Sticky and opaque at `top: 0`: the bar owns the safe-area band as padding, so the hero
+          card can never scroll up behind Telegram's floating fullscreen controls. */}
+      <header
+        data-testid="home-header"
+        className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-canvas px-4 pb-3"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 12px)` }}
+      >
         <h1 className="sr-only">{t('app.name')}</h1>
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
@@ -456,7 +462,7 @@ export function WalletHome({
         </div>
       ) : null}
 
-      <section aria-label={t('home.mainWallet')} className="mx-4">
+      <section aria-label={t('home.mainWallet')} data-testid="home-hero" className="mx-4">
         <div className="rounded-t-[26px] bg-gradient-to-br from-hero to-hero-end px-5 pb-5 pt-4 text-hero-ink shadow-hero">
           <div className="flex items-center justify-between gap-2">
             <button

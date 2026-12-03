@@ -27,21 +27,41 @@ export function StepIndicator({ current, total }: { current: number; total: numb
   );
 }
 
-/** Centred mobile viewport frame with Telegram safe-area insets. */
+/**
+ * Device/status-bar inset + Telegram's floating-controls band (fullscreen only). Headers own this
+ * value as padding so their box starts at `top: 0` and stays opaque over the band; screens without
+ * a header apply it to their own top padding.
+ */
+export const SAFE_AREA_TOP_PADDING =
+  'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))';
+
+/**
+ * Centred mobile viewport frame.
+ *
+ * The frame itself applies no top padding: the first child (a header, or the screen's own top
+ * padding via `SAFE_AREA_TOP_PADDING`) owns the safe-area band. That keeps every top bar flush at
+ * `top: 0` with an opaque background, so scrolled content can never peek behind Telegram's floating
+ * fullscreen controls.
+ */
 export function PhoneFrame({ children }: { children: ReactNode }) {
   return (
     <div className="overscroll-none flex min-h-[100dvh] w-full justify-center bg-canvas text-ink">
       <div
         data-testid="phone-frame"
-        className="flex min-h-[100dvh] w-full max-w-[430px] flex-col"
+        className="relative flex min-h-[100dvh] w-full max-w-[430px] flex-col"
         style={{
-          // Device/status-bar inset + Telegram's floating-controls band (fullscreen only).
-          paddingTop:
-            'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))',
           paddingLeft: 'env(safe-area-inset-left)',
           paddingRight: 'env(safe-area-inset-right)',
         }}
       >
+        {/* Opaque band behind Telegram's native `X Close` / `v` controls: content scrolling under
+            it is masked, never visible between the chrome and the header. */}
+        <div
+          aria-hidden="true"
+          data-testid="safe-area-top-mask"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 bg-canvas"
+          style={{ height: 'var(--app-safe-top, env(safe-area-inset-top, 0px))' }}
+        />
         {children}
       </div>
     </div>
@@ -81,24 +101,25 @@ export function ScreenHeader({
 }) {
   return (
     <header
-      className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-3 ${
-        floating ? '' : 'sticky z-20 bg-glass backdrop-blur-[18px]'
-      }`}
+      data-testid="screen-header"
+      className={floating ? '' : 'sticky top-0 z-20 bg-canvas'}
       style={
         floating
           ? undefined
           : {
-              // Stick below the same safe-area band the shell reserves, so a scrolled header never
-              // slides under the notch or Telegram's floating fullscreen controls.
-              top: 'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))',
+              // The header box starts at the very top and owns the safe-area band as padding, so
+              // nothing shows above it and scrolled content slides under an opaque bar.
+              paddingTop: SAFE_AREA_TOP_PADDING,
             }
       }
     >
-      <div className="flex justify-start">{onBack ? <BackButton onClick={onBack} /> : null}</div>
-      <h1 className="text-center text-[17px] font-bold tracking-[-0.01em] text-ink">{title}</h1>
-      <div className="flex items-center justify-end gap-2">
-        {step ? <StepIndicator current={step.current} total={step.total} /> : null}
-        {right}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-3">
+        <div className="flex justify-start">{onBack ? <BackButton onClick={onBack} /> : null}</div>
+        <h1 className="text-center text-[17px] font-bold tracking-[-0.01em] text-ink">{title}</h1>
+        <div className="flex items-center justify-end gap-2">
+          {step ? <StepIndicator current={step.current} total={step.total} /> : null}
+          {right}
+        </div>
       </div>
     </header>
   );

@@ -9,6 +9,8 @@ import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
 import type { TonPortfolio } from '@onezerowallet/chain-ton';
 import { UI_TON_NETWORK } from '../ui/wallet-shell';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
+import { render } from '@testing-library/react';
+import { SAFE_AREA_TOP_PADDING, ScreenShell } from '../ui/common';
 import { MNEMONIC_12_HARDHAT, PASS } from './fixtures';
 import { makeVault, renderShell } from './ui-helpers';
 import {
@@ -245,32 +247,39 @@ describe('fullscreen toggle', () => {
       await renderHome();
       const root = document.documentElement.style;
       // Normal sheet mode: status-bar inset only, no extra content band.
-      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe('24px');
+      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe(
+        'max(24px, env(safe-area-inset-top, 0px))',
+      );
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('0px');
       expect(root.getPropertyValue('--app-safe-top')).toContain('+ 0px');
 
-      const frame = screen.getByTestId('phone-frame');
-      expect(frame.style.paddingTop).toBe(
-        'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))',
-      );
+      // The frame never pads its top: the header owns the band so it starts flush at top: 0.
+      expect(screen.getByTestId('phone-frame').style.paddingTop).toBe('');
+      const header = screen.getByTestId('home-header');
+      expect(header.style.top).toBe('');
+      expect(header.style.marginTop).toBe('');
+      expect(header.style.paddingTop).toBe(`calc(${SAFE_AREA_TOP_PADDING} + 12px)`);
 
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: true });
       });
-      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('8px');
-      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 8px');
+      // Fullscreen floors the content band at 46px (Telegram's floating pill bar).
+      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('46px');
+      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 46px');
 
       act(() => {
-        harness.setInsets({ top: 40, bottom: 0 }, { top: 12, bottom: 0 });
+        harness.setInsets({ top: 40, bottom: 0 }, { top: 52, bottom: 0 });
       });
-      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe('40px');
-      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('12px');
+      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe(
+        'max(40px, env(safe-area-inset-top, 0px))',
+      );
+      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('52px');
     } finally {
       harness.restore();
     }
   });
 
-  it('uses a 44px content clearance in fullscreen when Telegram reports none yet', async () => {
+  it('uses a 46px content clearance in fullscreen when Telegram reports none yet', async () => {
     const harness = installFullscreenMock();
     try {
       await renderHome();
@@ -282,7 +291,7 @@ describe('fullscreen toggle', () => {
       });
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
-      ).toBe('44px');
+      ).toBe('46px');
 
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: false });
@@ -293,6 +302,29 @@ describe('fullscreen toggle', () => {
     } finally {
       harness.restore();
     }
+  });
+
+  it('pins sub-screen headers at top: 0 with an opaque band instead of an offset sticky top', () => {
+    render(
+      <ScreenShell title="Send">
+        <p>body</p>
+      </ScreenShell>,
+    );
+    const header = screen.getByTestId('screen-header');
+    // Full-bleed at the viewport top: no downward `top:`/margin that would leave a gap above it.
+    expect(header.className).toContain('sticky');
+    expect(header.className).toContain('top-0');
+    expect(header.style.top).toBe('');
+    expect(header.style.marginTop).toBe('');
+    // Opaque theme surface, not translucent glass: scrolling content can never show through.
+    expect(header.className).toContain('bg-canvas');
+    expect(header.className).not.toContain('bg-glass');
+    expect(header.className).not.toContain('backdrop-blur');
+    // The safe-area band (device inset + Telegram's floating controls) is the header's padding.
+    expect(header.style.paddingTop).toBe(SAFE_AREA_TOP_PADDING);
+
+    // The frame itself no longer reserves the band above the header.
+    expect(screen.getByTestId('phone-frame').style.paddingTop).toBe('');
   });
 
   it('shows a pill toast when fullscreenFailed fires', async () => {
@@ -506,7 +538,7 @@ describe('fullscreen toggle', () => {
       expect(await screen.findByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
-      ).toBe('8px');
+      ).toBe('46px');
 
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 1700);
@@ -536,7 +568,9 @@ describe('fullscreen toggle', () => {
           right: 0,
         });
       });
-      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe('59px');
+      expect(root.getPropertyValue('--tg-safe-area-inset-top')).toBe(
+        'max(59px, env(safe-area-inset-top, 0px))',
+      );
       expect(root.getPropertyValue('--tg-safe-area-inset-bottom')).toBe('34px');
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('52px');
       expect(root.getPropertyValue('--app-safe-top')).toContain('+ 52px');

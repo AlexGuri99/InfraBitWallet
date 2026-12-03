@@ -1177,3 +1177,24 @@ as in PR 5.
   `payinExtraId` as the TON comment / XRP Destination Tag) using the source chain's existing
   adapter and vault signing. Kill switch and signing-disabled rules apply to both the order and
   the broadcast.
+
+## Decision: full-bleed opaque top bar owns the Telegram safe-area band (2026-12-03)
+
+**Status:** Accepted
+
+- **Problem.** The shell reserved the safe-area band as `PhoneFrame` padding, and `ScreenHeader`
+  stuck at `top: <band>`. On iOS fullscreen the band above the sticky bar was unmasked, so the
+  first card (e.g. "You sell") scrolled visibly behind Telegram's floating `X Close` / `v` pill.
+  The glass header (`bg-glass` + blur) also let content show through the bar itself.
+- **Layout.** `PhoneFrame` no longer applies top padding. Every top bar — `ScreenHeader`, the Home
+  header, and the screens without one (`assistant`, `market`, `onboarding`, `wallet`, loading) via
+  the exported `SAFE_AREA_TOP_PADDING` — starts flush at `top: 0` and carries the band as its own
+  `padding-top`, with an opaque `bg-canvas` surface. A `pointer-events-none` fixed canvas mask of
+  height `--app-safe-top` sits behind Telegram's native controls as a second guarantee.
+- **Inset math.** `--tg-safe-area-inset-top` is `max(Telegram safeAreaInset.top, env(safe-area-inset-top))`
+  so the Dynamic Island (~59px) is always cleared. In fullscreen the content band is
+  `max(contentSafeAreaInset.top, 46)` (iOS fires `fullscreenChanged` before refreshing the content
+  inset); in sheet mode it is `0`, so no whitespace is wasted.
+- **Tests.** `ui-fullscreen` asserts the header geometry contract in jsdom; the Playwright
+  Chromium/WebKit specs assert `header.top === 0`, an opaque background, controls below
+  `safe + content` insets, and zero overlap with the first card in both fullscreen and sheet mode.

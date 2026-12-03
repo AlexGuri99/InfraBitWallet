@@ -10,7 +10,16 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { t } from '../i18n';
 import { secretHolder } from '../vault/secret-holder';
-import { Button, ErrorText, Field, Notice, PhoneFrame, ScreenShell, Sheet } from './common';
+import {
+  Button,
+  ErrorText,
+  Field,
+  Notice,
+  PhoneFrame,
+  SAFE_AREA_TOP_PADDING,
+  ScreenShell,
+  Sheet,
+} from './common';
 import { ChevronDownIcon, ChevronRightIcon, CloseIcon, CopyIcon, ShieldIcon } from './icons';
 import { InfraBitLogo } from './logo';
 import { copyPhraseToClipboard } from './clipboard';
@@ -138,7 +147,10 @@ export function WelcomeScreen({
   const [sheet, setSheet] = useState<'import' | 'about' | null>(null);
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col justify-between px-5 pb-10 pt-10">
+      <main
+        className="flex flex-1 flex-col justify-between px-5 pb-10"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 40px)` }}
+      >
         <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
           <Emblem />
           <div className="flex flex-col items-center gap-1.5">

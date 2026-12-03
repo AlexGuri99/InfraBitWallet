@@ -141,6 +141,45 @@ async function mockTonApi(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Geometry of the top bar relative to Telegram's floating fullscreen controls. The header must be
+ * flush at the viewport top (`top: 0`), opaque, and its first control must sit below the reserved
+ * safe-area band so the first card can never slide under the native `X` / `v` buttons.
+ */
+async function topBarMetrics(page: Page) {
+  return page.evaluate(() => {
+    const header = document.querySelector('[data-testid="home-header"]');
+    const hero = document.querySelector('[data-testid="home-hero"]');
+    const frame = document.querySelector('[data-testid="phone-frame"]');
+    if (!header || !hero || !frame) return null;
+    const headerStyle = getComputedStyle(header);
+    const headerRect = header.getBoundingClientRect();
+    const heroRect = hero.getBoundingClientRect();
+    const firstControl = header.querySelector('button')?.getBoundingClientRect() ?? null;
+    const alphaOf = (color: string): number => {
+      const match = /rgba?\(([^)]+)\)/.exec(color);
+      if (!match) return 1;
+      const parts = (match[1] ?? '').split(',').map((part) => Number.parseFloat(part));
+      return parts.length === 4 ? (parts[3] ?? 1) : 1;
+    };
+    return {
+      headerTop: headerRect.top,
+      headerBottom: headerRect.bottom,
+      headerPaddingTop: Number.parseFloat(headerStyle.paddingTop) || 0,
+      headerBackgroundAlpha: alphaOf(headerStyle.backgroundColor),
+      firstControlTop: firstControl?.top ?? 0,
+      heroTop: heroRect.top,
+      framePaddingTop: Number.parseFloat(getComputedStyle(frame).paddingTop) || 0,
+      contentBand:
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            '--tg-content-safe-area-inset-top',
+          ),
+        ) || 0,
+    };
+  });
+}
+
 async function createWallet(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Create a wallet' }).click();
@@ -263,6 +302,18 @@ test.describe('fullscreen control', () => {
       'false',
     );
 
+    // Sheet mode: the header still owns the band (0 here — no notch in the test browser) so only
+    // its 12px design padding remains; no safe-area whitespace is wasted and the first card never
+    // overlaps it.
+    const sheet = await topBarMetrics(page);
+    if (!sheet) throw new Error('top bar metrics unavailable');
+    expect(sheet.headerTop).toBe(0);
+    expect(sheet.headerPaddingTop).toBe(12);
+    expect(sheet.framePaddingTop).toBe(0);
+    expect(sheet.contentBand).toBe(0);
+    expect(sheet.headerBackgroundAlpha).toBe(1);
+    expect(sheet.heroTop).toBeGreaterThanOrEqual(sheet.headerBottom);
+
     for (const width of [375, 360]) {
       await page.setViewportSize({ width, height: 812 });
       const layout = await page.evaluate(() => {
@@ -361,11 +412,17 @@ test.describe('fullscreen control', () => {
       );
       bridge.receiveEvent('content_safe_area_changed', { top: 52, bottom: 0, left: 0, right: 0 });
     });
-    const fullscreenPadding = await page.evaluate(() => {
-      const frame = document.querySelector('[data-testid="phone-frame"]');
-      return frame ? Number.parseFloat(getComputedStyle(frame).paddingTop) : 0;
-    });
-    expect(fullscreenPadding).toBeGreaterThanOrEqual(100);
+    const fullscreen = await topBarMetrics(page);
+    if (!fullscreen) throw new Error('top bar metrics unavailable');
+    // iPhone Dynamic Island (59) + Telegram's floating pill bar (52): the header starts at the very
+    // top with an opaque band and its controls clear both, so nothing shows above or behind it.
+    expect(fullscreen.headerTop).toBe(0);
+    expect(fullscreen.headerPaddingTop).toBeGreaterThanOrEqual(100);
+    expect(fullscreen.headerBackgroundAlpha).toBe(1);
+    expect(fullscreen.firstControlTop).toBeGreaterThanOrEqual(100);
+    expect(fullscreen.framePaddingTop).toBe(0);
+    // Zero overlap between the header and the first card (the hero / "You sell" card).
+    expect(fullscreen.heroTop).toBeGreaterThanOrEqual(fullscreen.headerBottom);
 
     await exit.click();
     await expect
@@ -390,6 +447,17 @@ test.describe('fullscreen control', () => {
         ),
       )
       .toBe('0px');
+
+    // Sheet mode keeps the device inset only: the floating-controls band is dropped, so there is
+    // no wasted whitespace, and the header is still flush at the top.
+    const sheet = await topBarMetrics(page);
+    if (!sheet) throw new Error('top bar metrics unavailable');
+    expect(sheet.contentBand).toBe(0);
+    // Sheet mode reports no device inset and no controls band, so only the header's own 12px
+    // padding remains: zero wasted top whitespace.
+    expect(sheet.headerPaddingTop).toBe(12);
+    expect(sheet.headerTop).toBe(0);
+    expect(sheet.heroTop).toBeGreaterThanOrEqual(sheet.headerBottom);
 
     // Toggling the theme syncs the native bar with Forest Dark.
     await page.getByRole('button', { name: 'Switch to dark theme' }).click();

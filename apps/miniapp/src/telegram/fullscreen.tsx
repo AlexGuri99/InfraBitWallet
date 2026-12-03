@@ -85,11 +85,11 @@ export const SAFE_AREA_BRIDGE_EVENTS = {
 } as const;
 
 /**
- * Top clearance used while fullscreen is on and the client has not reported a content inset yet.
- * Telegram's floating `X InfraBitWallet` / `v` controls sit in that band, so the header must never
- * start at 0 there.
+ * Minimum top clearance while fullscreen is on. Telegram's floating `X InfraBitWallet` / `v` pill
+ * bar occupies ~46px, and iOS fires `fullscreenChanged` before it refreshes
+ * `contentSafeAreaInset`, so the band is always at least this tall even when the client reports 0.
  */
-export const FULLSCREEN_CONTENT_TOP_FALLBACK = 44;
+export const FULLSCREEN_CONTENT_TOP_FALLBACK = 46;
 
 /**
  * Bridge fallback support: a WebView proxy exists AND the client advertises Bot API 8.0+ (older
@@ -171,12 +171,11 @@ export function readSafeInsets(tg: FullscreenCapable | null | undefined): {
 /**
  * Writes the insets to <html>.
  *
- * - `--tg-safe-area-inset-*` are the device/Telegram chrome insets (falling back to the CSS
- *   `env(safe-area-inset-*)` notch values when the client reports 0).
- * - `--tg-content-safe-area-inset-top` is the band Telegram's floating fullscreen controls occupy.
- *   It is applied only in fullscreen; while the client has not reported a value yet we use
- *   `FULLSCREEN_CONTENT_TOP_FALLBACK` so the header can never hide behind those controls. In
- *   normal sheet mode it is 0, so there is no extra blank gap.
+ * - `--tg-safe-area-inset-top` is `max(Telegram's safeAreaInset.top, env(safe-area-inset-top))`
+ *   so an iPhone Dynamic Island (~59px) is always cleared even when Telegram under-reports.
+ * - `--tg-content-safe-area-inset-top` is the band Telegram's floating fullscreen controls occupy:
+ *   `max(contentSafeAreaInset.top, FULLSCREEN_CONTENT_TOP_FALLBACK)` in fullscreen, `0` in sheet
+ *   mode (no wasted whitespace). Never negative, never remote-controlled.
  * - `--app-safe-top` is the sum of both (kept for older consumers).
  */
 export function applySafeAreaVars(
@@ -186,14 +185,12 @@ export function applySafeAreaVars(
 ): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const safeTop = safe.top > 0 ? `${String(safe.top)}px` : 'env(safe-area-inset-top, 0px)';
+  // CSS `max()` reads env() at paint time, giving the JS-side `Math.max(safeAreaInset.top, env)`
+  // the spec asks for without ever trusting Telegram alone.
+  const safeTop = `max(${String(safe.top)}px, env(safe-area-inset-top, 0px))`;
   const safeBottom =
     safe.bottom > 0 ? `${String(safe.bottom)}px` : 'env(safe-area-inset-bottom, 0px)';
-  const contentTop = isFullscreen
-    ? content.top > 0
-      ? content.top
-      : FULLSCREEN_CONTENT_TOP_FALLBACK
-    : 0;
+  const contentTop = isFullscreen ? Math.max(content.top, FULLSCREEN_CONTENT_TOP_FALLBACK) : 0;
   const contentBottom = isFullscreen ? content.bottom : 0;
 
   root.style.setProperty('--tg-safe-area-inset-top', safeTop);

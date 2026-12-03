@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useToast } from './toast';
-import { Card, PhoneFrame, TokenAvatar } from './common';
+import { Card, PhoneFrame, SAFE_AREA_TOP_PADDING, TokenAvatar } from './common';
 import { SearchIcon } from './icons';
 
 type Category = 'All' | 'Top Gainers' | 'Layer 1' | 'DeFi';
@@ -46,7 +46,10 @@ export function MarketScreen() {
 
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col gap-4 px-4 pb-[96px] pt-4">
+      <main
+        className="flex flex-1 flex-col gap-4 px-4 pb-[96px]"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 16px)` }}
+      >
         <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Market</h1>
 
         <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 shadow-card">

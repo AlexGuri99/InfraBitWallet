@@ -28,7 +28,7 @@ import { UnlockScreen } from './ui/wallet';
 import { WalletShell } from './ui/wallet-shell';
 import { AUTO_LOCK_KEY, PreferencesProvider, readPreference } from './ui/preferences';
 import { ToastProvider } from './ui/toast';
-import { Notice, PhoneFrame, ScreenShell } from './ui/common';
+import { Notice, PhoneFrame, SAFE_AREA_TOP_PADDING, ScreenShell } from './ui/common';
 import {
   createTonReadApi,
   type TonReadApi,
@@ -68,7 +68,10 @@ const defaultTonApi: TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi = creat
 function LoadingScreen() {
   return (
     <PhoneFrame>
-      <main className="flex flex-1 items-center justify-center">
+      <main
+        className="flex flex-1 items-center justify-center"
+        style={{ paddingTop: SAFE_AREA_TOP_PADDING }}
+      >
         <p aria-live="polite" className="text-[13px] font-medium text-ink-2">
           {t('common.working')}
         </p>

@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { useToast } from './toast';
-import { PhoneFrame } from './common';
+import { PhoneFrame, SAFE_AREA_TOP_PADDING } from './common';
 import { SendIcon, SparkleIcon } from './icons';
 
 const PROMPTS = ['Analyze my portfolio', 'Best staking yield', 'Explain TON fees'];
@@ -16,7 +16,10 @@ export function AssistantScreen() {
 
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col gap-4 px-4 pb-[96px] pt-4">
+      <main
+        className="flex flex-1 flex-col gap-4 px-4 pb-[96px]"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 16px)` }}
+      >
         <div className="flex items-center justify-between">
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Assistant</h1>
           <span className="flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-[0.02em] text-ink-2 shadow-card">

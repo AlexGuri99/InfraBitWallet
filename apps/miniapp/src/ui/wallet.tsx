@@ -13,7 +13,17 @@ import type { BiometryApi } from '../adapters/biometry';
 import { t } from '../i18n';
 import { secretHolder } from '../vault/secret-holder';
 import { useFullscreenControl } from '../telegram/fullscreen';
-import { BackButton, Button, Card, ErrorText, Field, Notice, PhoneFrame, Sheet } from './common';
+import {
+  BackButton,
+  Button,
+  Card,
+  ErrorText,
+  Field,
+  Notice,
+  PhoneFrame,
+  SAFE_AREA_TOP_PADDING,
+  Sheet,
+} from './common';
 import { InfraBitLogo } from './logo';
 import { LegalLinks } from './legal';
 import { AUTO_LOCK_KEY, readPreference, usePreferences } from './preferences';
@@ -147,7 +157,10 @@ export function UnlockScreen({
 
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col justify-center gap-5 px-6 pb-10">
+      <main
+        className="flex flex-1 flex-col justify-center gap-5 px-6 pb-10"
+        style={{ paddingTop: SAFE_AREA_TOP_PADDING }}
+      >
         <div className="flex flex-col items-center gap-3 text-center">
           <InfraBitLogo size={80} className="shadow-hero" />
           <div>
@@ -410,7 +423,10 @@ export function SettingsTab({
 
   return (
     <PhoneFrame>
-      <main className="flex flex-1 flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-4">
+      <main
+        className="flex flex-1 flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)]"
+        style={{ paddingTop: `calc(${SAFE_AREA_TOP_PADDING} + 16px)` }}
+      >
         <header className="flex items-center gap-2">
           <BackButton onClick={onBack} />
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
