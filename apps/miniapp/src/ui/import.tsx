@@ -1,20 +1,22 @@
 /**
- * Import, step 1: the recovery phrase as 12/24 numbered, uncontrolled word boxes.
+ * Import, step 1: the recovery phrase as ONE MetaMask-style textarea.
  *
- * Word values live in the DOM/refs only. React state holds the box count, invalid box indexes
- * and the advanced toggle — never a word. Smart paste fills the boxes from the clipboard event.
+ * The phrase lives in the uncontrolled DOM textarea only; React state holds the derived word
+ * count, invalid-word list and the advanced toggle — never a word. Every value is normalized
+ * (`trim().toLowerCase().split(/\s+/).join(' ')`) before BIP-39 validation and vault creation.
  */
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { isBip39Word } from '@onezerowallet/crypto-vault';
 import { t } from '../i18n';
-import { Button, ErrorText, Notice, ScreenShell, Segmented } from './common';
+import { Button, ErrorText, Notice, ScreenShell } from './common';
 
-function splitWords(text: string): string[] {
+/** Split any whitespace run (newlines, tabs, double spaces) into lowercase words. */
+function normalizeWords(text: string): string[] {
   return text
     .trim()
     .toLowerCase()
     .split(/\s+/)
-    .filter((w) => w.length > 0);
+    .filter((word) => word.length > 0);
 }
 
 export function ImportPhraseScreen({
@@ -23,94 +25,54 @@ export function ImportPhraseScreen({
   step,
 }: {
   onBack: () => void;
-  /** Receives the assembled words and the advanced flag; returns an error message or null. */
+  /** Receives the normalized words and the advanced flag; returns an error message or null. */
   onNext: (words: string[], forceTonNative: boolean) => Promise<string | null>;
   step?: { current: number; total: number };
 }) {
-  const [count, setCount] = useState<24 | 12>(24);
-  const [invalid, setInvalid] = useState<Set<number>>(new Set());
+  const phraseRef = useRef<HTMLTextAreaElement>(null);
+  const [wordCount, setWordCount] = useState(0);
+  const [invalidWords, setInvalidWords] = useState<string[]>([]);
   const [forceTonNative, setForceTonNative] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const inputs = useRef<Array<HTMLInputElement | null>>([]);
-  const pending = useRef<string[] | null>(null);
 
-  const focus = (index: number): void => {
-    const target = inputs.current[Math.max(0, Math.min(index, count - 1))];
-    target?.focus();
-    target?.select();
+  const readWords = (): string[] => normalizeWords(phraseRef.current?.value ?? '');
+
+  const sync = (): void => {
+    const words = readWords();
+    setWordCount(words.length);
+    setInvalidWords(words.filter((word) => !isBip39Word(word)));
+    setError(null);
+    setHint(null);
   };
 
-  const markWord = (index: number, value: string): void => {
-    setInvalid((prev) => {
-      const next = new Set(prev);
-      if (value.trim() !== '' && !isBip39Word(value)) next.add(index);
-      else next.delete(index);
-      return next;
-    });
-  };
-
-  const applyPending = (): void => {
-    const words = pending.current;
-    if (!words) return;
-    pending.current = null;
-    words.forEach((word, index) => {
-      const input = inputs.current[index];
-      if (input) input.value = word;
-    });
-    const next = new Set<number>();
-    words.forEach((word, index) => {
-      if (!isBip39Word(word)) next.add(index);
-    });
-    setInvalid(next);
-    focus(Math.min(words.length, count - 1));
-  };
-
-  // A paste that changes the word count re-renders first; fill once the boxes exist.
-  useEffect(() => {
-    if (pending.current) {
-      const words = pending.current;
-      pending.current = null;
-      words.forEach((word, index) => {
-        const input = inputs.current[index];
-        if (input) input.value = word;
-      });
-      const next = new Set<number>();
-      words.forEach((word, index) => {
-        if (!isBip39Word(word)) next.add(index);
-      });
-      setInvalid(next);
-    }
-  }, [count]);
-
-  const collect = (): string[] =>
-    Array.from({ length: count }, (_, index) => (inputs.current[index]?.value ?? '').trim());
-
-  const handlePaste = (event: ClipboardEvent<HTMLInputElement>): void => {
-    const words = splitWords(event.clipboardData.getData('text/plain'));
-    if (words.length >= 2) {
-      event.preventDefault();
-      const nextCount: 12 | 24 = words.length === 12 ? 12 : words.length === 24 ? 24 : count;
-      pending.current = words.slice(0, nextCount);
-      if (nextCount !== count) setCount(nextCount);
-      else applyPending();
+  /** Clipboard Paste button: WebViews may deny readText(), so explain instead of failing silently. */
+  const paste = async (): Promise<void> => {
+    try {
+      const text = await navigator.clipboard.readText();
+      const words = normalizeWords(text);
+      if (words.length === 0) {
+        setHint(t('import.pasteEmpty'));
+        return;
+      }
+      if (phraseRef.current) phraseRef.current.value = words.join(' ');
+      sync();
+    } catch {
+      setHint(t('import.pasteBlocked'));
     }
   };
 
   const submit = async (): Promise<void> => {
     if (busy) return;
-    const words = collect();
-    const empty = words.findIndex((w) => w === '');
-    if (empty !== -1) {
-      setError(`${t('import.step.phrase')}: ${String(empty + 1)}`);
+    const words = readWords();
+    if (words.length !== 12 && words.length !== 24) {
+      setError(t('import.wordCount'));
       return;
     }
-    const bad = new Set<number>();
-    words.forEach((word, index) => {
-      if (!isBip39Word(word)) bad.add(index);
-    });
-    if (bad.size > 0) {
-      setInvalid(bad);
+    const bad = words.filter((word) => !isBip39Word(word));
+    if (bad.length > 0) {
+      setInvalidWords(bad);
       setError(t('import.invalidWord'));
       return;
     }
@@ -124,90 +86,60 @@ export function ImportPhraseScreen({
     }
   };
 
-  const columns: Array<[number, number]> = [
-    [0, count / 2 - 1],
-    [count / 2, count - 1],
-  ];
-
   return (
     <ScreenShell title={t('import.title')} onBack={onBack} step={step}>
-      <div className="flex flex-col gap-2">
-        <Segmented
-          label="Recovery phrase length"
-          value={count === 12 ? '12' : '24'}
-          options={[
-            { value: '24', label: t('import.words24') },
-            { value: '12', label: t('import.words12') },
-          ]}
-          onChange={(value) => {
-            setCount(value === '12' ? 12 : 24);
-            setInvalid(new Set());
-            setError(null);
-            pending.current = null;
-          }}
-        />
-        <p className="px-1 text-[12px] text-ink-muted">{t('import.pasteHint')}</p>
+      <div className="flex flex-col gap-1 px-1">
+        <label htmlFor="import-phrase" className="text-[15px] font-bold text-ink">
+          {t('import.subtitle')}
+        </label>
+        <p className="text-[12px] leading-relaxed text-ink-muted">{t('import.subtitleHint')}</p>
       </div>
 
-      <div className="rounded-[24px] bg-surface p-3 shadow-card">
-        <div className="grid grid-cols-2 gap-x-2.5 gap-y-2">
-          {columns.map(([start, end], columnIndex) => (
-            <div key={columnIndex} className="flex flex-col gap-2">
-              {Array.from({ length: end - start + 1 }, (_, offset) => {
-                const index = start + offset;
-                return (
-                  <div key={index} className="flex items-center gap-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-elevated text-[10.5px] font-semibold text-ink-2 tabular"
-                    >
-                      {index + 1}
-                    </span>
-                    <input
-                      ref={(element) => {
-                        inputs.current[index] = element;
-                      }}
-                      id={`import-word-${String(index)}`}
-                      aria-label={`Word ${String(index + 1)}`}
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      className={`min-h-9 w-full rounded-xl border bg-surface-secondary px-2.5 py-1 font-mono text-[13px] text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
-                        invalid.has(index) ? 'border-negative' : 'border-transparent'
-                      }`}
-                      onBlur={(event) => {
-                        markWord(index, event.target.value);
-                      }}
-                      onPaste={handlePaste}
-                      onKeyDown={(event) => {
-                        if (event.key === ' ' || event.key === 'Enter' || event.key === 'Tab') {
-                          if (index === count - 1 && event.key === 'Enter') {
-                            event.preventDefault();
-                            void submit();
-                            return;
-                          }
-                          event.preventDefault();
-                          focus(index + 1);
-                        } else if (
-                          event.key === 'Backspace' &&
-                          event.currentTarget.value === '' &&
-                          index > 0
-                        ) {
-                          event.preventDefault();
-                          focus(index - 1);
-                        }
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+      <div className="glass-panel p-3">
+        <textarea
+          id="import-phrase"
+          data-testid="import-phrase"
+          ref={phraseRef}
+          rows={4}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby="import-phrase-hint"
+          aria-invalid={invalidWords.length > 0}
+          placeholder={t('import.placeholder')}
+          onChange={sync}
+          className={`glass-input w-full resize-none px-3.5 py-3 font-mono text-[14px] leading-relaxed text-ink placeholder:font-sans placeholder:text-[12.5px] placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
+            invalidWords.length > 0 ? 'border-negative' : ''
+          }`}
+        />
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span
+            data-testid="import-word-count"
+            className="glass-pill rounded-full px-2.5 py-1 text-[11px] font-semibold"
+            aria-live="polite"
+          >
+            {t('import.wordsBadge').replace('{count}', String(wordCount))}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              void paste();
+            }}
+            className="pressable glass-pill rounded-full px-3.5 py-1 text-[12px] font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+          >
+            {t('import.paste')}
+          </button>
         </div>
       </div>
 
-      <details className="rounded-2xl bg-surface px-4 py-3 text-[13px]">
+      <p id="import-phrase-hint" className="px-1 text-[11.5px] text-ink-muted">
+        {invalidWords.length > 0
+          ? `${t('import.invalidWord')}: ${invalidWords.slice(0, 3).join(', ')}`
+          : t('import.phraseHelp')}
+      </p>
+
+      <details className="glass-panel px-4 py-3 text-[13px]">
         <summary className="cursor-pointer font-semibold text-ink-2">
           {t('import.advanced')}
         </summary>
@@ -224,6 +156,11 @@ export function ImportPhraseScreen({
         </label>
       </details>
 
+      {hint ? (
+        <p role="status" aria-live="polite" className="px-1 text-[12.5px] text-ink-2">
+          {hint}
+        </p>
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
       <Notice tone="warning">{t('welcome.never.ask')}</Notice>
       <Button

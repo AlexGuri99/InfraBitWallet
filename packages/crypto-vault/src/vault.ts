@@ -1056,12 +1056,20 @@ function isWeakPin(pin: string): boolean {
 }
 
 /**
- * Passcode policy: a 6-digit numeric PIN (mainnet hardening, 2026-11-27).
+ * Required PIN length for every newly created, imported or re-keyed wallet (product standard,
+ * 2026-12-04). Unsealing never consults this policy, so vaults sealed earlier with a 6-digit PIN
+ * still unlock; only creation, import, wallet-add and change-passcode require exactly this length.
  *
- * Existing vaults sealed with the previous 4-digit policy still UNLOCK because unsealing never
- * applies this policy; only creating a vault or changing the passcode requires six digits. With
- * a device secret the PIN is an on-device factor; without one (Web/Desktop) a copied envelope is
- * still offline-attackable, so Argon2id + backoff + six digits remain the defence (T11).
+ * With a device secret the PIN is an on-device factor; without one (Web/Desktop) a copied envelope
+ * is still offline-attackable, so Argon2id + backoff remain the defence (T11).
+ */
+export const PIN_LENGTH = 4;
+
+/** Exactly `PIN_LENGTH` ASCII digits. */
+const PIN_PATTERN = new RegExp(`^\\d{${String(PIN_LENGTH)}}$`);
+
+/**
+ * Passcode policy: a 4-digit numeric PIN.
  *
  * Weak PINs (all identical digits, consecutive ascending/descending runs) are rejected.
  * Argon2id parameters are NOT part of this policy; measure them with measureKdf().
@@ -1072,13 +1080,13 @@ export function evaluatePasscodeStrength(
 ): PasscodePolicy {
   const unprotectedByDeviceSecret = !hasDeviceSecretWrap;
 
-  if (!/^\d{6}$/.test(passcode)) {
+  if (!PIN_PATTERN.test(passcode)) {
     return {
       ok: false,
-      error: 'Enter a 6-digit PIN',
+      error: `Enter a ${String(PIN_LENGTH)}-digit PIN`,
       unprotectedByDeviceSecret,
       kind: 'pin',
-      minLength: 6,
+      minLength: PIN_LENGTH,
     };
   }
   if (isWeakPin(passcode)) {
@@ -1087,10 +1095,10 @@ export function evaluatePasscodeStrength(
       error: 'PIN is too easy to guess (avoid repeated or sequential digits)',
       unprotectedByDeviceSecret,
       kind: 'pin',
-      minLength: 6,
+      minLength: PIN_LENGTH,
     };
   }
-  return { ok: true, unprotectedByDeviceSecret, kind: 'pin', minLength: 6 };
+  return { ok: true, unprotectedByDeviceSecret, kind: 'pin', minLength: PIN_LENGTH };
 }
 
 // ---------------------------------------------------------------------------

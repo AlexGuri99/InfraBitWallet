@@ -6,7 +6,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 const EVM_RECIPIENT = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 const USDC_ETH = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const USDT_ETH = '0xdac17f958d2ee523a2206206994597c13d831ec7';
@@ -285,13 +285,8 @@ async function importTonNative(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Import a wallet' }).click();
   await page.getByRole('button', { name: /Secret Words/ }).click();
-  await page.getByLabel('Word 1', { exact: true }).evaluate((element, text) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', text);
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-  }, phrase);
+  await page.getByLabel('Enter your Secret Recovery Phrase').fill(phrase);
+  await expect(page.getByTestId('import-word-count')).toHaveText('24 / 12 or 24 words');
   await page.getByRole('button', { name: 'Continue' }).click();
   if (
     await page
@@ -305,7 +300,8 @@ async function importTonNative(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill(PASS);
   await page.getByLabel('Confirm PIN').fill(PASS);
   await page.getByRole('button', { name: 'Import' }).click();
-  await expect(page.getByTestId('hero-balance')).toBeVisible();
+  // Argon2id sealing is CPU-bound; allow extra time when the suite runs in parallel.
+  await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 20_000 });
 }
 
 test.describe('EVM networks', () => {

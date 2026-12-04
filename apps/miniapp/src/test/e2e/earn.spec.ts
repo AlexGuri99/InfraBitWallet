@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page, type Route } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 
 const POOL_RAW = '0:a45b17f28409229b78360e3290420f13e4fe20f90d7e2bf8c4ac6703259e22fa';
 const TS_TON_MASTER = '0:bdf3fa8098d129b54b4f73b5bac5d1e1fd91eb054169c3916dfc8ccd536d1000';
@@ -156,7 +156,8 @@ async function createWallet(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill(PASS);
   await page.getByLabel('Confirm PIN').fill(PASS);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toHaveText('$15.00');
+  // Argon2id sealing + the first portfolio fetch are slow under parallel workers.
+  await expect(page.getByTestId('hero-balance')).toHaveText('$15.00', { timeout: 20_000 });
 }
 
 function collectCspViolations(page: Page): string[] {

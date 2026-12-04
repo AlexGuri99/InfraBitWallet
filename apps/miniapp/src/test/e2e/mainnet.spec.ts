@@ -7,7 +7,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 
 type Network = 'mainnet' | 'testnet';
 

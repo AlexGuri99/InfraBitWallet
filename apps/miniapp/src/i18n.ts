@@ -28,9 +28,9 @@ const en = {
   'onboarding.continue': 'I understand, continue',
   'step.of': 'Step {current} of {total}',
   'passcode.title': 'Set a passcode',
-  'passcode.requirements.device': 'Enter a 6-digit PIN (avoid simple patterns like 0000 or 1234).',
+  'passcode.requirements.device': 'Enter a 4-digit PIN (avoid simple patterns like 0000 or 1234).',
   'passcode.requirements.noDevice':
-    'Enter a 6-digit PIN (avoid simple patterns like 0000 or 1234).',
+    'Enter a 4-digit PIN (avoid simple patterns like 0000 or 1234).',
   'passcode.requirements.offline':
     'No device secret is available here, so the vault can be attacked offline if its data is copied.',
   'passcode.show': 'Show',
@@ -79,7 +79,16 @@ const en = {
   'import.words24': '24 words',
   'import.words12': '12 words',
   'import.continue': 'Continue',
-  'import.pasteHint': 'Tip: paste the whole phrase into any box to fill all words.',
+  'import.subtitle': 'Enter your Secret Recovery Phrase',
+  'import.subtitleHint':
+    'Your recovery phrase is 12 or 24 words, usually separated by single spaces.',
+  'import.placeholder': 'Add a space between each word and make sure no one is watching.',
+  'import.paste': 'Paste',
+  'import.pasteBlocked':
+    'Clipboard access was blocked. Paste the phrase with a long-press in the box instead.',
+  'import.pasteEmpty': 'The clipboard is empty.',
+  'import.wordCount': 'Enter exactly 12 or 24 words.',
+  'import.wordsBadge': '{count} / 12 or 24 words',
   'import.advanced': 'Advanced',
   'import.forceTon': 'Force TON-native format (TON-only wallets)',
   'import.invalidWord': 'Not a word from the BIP-39 list',

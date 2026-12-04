@@ -8,7 +8,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 
 function wordLocator(page: Page) {
   return page.locator('[data-role="word"]');
@@ -50,13 +50,8 @@ async function finishCreate(page: Page): Promise<void> {
 }
 
 async function pastePhrase(page: Page, phrase: string): Promise<void> {
-  await page.getByLabel('Word 1', { exact: true }).evaluate((element, text) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', text);
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-  }, phrase);
+  // Single MetaMask-style textarea: the phrase is typed (or long-pressed pasted) into one box.
+  await page.getByLabel('Enter your Secret Recovery Phrase').fill(phrase);
 }
 
 const PORTFOLIO = {
@@ -317,18 +312,18 @@ test.describe('onboarding and unlock', () => {
     expect(dump.values).toContain('accountType');
   });
 
-  test('import: 12-word grid via smart paste, then passcode', async ({ page }) => {
+  test('import: single recovery-phrase textarea, then passcode', async ({ page }) => {
     await mockTonApi(page);
     await page.goto('/');
     await page.getByRole('button', { name: 'Import a wallet' }).click();
     await page.getByRole('button', { name: /Secret Words/ }).click();
-    await expect(page.getByLabel(/^Word \d+$/)).toHaveCount(24);
-    await page.getByRole('button', { name: '12 words' }).click();
-    await expect(page.getByLabel(/^Word \d+$/)).toHaveCount(12);
+    const phrase = page.getByLabel('Enter your Secret Recovery Phrase');
+    await expect(phrase).toBeVisible();
+    await expect(page.getByTestId('import-word-count')).toHaveText('0 / 12 or 24 words');
 
     await pastePhrase(page, 'test test test test test test test test test test test junk');
-    await expect(page.getByLabel('Word 12', { exact: true })).toHaveValue('junk');
-    await expect(page.getByLabel('Word 1', { exact: true })).toHaveValue('test');
+    await expect(phrase).toHaveValue('test test test test test test test test test test test junk');
+    await expect(page.getByTestId('import-word-count')).toHaveText('12 / 12 or 24 words');
 
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { name: 'Set a passcode' })).toBeVisible();
@@ -402,7 +397,8 @@ test.describe('onboarding and unlock', () => {
     await page.getByRole('button', { name: 'Import a wallet' }).click();
     await page.getByRole('button', { name: /Secret Words/ }).click();
     await pastePhrase(page, tonPhrase);
-    await expect(page.getByLabel('Word 24', { exact: true })).toHaveValue('solution');
+    await expect(page.getByLabel('Enter your Secret Recovery Phrase')).toHaveValue(tonPhrase);
+    await expect(page.getByTestId('import-word-count')).toHaveText('24 / 12 or 24 words');
     await page.getByRole('button', { name: 'Continue' }).click();
 
     // If the phrase happens to be valid BIP-39 too, choose the TON-only reading.

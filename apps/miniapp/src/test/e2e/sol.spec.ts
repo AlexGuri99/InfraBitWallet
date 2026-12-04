@@ -5,7 +5,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { base58 } from '@scure/base';
 
-const PASS = '258036';
+const PASS = '2580';
 const SOL_RECIPIENT = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
@@ -251,13 +251,7 @@ async function importTonNative(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Import a wallet' }).click();
   await page.getByRole('button', { name: /Secret Words/ }).click();
-  await page.getByLabel('Word 1', { exact: true }).evaluate((element, text) => {
-    const data = new DataTransfer();
-    data.setData('text/plain', text);
-    element.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-  }, phrase);
+  await page.getByLabel('Enter your Secret Recovery Phrase').fill(phrase);
   await page.getByRole('button', { name: 'Continue' }).click();
   if (
     await page

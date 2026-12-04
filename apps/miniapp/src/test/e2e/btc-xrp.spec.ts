@@ -4,7 +4,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 const BTC_RECIPIENT = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
 const XRP_RECIPIENT = 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe';
 const USDC_ETH = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';

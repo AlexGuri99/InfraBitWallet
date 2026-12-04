@@ -221,8 +221,11 @@ Defined in `apps/miniapp/src/index.css` and applied through the shared primitive
 
 - **Welcome**: theme switcher orb top-right; `256×220` floating glossy illustration (ambient Citron glow, levitating frosted wallet card with the InfraBit mark, floating BTC and SOL coins, `animate-float-card`); `InfraBitWallet` h1 with `More about InfraBitWallet ›`; a **3-slide swipeable carousel** (`Your keys, your coins` / `Self-custody first` / `Instant exchanges`) with expanding pill indicators (`w-7` active / `w-2` idle); Telegram local-data warning panel (`.glass-panel`); "we will never ask" reminder and legal links; pinned `.btn-primary-gloss` `Create a wallet` and `.btn-secondary-glass` `Import a wallet`.
 - **Import sheet** (`.glass-sheet`): **Secret Words** (12/24-word restore) and **View Any Address** (read-only, "Coming soon").
-- **Create Wallet (2 steps)**: recovery phrase grid with tap-to-reveal, auto-hide on blur/visibility change, explicit **Copy phrase** (TAB-separated, 60s clipboard clear), acknowledgement checkbox → 6-digit PIN sealing the vault.
-- **Import Wallet (2 steps)**: method sheet → 12/24-word grid with smart paste and `bip39-multichain` / `ton-native-only` auto-detection → PIN.
+- **Create Wallet (2 steps)**: recovery phrase grid with tap-to-reveal, auto-hide on blur/visibility change, explicit **Copy phrase** (TAB-separated, 60s clipboard clear), acknowledgement checkbox → **4-digit PIN** sealing the vault.
+- **Import Wallet (2 steps)** — MetaMask-style single box:
+  1. **Recovery phrase**: the method sheet opens one frosted-glass `<textarea>` (`rows={4}`, `autoComplete/autoCorrect/autoCapitalize` off, `spellCheck` off, text selectable on iOS) labelled **Enter your Secret Recovery Phrase**, with the hint that a phrase is 12 or 24 words, the placeholder _"Add a space between each word and make sure no one is watching."_, a right-aligned **Paste** action (`navigator.clipboard.readText()` with an explicit hint when the WebView blocks it) and a live **`X / 12 or 24 words`** counter. Input is normalized (`trim().toLowerCase().split(/\s+/).join(' ')`) before BIP-39 validation, then `bip39-multichain` / `ton-native-only` auto-detection.
+  2. **4-digit PIN** sealing the vault.
+- **PIN standard**: exactly **4 digits** (`PIN_LENGTH = 4` in `@onezerowallet/crypto-vault`) for every newly created, imported, added or re-keyed wallet; weak patterns (all-same, ascending/descending runs) are rejected. Unlock accepts the length the vault was sealed with, so wallets created under the earlier 6-digit policy still open; Change PIN keeps a 6-digit-aware "old PIN" field but requires 4 digits for the new one.
 
 ### 7.3 Trade / Exchange
 

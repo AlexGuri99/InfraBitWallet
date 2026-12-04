@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 const PAYIN = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
 const TX_HASH = `0x${'ab'.repeat(32)}`;
 

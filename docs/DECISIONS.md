@@ -1222,3 +1222,20 @@ as in PR 5.
   "Earn" so it never collides with the Quick-Action `Earn` button in role queries.
 - **No demo affordances.** The onboarding carousel has no "Skip" bypass, and Market/Assistant stay
   honest "Coming soon" shells.
+
+## Decision: 4-digit PIN standard + single-box recovery-phrase import (2026-12-04)
+
+**Status:** Accepted
+
+- **PIN length.** `PIN_LENGTH = 4` is exported from `@onezerowallet/crypto-vault` and enforced by
+  `evaluatePasscodeStrength` for create, import, add-wallet and change-passcode. Weak 4-digit
+  patterns (all-same, ascending/descending) stay rejected. Unlock never applies the creation
+  policy, so vaults sealed earlier with a 6-digit PIN still unlock (the unlock field accepts up to
+  6 digits; Change PIN keeps a 6-digit-aware old-PIN field). This trades some brute-force cost for
+  the shorter-PIN product standard; Argon2id + exponential backoff remain the primary defence, and
+  the risk is documented in `docs/THREAT_MODEL.md`'s offline-attack path.
+- **Import UX.** The 12/24 numbered word grid was replaced by one MetaMask-style `<textarea>`:
+  normalized whitespace/case before BIP-39 validation, a live `X / 12 or 24 words` counter, and a
+  clipboard **Paste** button that surfaces a hint when the WebView denies `readText()`.
+- **Tests.** Unit and Playwright specs now type 4-digit PINs (`2580`) and drive the textarea
+  (`Enter your Secret Recovery Phrase`) instead of per-word boxes.
