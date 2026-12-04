@@ -248,7 +248,7 @@ describe('createCrossSwapOrder', () => {
       return Promise.resolve(
         response({
           id: 'order-1',
-          payinAddress: '0xdeposit',
+          payinAddress: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
           payinExtraId: 'memo-7',
           status: 'new',
         }),
@@ -266,10 +266,46 @@ describe('createCrossSwapOrder', () => {
     expect(order).toMatchObject({
       provider: 'changenow',
       id: 'order-1',
-      payinAddress: '0xdeposit',
+      payinAddress: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
       payinExtraId: 'memo-7',
       status: 'new',
     });
+  });
+
+  it('rejects a payout address from the wrong chain family', async () => {
+    const fetchImpl = vi.fn();
+    await expect(
+      createCrossSwapOrder(
+        {
+          fromAsset: 'evm:base:native',
+          toAsset: 'xrp:native',
+          fromAmountRaw: '10000000000000000',
+          // A valid EVM address can never be an XRP payout.
+          payoutAddress: '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed',
+        },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_request', reason: 'invalid_payout_address' });
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+
+  it('fails closed when the provider returns a deposit address for the wrong chain', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(
+        response({ id: 'order-2', payinAddress: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh' }),
+      ),
+    );
+    await expect(
+      createCrossSwapOrder(
+        {
+          fromAsset: 'evm:base:native',
+          toAsset: 'xrp:native',
+          fromAmountRaw: '10000000000000000',
+          payoutAddress: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe',
+        },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'swap_unavailable', reason: 'invalid_payin_address' });
   });
 
   it('rejects unsafe payout addresses before any provider call', async () => {

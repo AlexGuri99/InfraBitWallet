@@ -83,7 +83,8 @@ const SWAP_QUOTE = {
   offerJettonWalletAddress: null,
   askJettonWalletAddress: SWAP_JETTON_WALLET,
   gas: { gasBudget: '1310000000', forwardGas: '100000000', estimatedGasConsumption: '120000000' },
-  quotedAt: 0,
+  // A live quote timestamp: the UI refuses to sign quotes older than 30 seconds.
+  quotedAt: Date.now(),
 };
 
 const STAKING_INFO = {
@@ -321,7 +322,8 @@ test.describe('design system', () => {
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
-    await expect(page.getByTestId('hero-balance')).toBeVisible();
+    // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+    await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
   });
 
   test('Trade runs a mocked live swap in both themes; Earn shows live metrics', async ({

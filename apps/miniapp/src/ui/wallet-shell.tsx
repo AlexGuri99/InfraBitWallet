@@ -229,6 +229,7 @@ function WalletShellContent({
   const [stakingApy, setStakingApy] = useState<number | null>(null);
   const pendingAtRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!tonConfig.stakingEnabled) {
@@ -259,11 +260,17 @@ function WalletShellContent({
    * keeps the current data on screen instead of flashing the loading state.
    */
   const refresh = useCallback(
-    async (only?: 'ton'): Promise<void> => {
+    async (only?: 'ton', origin: 'manual' | 'poll' = 'manual'): Promise<void> => {
       if (!tonAddress) return;
-      abortRef.current?.abort();
+      // Background polls use their own controller so they can never cancel a manual refresh.
       const controller = new AbortController();
-      abortRef.current = controller;
+      if (origin === 'manual') {
+        abortRef.current?.abort();
+        abortRef.current = controller;
+      } else {
+        pollAbortRef.current?.abort();
+        pollAbortRef.current = controller;
+      }
       if (only === undefined) {
         setPortfolio({ state: 'loading' });
         setActivity({ state: 'loading' });
@@ -383,14 +390,31 @@ function WalletShellContent({
     void refresh();
     return () => {
       abortRef.current?.abort();
+      pollAbortRef.current?.abort();
     };
   }, [refresh]);
+
+  // Wallet switch: the active addresses change before the new data arrives. Drop every
+  // per-wallet row synchronously so another wallet's activity or pending row never flashes.
+  const walletIdentity = `${tonAddress}|${evmAddress ?? ''}|${solAddress ?? ''}|${btcAddress ?? ''}|${xrpAddress ?? ''}`;
+  const walletIdentityRef = useRef(walletIdentity);
+  useEffect(() => {
+    if (walletIdentityRef.current === walletIdentity) return;
+    walletIdentityRef.current = walletIdentity;
+    setPending(null);
+    setActivity({ state: 'loading' });
+    setEvmActivity([]);
+    setSolActivity([]);
+    setBtcActivity([]);
+    setXrpActivity([]);
+    void refresh();
+  }, [walletIdentity, refresh]);
 
   // Keep the optimistic row until the chain actually reports it: a seqno bump or an unrelated
   // new activity row is NOT proof of confirmation. Matching is by hash first, then by
   // timestamp + asset/direction for providers that report a different hash shape.
   useEffect(() => {
-    if (!pending || pending.status !== 'pending') return;
+    if (!pending) return;
     if (activity.state !== 'ready') return;
     const confirmed = activity.value.some((item) => matchesPending(pending, item));
     if (confirmed) setPending(null);
@@ -416,8 +440,10 @@ function WalletShellContent({
     };
   }, [pending]);
 
-  // Bounded backoff poll (4s → 8s → 12s, max 20 ticks) that touches ONLY the pending chain.
-  usePendingPoll(pending, refresh);
+  // Bounded backoff poll (4s → 8s → 12s, max 20 ticks) that touches ONLY the pending chain and
+  // never aborts a manual refresh.
+  const refreshPending = useCallback((only?: 'ton') => refresh(only ?? 'ton', 'poll'), [refresh]);
+  usePendingPoll(pending, refreshPending);
 
   const portfolioReady = portfolio.state === 'ready' ? portfolio.value : null;
   const evmPortfolioReady = evmPortfolio?.state === 'ready' ? evmPortfolio.value : null;

@@ -197,8 +197,16 @@ describe('CrossChainTradeScreen', () => {
     expect(screen.getByText(/5 XRP/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Confirm swap' }));
-    expect(await screen.findByText('Swap submitted')).toBeInTheDocument();
+    // The deposit address is only known after order creation, so it gets its own review step.
+    expect(await screen.findByRole('heading', { name: 'Send deposit' })).toBeInTheDocument();
+    expect(screen.getByTestId('payin-address')).toHaveTextContent(
+      info.evm?.address ?? 'missing-evm-address',
+    );
     expect(create).toHaveBeenCalledTimes(1);
+    expect(broadcast).toHaveBeenCalledTimes(0);
+
+    await user.click(screen.getByRole('button', { name: /^Send 0\.001 ETH$/ }));
+    expect(await screen.findByText('Swap submitted')).toBeInTheDocument();
     expect(broadcast).toHaveBeenCalledTimes(1);
     const [orderArg] = create.mock.calls[0] as unknown as [{ payoutAddress: string }];
     expect(orderArg.payoutAddress).toBe(info.xrp?.address);
@@ -259,6 +267,83 @@ describe('CrossChainTradeScreen', () => {
   });
 });
 
+describe('cross-chain deposit safeguards', () => {
+  it('refuses an order whose deposit amount differs from the reviewed quote', async () => {
+    const user = userEvent.setup();
+    const manager = await unlocked();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('missing info');
+    const noApi = {
+      getPortfolio: () => Promise.reject(new Error('no')),
+      getActivity: () => Promise.resolve([]),
+      estimateFee: () => Promise.reject(new Error('no')),
+      broadcast: () => Promise.reject(new Error('no')),
+    };
+    const quote = () =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        fromAsset: { id: 'evm:base:native', symbol: 'ETH', decimals: 18 },
+        toAsset: { id: 'xrp:native', symbol: 'XRP', decimals: 6 },
+        fromAmountRaw: '1000000000000000',
+        toAmountRaw: '5000000',
+        toAmount: '5',
+        minAmountRaw: '100000000000',
+        rate: 5000,
+        estimatedTimeSeconds: 600,
+        networkFeeRaw: '0',
+        updatedAt: 1,
+      });
+    const create = () =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        id: 'order-x',
+        fromAsset: { id: 'evm:base:native', symbol: 'ETH', decimals: 18 },
+        toAsset: { id: 'xrp:native', symbol: 'XRP', decimals: 6 },
+        // Provider changed the amount: must be refused before any transfer.
+        fromAmountRaw: '999000000000000',
+        payinAddress: info.evm?.address ?? '',
+        payinExtraId: null,
+        payoutAddress: info.xrp?.address ?? '',
+        status: 'new',
+        createdAt: 1,
+      });
+    const broadcast = vi.fn(() => Promise.reject(new Error('must not broadcast')));
+    renderWithProviders(
+      <CrossChainTradeScreen
+        manager={manager}
+        info={info}
+        network="testnet"
+        assets={assets(info)}
+        tonApi={tonApi()}
+        evmApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast,
+        }}
+        solApi={noApi}
+        btcApi={noApi}
+        xrpApi={noApi}
+        swapApi={{ quote, create }}
+        signingDisabled={false}
+        onTonPair={() => {}}
+        onBack={() => {}}
+      />,
+    );
+    await user.selectOptions(screen.getByTestId('xc-from'), 'evm:base:native');
+    await user.selectOptions(screen.getByTestId('xc-to'), 'xrp:native');
+    await user.type(screen.getByTestId('xc-amount'), '0.001');
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+    await screen.findByRole('heading', { name: 'Review swap' });
+    await user.click(screen.getByRole('button', { name: 'Confirm swap' }));
+    expect(
+      await screen.findByText(/The swap provider changed the deposit amount/),
+    ).toBeInTheDocument();
+    expect(broadcast).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Send deposit' })).not.toBeInTheDocument();
+  });
+});
+
 describe('cross-chain quote error copy', () => {
   async function renderWithQuoteError(error: Error): Promise<void> {
     const manager = await unlocked();
@@ -314,6 +399,16 @@ describe('cross-chain quote error copy', () => {
     await renderWithQuoteError(new CrossSwapApiError('amount_too_small'));
     await quote();
     expect(await screen.findByText('Amount is below the cross-chain minimum.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use min' })).not.toBeInTheDocument();
+  });
+
+  it('never applies a provider minimum that is not a usable decimal', async () => {
+    await renderWithQuoteError(
+      new CrossSwapApiError('amount_too_small', 'amount_too_small', { minAmount: '1,5' }),
+    );
+    await quote();
+    expect(await screen.findByText('Minimum swap amount is ~1,5 ETH.')).toBeInTheDocument();
+    // The chip only appears for a positive decimal in the source asset's precision.
     expect(screen.queryByRole('button', { name: 'Use min' })).not.toBeInTheDocument();
   });
 

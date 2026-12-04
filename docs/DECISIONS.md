@@ -1283,3 +1283,25 @@ as in PR 5.
   / `storage_error`, never a silent downgrade), and failed unlocks now carry an in-memory backoff
   floor (`MIN_BACKOFF_MS = 2 s`, per storage instance) that clearing the persisted counter cannot
   reset within the same page.
+
+## Decision: Medium/Low UX & safety hardening from the audit (2026-12-04)
+
+**Status:** Accepted
+
+- **M3 — error boundary.** `ui/ErrorBoundary.tsx` wraps the app in `main.tsx`: a render crash shows a
+  fixed recovery screen (never the raw error, never a blank page) with Reload; it never touches the
+  session, so the vault stays sealed.
+- **M4/M5 — address formats.** Payout and provider `payinAddress` are validated per chain family on
+  the server (`services/api/src/swap/address.ts`, fail closed: `invalid_payout_address` /
+  `invalid_payin_address`) and again in the client before sending. The provider deposit address is
+  shown in full (monospace, copyable) on a dedicated **Send deposit** step, and the order amount
+  must equal the reviewed quote or nothing is sent.
+- **M6 — desktop lock.** Outside Telegram, a hidden tab locks the vault after
+  `DESKTOP_BACKGROUND_LOCK_MS` (30 s); Telegram's lifecycle hook still locks immediately.
+- **M8 — quote freshness.** STON swaps refuse to sign a quote older than `QUOTE_MAX_AGE_MS` (30 s)
+  and send the user back to refresh it.
+- **M9 — provider amounts.** `minAmount`/`maxAmount` are parsed with `parseProviderAmount` against
+  the source asset's precision; the "Use min" chip only appears for a usable positive decimal.
+- **L3/L4/L5 — activity polish.** Background polls use their own AbortController (a manual refresh
+  is never cancelled), an expired "Failed" row can still be superseded by the on-chain match, and
+  the activity/pending lists reset synchronously when the active wallet changes.

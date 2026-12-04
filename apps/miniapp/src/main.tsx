@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/jetbrains-mono';
 import { App } from './App';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { TelegramProvider } from './telegram/TelegramProvider';
 import { VaultProvider } from './vault/context';
 import './index.css';
@@ -23,10 +24,13 @@ if (!root) throw new Error('Root element not found');
 
 createRoot(root).render(
   <StrictMode>
-    <TelegramProvider>
-      <VaultProvider>
-        <App />
-      </VaultProvider>
-    </TelegramProvider>
+    {/* Outermost boundary: a render crash shows a recovery screen instead of a blank page. */}
+    <ErrorBoundary>
+      <TelegramProvider>
+        <VaultProvider>
+          <App />
+        </VaultProvider>
+      </TelegramProvider>
+    </ErrorBoundary>
   </StrictMode>,
 );

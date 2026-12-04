@@ -80,6 +80,9 @@ function LoadingScreen() {
   );
 }
 
+/** Grace period before a hidden browser tab (outside Telegram) locks the vault. */
+export const DESKTOP_BACKGROUND_LOCK_MS = 30_000;
+
 export function App() {
   const { manager, biometry } = useVault();
   const { webApp } = useTelegram();
@@ -142,6 +145,31 @@ export function App() {
       document.removeEventListener('visibilitychange', onHidden);
     };
   }, [screen]);
+
+  // Outside Telegram (desktop/web) a hidden tab locks the vault after a short grace period, so
+  // switching apps does not leave an unlocked wallet on screen. Inside Telegram the lifecycle
+  // hook below locks immediately instead.
+  useEffect(() => {
+    if (webApp !== null) return undefined;
+    let timer: number | undefined;
+    const onVisibility = (): void => {
+      if (document.hidden) {
+        timer = window.setTimeout(() => {
+          manager.lock();
+          secretHolder.clear();
+          setScreen('unlock');
+        }, DESKTOP_BACKGROUND_LOCK_MS);
+      } else if (timer !== undefined) {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [manager, webApp]);
 
   // Telegram backgrounding locks immediately.
   useEffect(() => {

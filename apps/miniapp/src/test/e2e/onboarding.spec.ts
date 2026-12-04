@@ -46,7 +46,8 @@ async function finishCreate(page: Page): Promise<void> {
   await page.getByLabel('Confirm PIN').fill(PASS);
   await expect(page.getByRole('status')).toHaveText(/Requirements met/);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toBeVisible();
+  // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+  await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
 }
 
 async function pastePhrase(page: Page, phrase: string): Promise<void> {
@@ -243,7 +244,8 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await page.getByLabel('PIN', { exact: true }).fill(PASS);
     await page.getByRole('button', { name: 'Unlock' }).click();
-    await expect(page.getByTestId('hero-balance')).toBeVisible();
+    // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+    await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
   });
 
   test('queries the exact testnet address displayed in the Receive sheet', async ({ page }) => {
@@ -331,7 +333,8 @@ test.describe('onboarding and unlock', () => {
     await page.getByLabel('Confirm PIN').fill(PASS);
     await page.getByRole('button', { name: 'Import' }).click();
 
-    await expect(page.getByTestId('hero-balance')).toBeVisible();
+    // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+    await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Deposit' }).click();
     await expect(page.getByTestId('address-TON')).toHaveText(/^0Q/);
     await expect(page.getByTestId('address-EVM')).toHaveCount(0);
@@ -415,7 +418,8 @@ test.describe('onboarding and unlock', () => {
     await page.getByLabel('Confirm PIN').fill(PASS);
     await page.getByRole('button', { name: 'Import' }).click();
 
-    await expect(page.getByTestId('hero-balance')).toBeVisible();
+    // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+    await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('asset-TON')).toBeVisible();
     await expect(page.getByTestId('asset-USDT')).toBeVisible();
     await expect(page.getByTestId('asset-TRX')).toHaveCount(0);

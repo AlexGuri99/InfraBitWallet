@@ -311,7 +311,8 @@ async function createWallet(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill(PASS);
   await page.getByLabel('Confirm PIN').fill(PASS);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toBeVisible();
+  // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+  await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
 }
 
 test.describe('cross-chain Trade', () => {
@@ -341,6 +342,10 @@ test.describe('cross-chain Trade', () => {
     await expect(page.getByText(/5 XRP/).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Confirm swap' }).click();
+    // Order created → the full deposit address is shown before anything is sent.
+    await expect(page.getByRole('heading', { name: 'Send deposit' })).toBeVisible();
+    await expect(page.getByTestId('payin-address')).toHaveText(PAYIN);
+    await page.getByRole('button', { name: /^Send 0\.001 ETH$/ }).click();
     await expect(page.getByText('Swap submitted')).toBeVisible();
     await expect(page.getByText('order-e2e')).toBeVisible();
     await expect(page.getByText(TX_HASH)).toBeVisible();

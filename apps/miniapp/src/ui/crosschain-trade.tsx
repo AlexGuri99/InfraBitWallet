@@ -32,6 +32,7 @@ import type { BtcApi } from '../btc/api';
 import type { XrpApi } from '../xrp/api';
 import { activeTonAddress } from './network';
 import { sanitizeDecimal } from './amount-input';
+import { isValidAddressForChain, parseProviderAmount } from '../swap/validate';
 import { Button, Card, ErrorText, Notice, PhoneFrame, ScreenHeader, TokenAvatar } from './common';
 import { useToast } from './toast';
 
@@ -193,7 +194,7 @@ export function CrossChainTradeScreen({
   // Provider minimum (source major units) for the actionable "Use min" chip.
   const [errorMin, setErrorMin] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
+  const [step, setStep] = useState<'form' | 'review' | 'deposit' | 'done'>('form');
   const [order, setOrder] = useState<CrossSwapOrderApi | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
 
@@ -223,8 +224,19 @@ export function CrossChainTradeScreen({
 
   /** Apply a provider minimum to the amount input (or the parent's controlled amount). */
   const applyMinAmount = (value: string): void => {
-    if (onUseMin) onUseMin(value);
-    else setAmount(value);
+    const symbol = from?.symbol ?? '';
+    const decimals = from?.decimals ?? 0;
+    // Provider strings are never trusted as input values: they must parse as a positive decimal
+    // in the source asset's precision.
+    const raw = parseProviderAmount(value, decimals);
+    if (raw === null) {
+      setError(`The provider minimum for ${symbol} is not a usable amount. Try a larger amount.`);
+      setErrorMin(null);
+      return;
+    }
+    const normalized = formatUnits(BigInt(raw), decimals);
+    if (onUseMin) onUseMin(normalized);
+    else setAmount(normalized);
     clearError();
   };
 
@@ -457,6 +469,11 @@ export function CrossChainTradeScreen({
       setErrorMin(null);
       return;
     }
+    if (!isValidAddressForChain(to.chain, to.address)) {
+      setError(`Your ${to.symbol} address does not look valid for this network. Nothing was sent.`);
+      setErrorMin(null);
+      return;
+    }
     setBusy(true);
     clearError();
     try {
@@ -466,8 +483,44 @@ export function CrossChainTradeScreen({
         fromAmountRaw: quote.fromAmountRaw,
         payoutAddress: to.address,
       });
+      // Fail closed on a provider deposit address that does not match the source chain, or an
+      // order amount that differs from the quote we reviewed.
+      if (!isValidAddressForChain(from.chain, created.payinAddress)) {
+        setError('The swap provider returned an invalid deposit address. Nothing was sent.');
+        return;
+      }
+      if (created.fromAmountRaw !== quote.fromAmountRaw) {
+        setError('The swap provider changed the deposit amount. Nothing was sent.');
+        return;
+      }
       setOrder(created);
-      const hash = await executeSourceTransfer(from, quote.fromAmountRaw, created);
+      // The deposit address is only known once the provider creates the order, so the final
+      // human check happens on its own step with the FULL address before anything is sent.
+      setStep('deposit');
+    } catch (caught) {
+      const copy = describeSwapError(caught, from.symbol);
+      setError(copy.text);
+      setErrorMin(copy.minAmount);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Second, explicit confirmation: send the source amount to the reviewed deposit address. */
+  const sendDeposit = async (): Promise<void> => {
+    if (!from || !quote || !order || busy) return;
+    if (!isValidAddressForChain(from.chain, order.payinAddress)) {
+      setError('The swap provider returned an invalid deposit address. Nothing was sent.');
+      return;
+    }
+    if (order.fromAmountRaw !== quote.fromAmountRaw) {
+      setError('The swap provider changed the deposit amount. Nothing was sent.');
+      return;
+    }
+    setBusy(true);
+    clearError();
+    try {
+      const hash = await executeSourceTransfer(from, quote.fromAmountRaw, order);
       setTxHash(hash);
       setStep('done');
       toast.show('Swap order created');
@@ -479,6 +532,90 @@ export function CrossChainTradeScreen({
       setBusy(false);
     }
   };
+
+  const copyDepositAddress = async (address: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.show('Deposit address copied');
+    } catch {
+      toast.show('Copy failed');
+    }
+  };
+
+  if (step === 'deposit' && order && quote && from && to) {
+    const sendAmount = formatUnits(BigInt(quote.fromAmountRaw), from.decimals);
+    return (
+      <PhoneFrame embedded={embedded}>
+        <ScreenHeader
+          title="Send deposit"
+          onBack={() => {
+            setStep('review');
+          }}
+        />
+        <main className={`flex flex-col gap-4 px-4 pb-10 ${embedded ? '' : 'flex-1'}`}>
+          <Card className="flex flex-col gap-3 p-4 text-[13px]">
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">You send</span>
+              <span className="tabular font-semibold text-ink">
+                {sendAmount} {from.symbol}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-ink-2">Deposit address ({from.chain})</span>
+              <code
+                data-testid="payin-address"
+                className="break-all rounded-xl bg-surface-secondary px-3 py-2 font-mono text-[12px] text-ink"
+              >
+                {order.payinAddress}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  void copyDepositAddress(order.payinAddress);
+                }}
+                className="pressable glass-pill self-start rounded-full px-3 py-1 text-[12px] font-semibold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+              >
+                Copy address
+              </button>
+            </div>
+            {order.payinExtraId !== null ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-ink-2">Memo / tag</span>
+                <code className="break-all font-mono text-[12px] text-ink">
+                  {order.payinExtraId}
+                </code>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between">
+              <span className="text-ink-2">You receive (est.)</span>
+              <span className="tabular font-semibold text-positive">
+                {quote.toAmount} {to.symbol}
+              </span>
+            </div>
+          </Card>
+          <Notice tone="warning">
+            Send exactly {sendAmount} {from.symbol} to this address from the wallet paying for the
+            swap. Any other amount or asset can be lost.
+          </Notice>
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <div className={`flex flex-col gap-2.5 pt-2 ${embedded ? '' : 'mt-auto'}`}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setStep('review');
+              }}
+              disabled={busy}
+            >
+              Back
+            </Button>
+            <Button onClick={() => void sendDeposit()} disabled={busy}>
+              {busy ? 'Working…' : `Send ${sendAmount} ${from.symbol}`}
+            </Button>
+          </div>
+        </main>
+      </PhoneFrame>
+    );
+  }
 
   if (step === 'done' && order && txHash) {
     return (
@@ -574,7 +711,7 @@ export function CrossChainTradeScreen({
           {error ? (
             <div className="flex flex-col items-start gap-2">
               <ErrorText>{error}</ErrorText>
-              {errorMin !== null ? (
+              {errorMin !== null && parseProviderAmount(errorMin, from.decimals) !== null ? (
                 <button
                   type="button"
                   data-testid="use-min"
@@ -701,7 +838,9 @@ export function CrossChainTradeScreen({
         {error ? (
           <div className="flex flex-col items-start gap-2">
             <ErrorText>{error}</ErrorText>
-            {errorMin !== null && from ? (
+            {errorMin !== null &&
+            from !== undefined &&
+            parseProviderAmount(errorMin, from.decimals) !== null ? (
               <button
                 type="button"
                 data-testid="use-min"

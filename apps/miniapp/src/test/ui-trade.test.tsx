@@ -107,7 +107,8 @@ const QUOTE: SwapQuotePayload = {
   offerJettonWalletAddress: null,
   askJettonWalletAddress: JETTON_WALLET,
   gas: { gasBudget: '1310000000', forwardGas: '100000000', estimatedGasConsumption: '120000000' },
-  quotedAt: 0,
+  // Fresh by default: the confirm path refuses quotes older than 30 seconds.
+  quotedAt: Date.now(),
 };
 
 function apiWith(
@@ -198,6 +199,25 @@ describe('Trade (live swap)', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm & Swap' }));
     expect(await screen.findByRole('heading', { name: 'Swap submitted' })).toBeInTheDocument();
     expect(screen.getByText(/testnet\.tonviewer\.com\/message/)).toBeInTheDocument();
+  });
+
+  it('refuses to sign a quote older than 30 seconds and asks for a refresh', async () => {
+    const user = userEvent.setup();
+    const manager = await unlockedManager();
+    const api = apiWith({ ...QUOTE, quotedAt: Date.now() - 31_000 });
+    renderShell({ ...makeVault(), manager }, api);
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
+    });
+    await user.click(screen.getByRole('button', { name: 'Trade' }));
+    await user.type(await screen.findByTestId('trade-amount'), '1');
+    await screen.findByText('Minimum received');
+    await user.click(screen.getByRole('button', { name: 'Review swap' }));
+    await screen.findByRole('heading', { name: 'Review swap' });
+
+    await user.click(screen.getByRole('button', { name: 'Confirm & Swap' }));
+    expect(await screen.findByText(/This quote is more than 30 seconds old/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Swap submitted' })).not.toBeInTheDocument();
   });
 
   it('disables the swap when the network has no quote endpoint', async () => {

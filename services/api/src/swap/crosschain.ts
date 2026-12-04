@@ -11,6 +11,7 @@ import { formatUnits, parseUnits } from '@onezerowallet/chain-evm';
 import { cached, TTL } from '../ton/cache.js';
 import { ProviderError, fetchJson, type FetchLike } from '../ton/http.js';
 import { findSwapAsset, type SwapAssetConfig } from './assets.js';
+import { isValidAddressForChain } from './address.js';
 
 export type CrossSwapErrorCode =
   | 'invalid_request'
@@ -404,7 +405,13 @@ export async function createCrossSwapOrder(
   if (from.id === to.id) throw new CrossSwapError('invalid_request', 'same_asset');
   const amount = majorAmount(request.fromAmountRaw, from);
   const payoutAddress = request.payoutAddress.trim();
-  if (payoutAddress.length < 8 || payoutAddress.length > 200 || /[\s<>]/.test(payoutAddress)) {
+  if (
+    payoutAddress.length < 8 ||
+    payoutAddress.length > 200 ||
+    /[\s<>]/.test(payoutAddress) ||
+    // Format must match the DESTINATION chain (an EVM address can never be an XRP payout).
+    !isValidAddressForChain(to.chain, payoutAddress)
+  ) {
     throw new CrossSwapError('invalid_request', 'invalid_payout_address');
   }
 
@@ -440,6 +447,11 @@ export async function createCrossSwapOrder(
       (body && stringField(body['payinExtraId'])) ??
       (body && stringField(body['depositExtraId'])) ??
       null;
+    // The provider hands us the deposit address the user's funds go to: a malformed one for the
+    // SOURCE chain is a provider fault, so fail closed instead of showing it for payment.
+    if (!isValidAddressForChain(from.chain, payinAddress)) {
+      throw new CrossSwapError('swap_unavailable', 'invalid_payin_address');
+    }
     return {
       provider: 'changenow',
       id,

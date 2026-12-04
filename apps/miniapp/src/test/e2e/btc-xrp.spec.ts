@@ -301,7 +301,8 @@ async function createWallet(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill(PASS);
   await page.getByLabel('Confirm PIN').fill(PASS);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toBeVisible();
+  // Argon2id sealing runs on the main thread in WebKit; allow for a loaded machine.
+  await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
 }
 
 test.describe('Bitcoin and XRP', () => {

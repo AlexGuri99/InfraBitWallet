@@ -106,6 +106,9 @@ function jettonWalletFor(portfolio: TonPortfolio, asset: SwapAssetPayload): stri
     ?.jettonWalletAddress;
 }
 
+/** Quotes older than this are not signed; the user is asked to refresh. */
+export const QUOTE_MAX_AGE_MS = 30_000;
+
 export function StonTradeScreen({
   manager,
   info,
@@ -388,6 +391,13 @@ export function StonTradeScreen({
       return;
     }
     if (step.kind !== 'review' || busy) return;
+    // A quote older than QUOTE_MAX_AGE_MS may no longer reflect the pool; force a refresh rather
+    // than signing a stale minimum.
+    if (Date.now() - step.quote.quotedAt > QUOTE_MAX_AGE_MS) {
+      setStep({ kind: 'form' });
+      setError('This quote is more than 30 seconds old. Review the swap again to refresh it.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
