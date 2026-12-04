@@ -1,7 +1,7 @@
 /** E2E: Available Funds shows only positive balances and a clean empty state at zero. */
 import { test, expect, type Page } from '@playwright/test';
 
-const PASS = '258036';
+const PASS = '2580';
 
 const ZERO_TON = {
   address: '0:debd442a01d7562dfa3f37c44d9d420e39aa2ef4f9f7a402ed1e3b9c0e389287',

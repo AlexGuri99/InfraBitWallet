@@ -43,8 +43,7 @@ test.describe('accessibility', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Import a wallet' }).click();
     await page.getByRole('button', { name: /Secret Words/ }).click();
-    await expect(page.getByLabel('Word 1', { exact: true })).toBeVisible();
-    await expect(page.getByLabel(/^Word \d+$/)).toHaveCount(24);
+    await expect(page.getByLabel('Enter your Secret Recovery Phrase')).toBeVisible();
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
   });

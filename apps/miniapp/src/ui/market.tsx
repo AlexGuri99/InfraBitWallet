@@ -52,7 +52,7 @@ export function MarketScreen() {
       >
         <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Market</h1>
 
-        <div className="flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 shadow-card">
+        <div className="glass-pill flex items-center gap-2 rounded-full px-4 py-2.5">
           <SearchIcon size={17} className="text-ink-muted" />
           <input
             aria-label="Search coins"
@@ -77,7 +77,7 @@ export function MarketScreen() {
                   setCategory(value);
                 }}
                 className={`pressable shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
-                  active ? 'bg-accent-primary text-accent-ink' : 'bg-surface text-ink-2 shadow-card'
+                  active ? 'bg-accent-primary text-accent-ink' : 'glass-pill text-ink-2'
                 }`}
               >
                 {value}
@@ -86,7 +86,7 @@ export function MarketScreen() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 rounded-2xl bg-surface-secondary px-3 py-2 text-[11.5px] font-semibold text-ink-2">
+        <div className="glass-panel flex items-center gap-2 rounded-2xl px-3 py-2 text-[11.5px] font-semibold text-ink-2">
           <span className="rounded-full bg-surface-elevated px-2 py-0.5 text-[9.5px] uppercase tracking-[0.02em]">
             Preview
           </span>

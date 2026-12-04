@@ -30,6 +30,7 @@ export {
   createSeal,
   changePasscode,
   evaluatePasscodeStrength,
+  PIN_LENGTH,
   measureKdf,
   enableBiometric,
   disableBiometric,

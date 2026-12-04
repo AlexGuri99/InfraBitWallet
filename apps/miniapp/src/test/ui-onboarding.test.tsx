@@ -1,14 +1,14 @@
 /**
- * Onboarding component tests: Create (phrase -> PIN), Import (12/24 grid with smart paste -> PIN)
+ * Onboarding component tests: Create (phrase -> PIN), Import (single recovery-phrase textarea)
  * and the security invariant that no phrase survives the flow.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { makeVault, renderApp } from './ui-helpers';
 import { secretHolder } from '../vault/secret-holder';
 
-const PASS = '258036';
+const PASS = '2580';
 const MNEMONIC_12 = 'test test test test test test test test test test test junk';
 
 function phraseWords(): string[] {
@@ -93,7 +93,7 @@ describe('Onboarding: create', () => {
     renderApp(makeVault());
     const words = await createToPasscode(user);
 
-    expect(screen.getByText(/Enter a 6-digit PIN/)).toBeInTheDocument();
+    expect(screen.getByText(/Enter a 4-digit PIN/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('PIN', { exact: true }), PASS);
     await user.type(screen.getByLabelText('Confirm PIN'), PASS);
     expect(screen.getByRole('status')).toHaveTextContent(/Requirements met/);
@@ -113,13 +113,13 @@ describe('Onboarding: create', () => {
     expect(dump).not.toContain(words[0] ?? 'never');
   }, 30_000);
 
-  it('shows the device-secret PIN requirements and accepts a 6-digit PIN', async () => {
+  it('shows the device-secret PIN requirements and accepts a 4-digit PIN', async () => {
     const user = userEvent.setup();
     renderApp(makeVault({ secure: true }));
     await createToPasscode(user);
-    expect(screen.getByText(/Enter a 6-digit PIN/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('PIN', { exact: true }), '258036');
-    await user.type(screen.getByLabelText('Confirm PIN'), '258036');
+    expect(screen.getByText(/Enter a 4-digit PIN/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('PIN', { exact: true }), '2580');
+    await user.type(screen.getByLabelText('Confirm PIN'), '2580');
     expect(screen.getByRole('status')).toHaveTextContent(/Requirements met/);
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByTestId('hero-balance', {}, { timeout: 10_000 });
@@ -129,41 +129,37 @@ describe('Onboarding: create', () => {
     const user = userEvent.setup();
     renderApp(makeVault({ secure: true }));
     await createToPasscode(user);
-    await user.type(screen.getByLabelText('PIN', { exact: true }), '123456');
-    await user.type(screen.getByLabelText('Confirm PIN'), '123456');
+    await user.type(screen.getByLabelText('PIN', { exact: true }), '1234');
+    await user.type(screen.getByLabelText('Confirm PIN'), '1234');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/too easy to guess/);
   });
 
-  it('rejects a non-6-digit PIN and stays on the passcode step', async () => {
+  it('rejects a non-4-digit PIN and stays on the passcode step', async () => {
     const user = userEvent.setup();
     renderApp(makeVault());
     await createToPasscode(user);
     await user.type(screen.getByLabelText('PIN', { exact: true }), '123');
     await user.type(screen.getByLabelText('Confirm PIN'), '123');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/6-digit PIN/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/4-digit PIN/);
     expect(screen.getByRole('heading', { name: 'Set a passcode' })).toBeInTheDocument();
   });
 });
 
 describe('Onboarding: import', () => {
-  it('shows 24 boxes by default, switches to 12, fills from a paste, and imports', async () => {
+  it('imports a 12-word phrase typed into the single textarea', async () => {
     const user = userEvent.setup();
     renderApp(makeVault());
     await openImport(user);
-    expect(screen.getAllByLabelText(/^Word \d+$/)).toHaveLength(24);
 
-    await user.click(screen.getByRole('button', { name: '12 words' }));
-    expect(screen.getAllByLabelText(/^Word \d+$/)).toHaveLength(12);
+    const phrase = screen.getByLabelText('Enter your Secret Recovery Phrase');
+    expect(phrase.tagName).toBe('TEXTAREA');
+    expect(phrase).toHaveAttribute('rows', '4');
+    expect(screen.getByTestId('import-word-count')).toHaveTextContent('0 / 12 or 24 words');
 
-    fireEvent.paste(screen.getByLabelText('Word 1'), {
-      clipboardData: { getData: () => MNEMONIC_12 },
-    });
-    await waitFor(() => {
-      expect(screen.getByLabelText<HTMLInputElement>('Word 12').value).toBe('junk');
-    });
-    expect(screen.getByLabelText<HTMLInputElement>('Word 1').value).toBe('test');
+    fireEvent.change(phrase, { target: { value: MNEMONIC_12 } });
+    expect(screen.getByTestId('import-word-count')).toHaveTextContent('12 / 12 or 24 words');
 
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: 'Set a passcode' });
@@ -178,38 +174,87 @@ describe('Onboarding: import', () => {
     expect(secretHolder.has()).toBe(false);
   });
 
-  it('auto-switches from 24 to 12 when a 12-word phrase is pasted', async () => {
+  it('normalizes whitespace and case before validating the phrase', async () => {
     const user = userEvent.setup();
     renderApp(makeVault());
     await openImport(user);
-    fireEvent.paste(screen.getByLabelText('Word 1'), {
-      clipboardData: { getData: () => MNEMONIC_12 },
+    const phrase = screen.getByLabelText('Enter your Secret Recovery Phrase');
+
+    fireEvent.change(phrase, {
+      target: { value: `  ${MNEMONIC_12.toUpperCase().replace(/ /g, '\n\t')}  ` },
     });
-    await waitFor(() => {
-      expect(screen.getByLabelText<HTMLInputElement>('Word 12').value).toBe('junk');
+    expect(screen.getByTestId('import-word-count')).toHaveTextContent('12 / 12 or 24 words');
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'Set a passcode' });
+  });
+
+  it('fills the textarea from the Paste button', async () => {
+    const user = userEvent.setup();
+    renderApp(makeVault());
+    await openImport(user);
+    const readText = vi.fn().mockResolvedValue(`  ${MNEMONIC_12.replace(/ /g, '   ')}  `);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText },
     });
-    expect(screen.getByRole('button', { name: '12 words' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getAllByLabelText(/^Word \d+$/)).toHaveLength(12);
+    try {
+      await user.click(screen.getByRole('button', { name: 'Paste' }));
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText<HTMLTextAreaElement>('Enter your Secret Recovery Phrase'),
+        ).toHaveValue(MNEMONIC_12);
+      });
+      expect(screen.getByTestId('import-word-count')).toHaveTextContent('12 / 12 or 24 words');
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('explains a blocked clipboard instead of failing silently', async () => {
+    const user = userEvent.setup();
+    renderApp(makeVault());
+    await openImport(user);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    try {
+      await user.click(screen.getByRole('button', { name: 'Paste' }));
+      expect(await screen.findByRole('status')).toHaveTextContent(/Clipboard access was blocked/);
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('rejects an invalid phrase without echoing words', async () => {
     const user = userEvent.setup();
     renderApp(makeVault());
     await openImport(user);
-    await user.click(screen.getByRole('button', { name: '12 words' }));
-    fireEvent.paste(screen.getByLabelText('Word 1'), {
-      clipboardData: {
-        getData: () =>
+    const phrase = screen.getByLabelText('Enter your Secret Recovery Phrase');
+    fireEvent.change(phrase, {
+      target: {
+        value:
           'zzsecretzz abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
       },
     });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).not.toContain('zzsecretzz');
-    expect(screen.getByLabelText('Word 1', { exact: true }).className).toContain('border-negative');
+    expect(screen.getByLabelText('Enter your Secret Recovery Phrase').className).toContain(
+      'border-negative',
+    );
     expect(screen.getByRole('heading', { name: 'Import a wallet' })).toBeInTheDocument();
+  });
+
+  it('rejects a phrase that is not 12 or 24 words', async () => {
+    const user = userEvent.setup();
+    renderApp(makeVault());
+    await openImport(user);
+    fireEvent.change(screen.getByLabelText('Enter your Secret Recovery Phrase'), {
+      target: { value: 'test test test' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/12 or 24 words/);
   });
 });

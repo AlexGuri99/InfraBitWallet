@@ -6,7 +6,7 @@
  * secrets require a fresh passcode re-authentication.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { setInactivityTimeout } from '@onezerowallet/crypto-vault';
+import { PIN_LENGTH, setInactivityTimeout } from '@onezerowallet/crypto-vault';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import { formatUsd } from '@onezerowallet/chain-ton';
 import type { BiometryApi } from '../adapters/biometry';
@@ -179,6 +179,8 @@ export function UnlockScreen({
             type="password"
             inputMode="numeric"
             pattern="[0-9]*"
+            // Unlock accepts the length the vault was sealed with: wallets created before the
+            // 4-digit standard used 6 digits and unsealing never re-applies the creation policy.
             maxLength={6}
             autoComplete="current-password"
             autoFocus
@@ -432,7 +434,7 @@ export function SettingsTab({
           <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
         </header>
 
-        <section className="flex flex-col items-center gap-2 rounded-[24px] bg-surface px-5 py-5 text-center shadow-card">
+        <section className="glass-panel flex flex-col items-center gap-2 px-5 py-5 text-center">
           <InfraBitLogo size={64} className="shadow-hero" />
           <p className="text-[17px] font-bold tracking-[-0.01em] text-ink">{walletLabel}</p>
           <p className="tabular text-[13px] font-medium text-ink-2">
@@ -629,7 +631,7 @@ export function SettingsTab({
             type="password"
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={6}
+            maxLength={PIN_LENGTH}
             autoComplete="new-password"
           />
           <Field
@@ -639,7 +641,7 @@ export function SettingsTab({
             type="password"
             inputMode="numeric"
             pattern="[0-9]*"
-            maxLength={6}
+            maxLength={PIN_LENGTH}
             autoComplete="new-password"
           />
           {error ? <ErrorText>{error}</ErrorText> : null}

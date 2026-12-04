@@ -1,12 +1,12 @@
 /**
- * Dedicated 6-digit PIN screen shared by Create (step 2) and Import (step 2).
+ * Dedicated 4-digit PIN screen shared by Create (step 2) and Import (step 2).
  *
  * The PIN is read from uncontrolled inputs only; React state holds metadata about the policy
  * (length, ok, error), never the value. Visibility toggling changes input types without
  * re-rendering from a value prop.
  */
 import { useRef, useState } from 'react';
-import type { VaultManager } from '@onezerowallet/crypto-vault';
+import { PIN_LENGTH, type VaultManager } from '@onezerowallet/crypto-vault';
 import { t } from '../i18n';
 import { Button, ErrorText, Field, Notice, ScreenShell } from './common';
 import { EyeIcon, ShieldIcon } from './icons';
@@ -98,7 +98,7 @@ export function PasscodeScreen({
           type={type}
           inputMode="numeric"
           pattern="[0-9]*"
-          maxLength={6}
+          maxLength={PIN_LENGTH}
           autoComplete="new-password"
           autoFocus
           className="text-center font-mono text-[22px] tracking-[0.5em]"
@@ -113,7 +113,7 @@ export function PasscodeScreen({
           type={type}
           inputMode="numeric"
           pattern="[0-9]*"
-          maxLength={6}
+          maxLength={PIN_LENGTH}
           autoComplete="new-password"
           className="text-center font-mono text-[22px] tracking-[0.5em]"
         />

@@ -252,6 +252,11 @@ export interface WalletHomeProps extends HomeActions {
   /** Server-driven feature flags: inert tiles are honestly disabled, not silently broken. */
   swapEnabled?: boolean;
   stakingEnabled?: boolean;
+  /**
+   * Live Tonstakers APY (percent) for the Available Funds shortcut pill. `null` hides the pill —
+   * it is never hardcoded and never estimated client-side.
+   */
+  stakingApy?: number | null | undefined;
 }
 
 export function WalletHome({
@@ -278,6 +283,7 @@ export function WalletHome({
   onTabChange,
   swapEnabled = true,
   stakingEnabled = true,
+  stakingApy = null,
 }: WalletHomeProps) {
   const { theme, toggleTheme, masked, toggleMasked, guard } = usePreferences();
   const fullscreen = useFullscreenControl();
@@ -463,7 +469,7 @@ export function WalletHome({
       ) : null}
 
       <section aria-label={t('home.mainWallet')} data-testid="home-hero" className="mx-4">
-        <div className="rounded-t-[26px] bg-gradient-to-br from-hero to-hero-end px-5 pb-5 pt-4 text-hero-ink shadow-hero">
+        <div className="glass-hero-card px-5 pb-5 pt-4 text-hero-ink">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -511,7 +517,7 @@ export function WalletHome({
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 rounded-b-[26px] border-t border-hairline bg-surface px-2 py-3">
+        <div className="glass-panel mt-3 grid grid-cols-4 gap-1 rounded-[24px] px-2 py-3">
           {(
             [
               {
@@ -560,10 +566,8 @@ export function WalletHome({
                 'disabled' in action && action.disabled ? 'text-ink-muted opacity-60' : 'text-ink'
               }`}
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-secondary text-ink">
-                {action.icon}
-              </span>
-              <span className="text-[11.5px] font-semibold text-ink-2">{action.label}</span>
+              <span className="quick-orb">{action.icon}</span>
+              <span className="text-[12px] font-medium text-ink-2">{action.label}</span>
             </button>
           ))}
         </div>
@@ -572,14 +576,28 @@ export function WalletHome({
       <div className="mt-5 px-4">
         <SectionHeader
           right={
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="pressable flex h-7 w-7 items-center justify-center rounded-full bg-surface text-ink-2 shadow-card focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
-              aria-label={t('home.refresh')}
-            >
-              <RefreshIcon size={14} />
-            </button>
+            <div className="flex items-center gap-1.5">
+              {stakingEnabled && stakingApy !== null && Number.isFinite(stakingApy) ? (
+                <button
+                  type="button"
+                  data-testid="funds-apy"
+                  onClick={onOpenEarn}
+                  aria-label={`Staking APY ${stakingApy.toFixed(2)}%`}
+                  className="pressable glass-pill flex items-center gap-1 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-positive focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+                >
+                  <span aria-hidden="true">⚡</span>
+                  <span className="tabular">{stakingApy.toFixed(2)}% APY</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={onRefresh}
+                className="pressable glass-orb flex h-7 w-7 items-center justify-center rounded-full text-ink-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+                aria-label={t('home.refresh')}
+              >
+                <RefreshIcon size={14} />
+              </button>
+            </div>
           }
         >
           {t('home.availableFunds')}

@@ -55,6 +55,7 @@ describe('A3: public API surface', () => {
     'InMemoryStorage',
     'IndexedDBAdapter',
     'KDF_BOUNDS',
+    'PIN_LENGTH',
     'MULTICHAIN_SUPPORTED_CHAINS',
     'STORAGE_KEYS',
     'TON_NATIVE_SUPPORTED_CHAINS',

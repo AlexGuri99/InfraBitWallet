@@ -74,7 +74,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       aria-label={t('settings.back')}
-      className="pressable flex h-9 items-center gap-0.5 rounded-full bg-surface-secondary pl-1.5 pr-3 text-[13px] font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+      className="pressable glass-orb flex h-9 items-center gap-0.5 rounded-full pl-1.5 pr-3 text-[13px] font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
     >
       <ChevronLeftIcon size={18} />
       {t('settings.back')}
@@ -102,7 +102,7 @@ export function ScreenHeader({
   return (
     <header
       data-testid="screen-header"
-      className={floating ? '' : 'sticky top-0 z-20 bg-canvas'}
+      className={floating ? '' : 'glass-header sticky top-0 z-20 bg-canvas'}
       style={
         floating
           ? undefined
@@ -166,10 +166,10 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   const base =
-    'pressable flex w-full min-h-12 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold tracking-[-0.01em] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg-canvas)] disabled:opacity-40 disabled:cursor-not-allowed';
+    'pressable flex w-full min-h-[52px] items-center justify-center gap-2 rounded-[18px] px-5 text-[15px] font-bold tracking-[-0.01em] focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--bg-canvas)] disabled:opacity-40 disabled:cursor-not-allowed';
   const styles = {
-    primary: 'bg-accent-primary text-accent-ink',
-    secondary: 'bg-surface-secondary text-ink',
+    primary: 'btn-primary-gloss',
+    secondary: 'btn-secondary-glass',
     danger: 'bg-negative text-white',
   } as const;
   return <button type="button" className={`${base} ${styles[variant]} ${className}`} {...props} />;
@@ -188,7 +188,7 @@ export function IconButton({
   tone?: 'surface' | 'glass' | 'hero';
 }) {
   const tones = {
-    surface: 'bg-surface-secondary text-ink',
+    surface: 'glass-orb text-ink',
     glass: 'bg-glass text-ink backdrop-blur-[18px]',
     hero: 'bg-hero-pill text-hero-ink',
   } as const;
@@ -226,7 +226,7 @@ export function Field({
       <input
         id={id}
         ref={ref}
-        className={`min-h-12 rounded-2xl border border-hairline bg-surface px-4 py-2 text-[15px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${className}`}
+        className={`glass-input min-h-12 px-4 py-2 text-[15px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${className}`}
         {...props}
       />
       {hint ? <p className="px-1 text-[12px] text-ink-muted">{hint}</p> : null}
@@ -258,7 +258,7 @@ export function PhraseInput({
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        className="rounded-2xl border border-hairline bg-surface px-4 py-3 font-mono text-[13px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+        className="glass-input px-4 py-3 font-mono text-[13px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
         {...props}
       />
       {hint ? <p className="px-1 text-[12px] text-ink-muted">{hint}</p> : null}
@@ -301,7 +301,9 @@ export function Card({
   className?: string;
   as?: 'div' | 'section';
 }) {
-  return <Tag className={`overflow-hidden rounded-[24px] bg-surface ${className}`}>{children}</Tag>;
+  return (
+    <Tag className={`glass-panel overflow-hidden rounded-[24px] ${className}`}>{children}</Tag>
+  );
 }
 
 export function SectionHeader({ children, right }: { children: ReactNode; right?: ReactNode }) {
@@ -346,7 +348,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[88dvh] w-full max-w-[430px] flex-col gap-3 overflow-y-auto rounded-t-[28px] bg-surface p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] text-ink sm:rounded-[28px]"
+        className="glass-sheet flex max-h-[88dvh] w-full max-w-[430px] flex-col gap-3 overflow-y-auto rounded-t-[28px] p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] text-ink sm:rounded-[28px]"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[17px] font-bold tracking-[-0.01em]">{title}</h2>
@@ -383,7 +385,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={`grid gap-1 rounded-full bg-surface-secondary p-1 ${
+      className={`glass-orb grid gap-1 rounded-full p-1 ${
         size === 'sm' ? 'text-[12px]' : 'text-[14px]'
       }`}
       style={{ gridTemplateColumns: `repeat(${String(options.length)}, minmax(0, 1fr))` }}
@@ -399,7 +401,7 @@ export function Segmented<T extends string>({
               onChange(option.value);
             }}
             className={`pressable min-h-9 rounded-full px-3 font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)] ${
-              active ? 'bg-surface text-ink shadow-card' : 'text-ink-2'
+              active ? 'bg-[var(--glass-surface-elevated)] text-ink shadow-card' : 'text-ink-2'
             }`}
           >
             {option.label}
