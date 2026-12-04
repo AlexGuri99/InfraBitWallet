@@ -43,7 +43,24 @@ export const SAFE_AREA_TOP_PADDING =
  * `top: 0` with an opaque background, so scrolled content can never peek behind Telegram's floating
  * fullscreen controls.
  */
-export function PhoneFrame({ children }: { children: ReactNode }) {
+export function PhoneFrame({
+  children,
+  embedded = false,
+}: {
+  children: ReactNode;
+  /**
+   * Render inside an existing PhoneFrame (the unified Trade screen). Skips the 100dvh frame and
+   * the safe-area mask so embedded content never adds a second viewport-height block.
+   */
+  embedded?: boolean;
+}) {
+  if (embedded) {
+    return (
+      <div data-testid="phone-frame" className="flex w-full max-w-[430px] flex-col">
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="overscroll-none flex min-h-[100dvh] w-full justify-center bg-canvas text-ink">
       <div

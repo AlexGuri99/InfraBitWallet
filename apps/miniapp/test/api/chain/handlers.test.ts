@@ -287,6 +287,36 @@ describe('cross-chain swap routes', () => {
     });
   });
 
+  it('resolves a dust rejection into 400 amount_too_small with the provider minimum', async () => {
+    vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
+    vi.stubEnv('SWAP_API_KEY', 'key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes('/min-amount')
+            ? json({ minAmount: '1.8' })
+            : json({ error: 'pair_is_inactive' }, 400),
+        ),
+      ),
+    );
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '50000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(400);
+    expect(JSON.parse(state.body)).toEqual({
+      error: 'amount_too_small',
+      reason: 'amount_too_small',
+      minAmount: '1.8',
+    });
+  });
+
   it('forwards an unsupported pair as HTTP 400 pair_unavailable', async () => {
     vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
     vi.stubEnv('SWAP_API_KEY', 'key');

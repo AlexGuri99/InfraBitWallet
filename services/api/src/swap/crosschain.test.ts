@@ -163,6 +163,43 @@ describe('getCrossSwapQuote', () => {
     ).rejects.toMatchObject({ code: 'amount_too_large', details: { maxAmount: '1.5' } });
   });
 
+  it('turns a generic dust rejection into amount_too_small using the min-amount lookup', async () => {
+    const fetchImpl = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/min-amount')
+          ? response({ minAmount: '1.8' })
+          : response({ error: 'pair_is_inactive' }, 400),
+      ),
+    );
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '100000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({
+      code: 'amount_too_small',
+      reason: 'amount_too_small',
+      details: { minAmount: '1.8' },
+    });
+    expect(fetchImpl.mock.calls.some(([url]) => url.includes('/min-amount'))).toBe(true);
+  });
+
+  it('keeps pair_unavailable when the amount is not below the resolved minimum', async () => {
+    const fetchImpl = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/min-amount')
+          ? response({ minAmount: '0.001' })
+          : response({ error: 'pair_is_inactive' }, 400),
+      ),
+    );
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '100000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'pair_unavailable' });
+  });
+
   it('classifies an unsupported pair as pair_unavailable', async () => {
     await expect(
       getCrossSwapQuote(

@@ -180,6 +180,8 @@ export function CrossChainTradeScreen({
   onBack,
 }: CrossChainTradeProps) {
   const toast = useToast();
+  // Embedded in the unified Trade screen: no second PhoneFrame, no full-height body.
+  const embedded = hideHeader;
   const fromAssets = assets;
   const [fromKey, setFromKey] = useState(initialFrom ?? fromAssets[0]?.key ?? '');
   const [toKey, setToKey] = useState(
@@ -480,7 +482,7 @@ export function CrossChainTradeScreen({
 
   if (step === 'done' && order && txHash) {
     return (
-      <PhoneFrame>
+      <PhoneFrame embedded={embedded}>
         <ScreenHeader title="Swap submitted" onBack={onBack} />
         <main className="flex flex-1 flex-col items-center gap-4 px-5 pt-6">
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-positive-bg text-[26px] font-bold text-positive">
@@ -513,14 +515,14 @@ export function CrossChainTradeScreen({
 
   if (step === 'review' && quote && from && to) {
     return (
-      <PhoneFrame>
+      <PhoneFrame embedded={embedded}>
         <ScreenHeader
           title="Review swap"
           onBack={() => {
             setStep('form');
           }}
         />
-        <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
+        <main className={`flex flex-col gap-4 px-4 pb-10 ${embedded ? '' : 'flex-1'}`}>
           <Card className="flex flex-col gap-2 p-4 text-[13px]">
             <div className="flex items-center justify-between">
               <span className="text-ink-2">You sell</span>
@@ -586,7 +588,7 @@ export function CrossChainTradeScreen({
               ) : null}
             </div>
           ) : null}
-          <div className="mt-auto flex flex-col gap-2.5 pt-4">
+          <div className={`flex flex-col gap-2.5 pt-4 ${embedded ? '' : 'mt-auto'}`}>
             <Button
               variant="secondary"
               onClick={() => {
@@ -606,9 +608,9 @@ export function CrossChainTradeScreen({
   }
 
   return (
-    <PhoneFrame>
+    <PhoneFrame embedded={embedded}>
       {hideHeader ? null : <ScreenHeader title="Cross-chain" onBack={onBack} />}
-      <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
+      <main className={`flex flex-col gap-4 px-4 pb-10 ${embedded ? '' : 'flex-1'}`}>
         <div className={`flex flex-col gap-1.5 ${hideSelectors ? 'hidden' : ''}`}>
           <label htmlFor="xc-from" className="px-1 text-[12.5px] font-semibold text-ink-2">
             You sell
@@ -714,7 +716,7 @@ export function CrossChainTradeScreen({
           </div>
         ) : null}
 
-        <div className="mt-auto flex flex-col gap-2.5 pt-2">
+        <div className={`flex flex-col gap-2.5 pt-2 ${embedded ? '' : 'mt-auto'}`}>
           <Button
             onClick={() => void quoteSwap()}
             disabled={

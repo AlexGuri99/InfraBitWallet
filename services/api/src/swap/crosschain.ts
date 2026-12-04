@@ -344,7 +344,7 @@ export async function getCrossSwapQuote(
   } catch (error) {
     if (error instanceof CrossSwapError) throw error;
     if (error instanceof ProviderError) {
-      const classified = await classifyProviderFailure(error, from, to, options);
+      const classified = await classifyProviderFailure(error, from, to, options, amount);
       if (classified) throw classified;
       throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
     }
@@ -355,9 +355,14 @@ export async function getCrossSwapQuote(
 /**
  * Turn an upstream failure into a structured swap error.
  *
- * - 4xx with a recognisable body → `amount_too_small` / `amount_too_large` / `pair_unavailable`
- *   (a client-fixable request, surfaced as HTTP 400 by the route).
- * - 4xx without a recognisable body → `pair_unavailable` (the provider refused this request).
+ * ChangeNOW answers a dust amount with a generic 400 (`pair_is_inactive`, `not_valid_params`)
+ * that carries no `minAmount`, so ANY 4xx (other than an explicit too-large) is cross-checked
+ * against `/v2/exchange/min-amount` for this pair:
+ *
+ * - minimum resolved and the requested amount is below it → `amount_too_small` + `minAmount`
+ *   (the UI shows "Minimum swap amount is ~X" with the "Use min" chip).
+ * - minimum resolved and the amount is not below it, or the lookup failed → the classified
+ *   `amount_too_small`, or `pair_unavailable` when the provider refused the request.
  * - 5xx, timeouts and network errors → `null`, i.e. a genuine `swap_unavailable` outage (HTTP 503).
  */
 async function classifyProviderFailure(
@@ -365,21 +370,28 @@ async function classifyProviderFailure(
   from: SwapAssetConfig,
   to: SwapAssetConfig,
   options: CrossSwapOptions,
+  fromAmountMajor: string,
 ): Promise<CrossSwapError | null> {
   const status = error.status;
   if (status === null || status < 400 || status >= 500) return null;
   const classified = classifySwapRejection(error.body);
-  if (classified === null) return new CrossSwapError('pair_unavailable', 'pair_unavailable');
-  if (classified.code === 'amount_too_small' && classified.details.minAmount === undefined) {
-    const minAmount = await fetchProviderMinAmount(from, to, options);
-    if (minAmount !== null) {
-      return new CrossSwapError('amount_too_small', 'amount_too_small', {
-        ...classified.details,
-        minAmount,
-      });
-    }
+  if (classified?.code === 'amount_too_large') return classified;
+
+  const minAmount = await fetchProviderMinAmount(from, to, options);
+  const requested = Number(fromAmountMajor);
+  const minimum = minAmount === null ? Number.NaN : Number(minAmount);
+  if (
+    minAmount !== null &&
+    Number.isFinite(minimum) &&
+    minimum > 0 &&
+    (!Number.isFinite(requested) || requested < minimum)
+  ) {
+    return new CrossSwapError('amount_too_small', 'amount_too_small', {
+      minAmount,
+      ...(classified?.details.message !== undefined ? { message: classified.details.message } : {}),
+    });
   }
-  return classified;
+  return classified ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
 }
 
 export async function createCrossSwapOrder(
@@ -443,7 +455,7 @@ export async function createCrossSwapOrder(
   } catch (error) {
     if (error instanceof CrossSwapError) throw error;
     if (error instanceof ProviderError) {
-      const classified = await classifyProviderFailure(error, from, to, options);
+      const classified = await classifyProviderFailure(error, from, to, options, amount);
       if (classified) throw classified;
       throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
     }

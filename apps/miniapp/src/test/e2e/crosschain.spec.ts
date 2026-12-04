@@ -346,6 +346,113 @@ test.describe('cross-chain Trade', () => {
     await expect(page.getByText(TX_HASH)).toBeVisible();
   });
 
+  test('keeps You sell / You buy visible above the action in idle, error and quoted states', async ({
+    page,
+  }) => {
+    await mockApis(page);
+    // This test owns the quote endpoint: the first call is a dust rejection, the second succeeds.
+    let quoteCalls = 0;
+    await page.route('**/api/chain/swap/quote', async (route) => {
+      quoteCalls += 1;
+      if (quoteCalls === 1) {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: 'amount_too_small',
+            reason: 'amount_too_small',
+            minAmount: '0.01',
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          provider: 'changenow',
+          fromAsset: { id: 'evm:base:native', symbol: 'ETH', decimals: 18 },
+          toAsset: { id: 'xrp:native', symbol: 'XRP', decimals: 6 },
+          fromAmountRaw: '1000000000000000',
+          toAmountRaw: '5000000',
+          toAmount: '5',
+          minAmountRaw: '100000000000',
+          rate: 5000,
+          estimatedTimeSeconds: 600,
+          networkFeeRaw: '0',
+          updatedAt: 1_700_000_000_000,
+        }),
+      });
+    });
+    await createWallet(page);
+    await page.getByRole('button', { name: 'Trade' }).click();
+    await page.getByTestId('trade-from').selectOption('evm:base:native');
+    await page.getByTestId('trade-to').selectOption('xrp:native');
+
+    const cardLayout = async (): Promise<{
+      sellVisible: boolean;
+      buyVisible: boolean;
+      actionBelowCards: boolean;
+      gap: number;
+    }> =>
+      page.evaluate(() => {
+        const sell = document.querySelector('[data-testid="trade-sell-card"]');
+        const buy = document.querySelector('[data-testid="trade-buy-card"]');
+        const labels = ['Get quote', 'Confirm swap'];
+        const action = [...document.querySelectorAll('button')].find((button) =>
+          labels.includes((button.textContent ?? '').trim()),
+        );
+        const rect = (element: Element | null): DOMRect | null =>
+          element ? element.getBoundingClientRect() : null;
+        const visible = (element: Element | null): boolean => {
+          const box = rect(element);
+          return box !== null && box.width > 0 && box.height > 0;
+        };
+        const buyBox = rect(buy);
+        const actionBox = rect(action);
+        return {
+          sellVisible: visible(sell),
+          buyVisible: visible(buy),
+          actionBelowCards:
+            buyBox !== null && actionBox !== null && actionBox.top >= buyBox.bottom - 1,
+          gap: buyBox !== null && actionBox !== null ? actionBox.top - buyBox.bottom : -1,
+        };
+      });
+
+    // Idle.
+    let layout = await cardLayout();
+    expect(layout.sellVisible).toBe(true);
+    expect(layout.buyVisible).toBe(true);
+    expect(layout.actionBelowCards).toBe(true);
+    expect(layout.gap).toBeLessThan(260);
+
+    // Error (dust rejection with a minimum): both cards stay put above the action.
+    await page.getByTestId('trade-amount').fill('0.001');
+    await page.getByRole('button', { name: 'Get quote' }).click();
+    await expect(page.getByText('Minimum swap amount is ~0.01 ETH.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Use min' })).toBeVisible();
+    layout = await cardLayout();
+    expect(layout.sellVisible).toBe(true);
+    expect(layout.buyVisible).toBe(true);
+    expect(layout.actionBelowCards).toBe(true);
+    expect(layout.gap).toBeLessThan(260);
+
+    // Quoted: the review content replaces the form body, but the cards stay above it.
+    await page.getByRole('button', { name: 'Get quote' }).click();
+    const review = page.getByRole('heading', { name: 'Review swap' });
+    await expect(review).toBeVisible();
+    layout = await cardLayout();
+    expect(layout.sellVisible).toBe(true);
+    expect(layout.buyVisible).toBe(true);
+    expect(layout.actionBelowCards).toBe(true);
+    // The review panel sits between the cards and the confirm button; it must not push the
+    // action a full extra viewport away (the regression this guards).
+    expect(layout.gap).toBeLessThan(700);
+    const reviewBox = await review.boundingBox();
+    const buyBox = await page.getByTestId('trade-buy-card').boundingBox();
+    expect(reviewBox?.y ?? 0).toBeGreaterThanOrEqual((buyBox?.y ?? 0) + (buyBox?.height ?? 0) - 1);
+  });
+
   test('TON ↔ TON pairs are routed back to the STON.fi view', async ({ page }) => {
     await mockApis(page);
     await createWallet(page);

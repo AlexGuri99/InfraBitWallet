@@ -152,6 +152,8 @@ export function StonTradeScreen({
   ) => void;
 }) {
   const toast = useToast();
+  // Embedded in the unified Trade screen: no second PhoneFrame, no full-height body.
+  const embedded = hideHeader;
   const [assets, setAssets] = useState<AssetsState>({ kind: 'loading' });
   const [offerId, setOfferId] = useState(prefillOfferId ?? 'native');
   const [askId, setAskId] = useState<string | null>(null);
@@ -411,9 +413,9 @@ export function StonTradeScreen({
 
   if (step.kind === 'sent') {
     return (
-      <PhoneFrame>
+      <PhoneFrame embedded={embedded}>
         <ScreenHeader title="Swap submitted" onBack={onBack} />
-        <main className="flex flex-1 flex-col items-center gap-4 px-5 pt-6">
+        <main className={`flex flex-col items-center gap-4 px-5 pt-6 ${embedded ? '' : 'flex-1'}`}>
           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-positive-bg text-[26px] font-bold text-positive">
             ✓
           </div>
@@ -449,14 +451,14 @@ export function StonTradeScreen({
   if (step.kind === 'review') {
     const fatal = !step.emulation.ok;
     return (
-      <PhoneFrame>
+      <PhoneFrame embedded={embedded}>
         <ScreenHeader
           title="Review swap"
           onBack={() => {
             setStep({ kind: 'form' });
           }}
         />
-        <main className="flex flex-1 flex-col gap-4 px-4 pb-10 pt-3">
+        <main className={`flex flex-col gap-4 px-4 pb-10 pt-3 ${embedded ? '' : 'flex-1'}`}>
           <Card className="flex flex-col gap-3 p-4">
             <div>
               <p className="text-[11.5px] font-semibold uppercase tracking-[0.02em] text-ink-muted">
@@ -510,7 +512,7 @@ export function StonTradeScreen({
           {fatal ? <ErrorText>{t('send.emulationFailed')}</ErrorText> : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
 
-          <div className="mt-auto flex flex-col gap-2.5 pt-4">
+          <div className={`flex flex-col gap-2.5 pt-4 ${embedded ? '' : 'mt-auto'}`}>
             <Button
               variant="secondary"
               onClick={() => {
@@ -535,9 +537,9 @@ export function StonTradeScreen({
   const quoteValue = quote.kind === 'ready' ? quote.quote : null;
 
   return (
-    <PhoneFrame>
+    <PhoneFrame embedded={embedded}>
       {hideHeader ? null : <ScreenHeader title={t('trade.title')} onBack={onBack} />}
-      <main className="flex flex-1 flex-col gap-2 px-4 pb-10 pt-3">
+      <main className={`flex flex-col gap-2 px-4 pb-10 pt-3 ${embedded ? '' : 'flex-1'}`}>
         <Card className={hideCards ? 'hidden' : 'p-4'}>
           <div className="flex items-center justify-between">
             <span className="text-[12.5px] font-semibold text-ink-2">You Sell</span>
@@ -683,7 +685,7 @@ export function StonTradeScreen({
         ) : null}
         {error ? <ErrorText>{error}</ErrorText> : null}
 
-        <div className="mt-auto pt-4">
+        <div className={`pt-4 ${embedded ? '' : 'mt-auto'}`}>
           <Button onClick={() => void review()} disabled={!canReview}>
             {busy
               ? t('common.working')

@@ -5,7 +5,7 @@
  * The two-card layout (You sell + amount, ⇅, You buy + quoted output) is owned here so both
  * engines render identically; engines only add quote details, fees and the action button.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import type { TonNetwork, TonPortfolio } from '@onezerowallet/chain-ton';
 import { formatUnits } from '@onezerowallet/chain-evm';
@@ -101,6 +101,24 @@ export function TradeScreen(props: TradeScreenProps) {
   const from = useMemo(() => assets.find((asset) => asset.key === fromKey), [assets, fromKey]);
   const to = useMemo(() => assets.find((asset) => asset.key === toKey), [assets, toKey]);
 
+  // The pair picker is populated asynchronously. If the Trade screen mounts before the asset
+  // list arrives (or a key disappears after a refresh), re-seat the selection so the You sell /
+  // You buy cards always show a real asset instead of a blank pair.
+  useEffect(() => {
+    if (assets.length === 0) return;
+    if (!assets.some((asset) => asset.key === fromKey)) {
+      const nextFrom = assets[0]?.key ?? '';
+      setFromKey(nextFrom);
+      setToKey(defaultBuyKey(assets, nextFrom));
+      setBuyOutput(null);
+      return;
+    }
+    if (!assets.some((asset) => asset.key === toKey)) {
+      setToKey(defaultBuyKey(assets, fromKey));
+      setBuyOutput(null);
+    }
+  }, [assets, fromKey, toKey]);
+
   const bothTon = from?.chain === 'ton' && to?.chain === 'ton';
   const crossSupported =
     from !== undefined &&
@@ -130,7 +148,7 @@ export function TradeScreen(props: TradeScreenProps) {
         <ScreenHeader title="Trade" onBack={props.onBack} />
 
         <main className="flex flex-col gap-2 px-4 pt-3">
-          <div className="rounded-[22px] bg-surface p-4 shadow-card">
+          <div data-testid="trade-sell-card" className="rounded-[22px] bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold text-ink-2">You sell</span>
               <div className="flex items-center gap-2">
@@ -200,7 +218,7 @@ export function TradeScreen(props: TradeScreenProps) {
             </button>
           </div>
 
-          <div className="rounded-[22px] bg-surface p-4 shadow-card">
+          <div data-testid="trade-buy-card" className="rounded-[22px] bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold text-ink-2">You buy</span>
               <div className="flex items-center gap-2">
