@@ -60,6 +60,8 @@ export interface CrossChainTradeProps {
   hideCards?: boolean | undefined;
   /** Amount controlled by the unified Trade screen. */
   amountOverride?: string | undefined;
+  /** Lets the parent apply a provider minimum to its own controlled amount input. */
+  onUseMin?: ((amount: string) => void) | undefined;
   /** Reports the live quote output for the unified “You buy” card. */
   onQuoteChange?: ((out: { toAmount: string; symbol: string } | null) => void) | undefined;
   /** TON ↔ TON pairs are routed to STON.fi by the wrapper. */
@@ -67,23 +69,62 @@ export interface CrossChainTradeProps {
   onBack: () => void;
 }
 
-function errorText(error: unknown): string {
+interface SwapErrorCopy {
+  text: string;
+  /** Source amount (major units) the user can apply with the "Use min" chip. */
+  minAmount: string | null;
+}
+
+function describeSwapError(error: unknown, fromSymbol: string): SwapErrorCopy {
   if (error instanceof CrossSwapApiError) {
-    if (error.code === 'signing_disabled')
-      return 'Signing is temporarily disabled by the operator.';
+    if (error.code === 'signing_disabled') {
+      return {
+        text: 'Signing is temporarily disabled by the operator.',
+        minAmount: null,
+      };
+    }
     if (error.code === 'invalid_request') {
-      return error.reason === 'invalid_payout_address'
-        ? 'Your destination address is not available for this swap.'
-        : 'This swap pair or amount is not supported.';
+      return {
+        text:
+          error.reason === 'invalid_payout_address'
+            ? 'Your destination address is not available for this swap.'
+            : 'This swap pair or amount is not supported.',
+        minAmount: null,
+      };
+    }
+    if (error.code === 'amount_too_small') {
+      return {
+        text:
+          error.minAmount !== null
+            ? `Minimum swap amount is ~${error.minAmount} ${fromSymbol}.`
+            : 'Amount is below the cross-chain minimum.',
+        minAmount: error.minAmount,
+      };
+    }
+    if (error.code === 'amount_too_large') {
+      return {
+        text:
+          error.maxAmount !== null
+            ? `Maximum swap amount is ~${error.maxAmount} ${fromSymbol}.`
+            : 'Amount is above the cross-chain maximum.',
+        minAmount: null,
+      };
+    }
+    if (error.code === 'pair_unavailable') {
+      return { text: 'This cross-chain pair is temporarily unavailable.', minAmount: null };
     }
     if (error.code === 'swap_unavailable') {
-      return error.reason === 'not_configured'
-        ? 'Cross-chain swaps are not configured on this deployment.'
-        : 'The swap provider has no quote right now. Try again.';
+      return {
+        text:
+          error.reason === 'not_configured'
+            ? 'Cross-chain swaps are not configured on this deployment.'
+            : 'The swap provider has no quote right now. Try again.',
+        minAmount: null,
+      };
     }
-    return 'Could not reach the swap service. Nothing was sent.';
+    return { text: 'Could not reach the swap service. Nothing was sent.', minAmount: null };
   }
-  return 'Could not complete the swap transfer. Nothing was sent.';
+  return { text: 'Could not complete the swap transfer. Nothing was sent.', minAmount: null };
 }
 
 const CHAIN_BADGE: Record<string, string | undefined> = {
@@ -133,6 +174,7 @@ export function CrossChainTradeScreen({
   hideCards = false,
   hideHeader = false,
   amountOverride,
+  onUseMin,
   onQuoteChange,
   onTonPair,
   onBack,
@@ -146,6 +188,8 @@ export function CrossChainTradeScreen({
   const [amount, setAmount] = useState('');
   const [quote, setQuote] = useState<CrossSwapQuoteApi | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Provider minimum (source major units) for the actionable "Use min" chip.
+  const [errorMin, setErrorMin] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<'form' | 'review' | 'done'>('form');
   const [order, setOrder] = useState<CrossSwapOrderApi | null>(null);
@@ -170,13 +214,27 @@ export function CrossChainTradeScreen({
   const sameChainTon = from?.chain === 'ton' && to?.chain === 'ton';
   const sameChain = from !== undefined && to !== undefined && from.chain === to.chain;
 
+  const clearError = (): void => {
+    setError(null);
+    setErrorMin(null);
+  };
+
+  /** Apply a provider minimum to the amount input (or the parent's controlled amount). */
+  const applyMinAmount = (value: string): void => {
+    if (onUseMin) onUseMin(value);
+    else setAmount(value);
+    clearError();
+  };
+
   const quoteSwap = async (): Promise<void> => {
     if (!from || !to) {
       setError('Choose what you sell and what you buy.');
+      setErrorMin(null);
       return;
     }
     if (from.key === to.key) {
       setError('Choose two different assets.');
+      setErrorMin(null);
       return;
     }
     if (sameChainTon) {
@@ -186,14 +244,16 @@ export function CrossChainTradeScreen({
     const raw = parseUnits(effectiveAmount, from.decimals);
     if (raw === null || raw <= 0n) {
       setError('Enter a positive amount');
+      setErrorMin(null);
       return;
     }
     if (raw > BigInt(from.balanceRaw)) {
       setError('Amount exceeds balance');
+      setErrorMin(null);
       return;
     }
     setBusy(true);
-    setError(null);
+    clearError();
     try {
       const result = await swapApi.quote({
         fromAsset: from.swapId,
@@ -203,7 +263,9 @@ export function CrossChainTradeScreen({
       setQuote(result);
       setStep('review');
     } catch (caught) {
-      setError(errorText(caught));
+      const copy = describeSwapError(caught, from.symbol);
+      setError(copy.text);
+      setErrorMin(copy.minAmount);
     } finally {
       setBusy(false);
     }
@@ -385,14 +447,16 @@ export function CrossChainTradeScreen({
     if (!from || !to || !quote || busy) return;
     if (signingDisabled) {
       setError('Signing is temporarily disabled by the operator.');
+      setErrorMin(null);
       return;
     }
     if (!to.address) {
       setError('No destination address is available for the buy asset.');
+      setErrorMin(null);
       return;
     }
     setBusy(true);
-    setError(null);
+    clearError();
     try {
       const created = await swapApi.create({
         fromAsset: from.swapId,
@@ -406,7 +470,9 @@ export function CrossChainTradeScreen({
       setStep('done');
       toast.show('Swap order created');
     } catch (caught) {
-      setError(errorText(caught));
+      const copy = describeSwapError(caught, from.symbol);
+      setError(copy.text);
+      setErrorMin(copy.minAmount);
     } finally {
       setBusy(false);
     }
@@ -503,7 +569,23 @@ export function CrossChainTradeScreen({
             The provider gives you a deposit address. Your wallet sends {from.symbol} there; the
             provider delivers {to.symbol} to {to.address.slice(0, 10)}…
           </Notice>
-          {error ? <ErrorText>{error}</ErrorText> : null}
+          {error ? (
+            <div className="flex flex-col items-start gap-2">
+              <ErrorText>{error}</ErrorText>
+              {errorMin !== null ? (
+                <button
+                  type="button"
+                  data-testid="use-min"
+                  onClick={() => {
+                    applyMinAmount(errorMin);
+                  }}
+                  className="pressable glass-pill rounded-full px-3 py-1 text-[12px] font-semibold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+                >
+                  Use min
+                </button>
+              ) : null}
+            </div>
+          ) : null}
           <div className="mt-auto flex flex-col gap-2.5 pt-4">
             <Button
               variant="secondary"
@@ -614,7 +696,23 @@ export function CrossChainTradeScreen({
           </Notice>
         ) : null}
 
-        {error ? <ErrorText>{error}</ErrorText> : null}
+        {error ? (
+          <div className="flex flex-col items-start gap-2">
+            <ErrorText>{error}</ErrorText>
+            {errorMin !== null && from ? (
+              <button
+                type="button"
+                data-testid="use-min"
+                onClick={() => {
+                  applyMinAmount(errorMin);
+                }}
+                className="pressable glass-pill rounded-full px-3 py-1 text-[12px] font-semibold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
+              >
+                Use min
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-auto flex flex-col gap-2.5 pt-2">
           <Button

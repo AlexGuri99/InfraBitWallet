@@ -2,13 +2,44 @@
  * Onboarding component tests: Create (phrase -> PIN), Import (single recovery-phrase textarea)
  * and the security invariant that no phrase survives the flow.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { makeVault, renderApp } from './ui-helpers';
 import { secretHolder } from '../vault/secret-holder';
 
 const PASS = '2580';
+
+// The real App reads `/api/ton/config`; jsdom has no network, so pin the testnet config these
+// flows assert instead of leaning on the (now mainnet) offline fallback.
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string) => {
+      if (input.includes('/api/ton/config')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              network: 'testnet',
+              swapEnabled: false,
+              stakingEnabled: false,
+              swapFeeBps: 0,
+              referralConfigured: false,
+              maintenanceBanner: null,
+              signingDisabled: false,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.reject(new Error('offline'));
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const MNEMONIC_12 = 'test test test test test test test test test test test junk';
 
 function phraseWords(): string[] {

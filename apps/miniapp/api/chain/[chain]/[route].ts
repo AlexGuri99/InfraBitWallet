@@ -13,6 +13,7 @@
 import {
   createCrossSwapOrder,
   getCrossSwapQuote,
+  isCrossSwapClientError,
   loadCrossSwapConfig,
   CrossSwapError,
   broadcastBtcTransaction,
@@ -547,6 +548,22 @@ async function xrpHandler(route: string, req: ApiRequest, res: ApiResponse): Pro
 
 // ---------------------------------------------------------------- Cross-chain swap
 
+/**
+ * Map a swap error to its HTTP contract.
+ *
+ * Client-fixable rejections (`invalid_request`, `amount_too_small`, `amount_too_large`,
+ * `pair_unavailable`) are HTTP 400 with the structured detail the UI renders; a genuine provider
+ * outage (`swap_unavailable`: missing key, timeout, upstream 5xx) stays HTTP 503.
+ */
+function sendCrossSwapError(res: ApiResponse, error: CrossSwapError): void {
+  const details = error.details;
+  const body: Record<string, string> = { error: error.code, reason: error.reason };
+  if (details.minAmount !== undefined) body['minAmount'] = details.minAmount;
+  if (details.maxAmount !== undefined) body['maxAmount'] = details.maxAmount;
+  if (details.message !== undefined) body['message'] = details.message;
+  send(res, isCrossSwapClientError(error.code) ? 400 : 503, body);
+}
+
 async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
   const readAssets = (
     body: Record<string, unknown> | null,
@@ -581,10 +598,7 @@ async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Pr
       );
     } catch (error) {
       if (error instanceof CrossSwapError) {
-        send(res, error.code === 'invalid_request' ? 400 : 503, {
-          error: error.code,
-          reason: error.reason,
-        });
+        sendCrossSwapError(res, error);
         return;
       }
       send(res, 500, { error: 'internal_error' });
@@ -618,10 +632,7 @@ async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Pr
       );
     } catch (error) {
       if (error instanceof CrossSwapError) {
-        send(res, error.code === 'invalid_request' ? 400 : 503, {
-          error: error.code,
-          reason: error.reason,
-        });
+        sendCrossSwapError(res, error);
         return;
       }
       send(res, 500, { error: 'internal_error' });

@@ -22,11 +22,15 @@ export interface TonConfig {
 }
 
 /**
- * Safe default when the config endpoint is unreachable: testnet, swaps and staking disabled.
- * It can never cause a mainnet transaction and the read APIs fail closed on the mismatch.
+ * Fallback when `/api/ton/config` is unreachable or malformed.
+ *
+ * The network defaults to **mainnet**: silently moving a real user onto testnet would show the
+ * wrong addresses, balances and explorer links for the wallet they actually hold. The risky
+ * surfaces stay off (swaps and staking disabled), and the read APIs fail closed on a mismatch, so
+ * a hiccup degrades to "offline" rather than to a wrong-network view.
  */
 export const DEFAULT_TON_CONFIG: TonConfig = {
-  network: 'testnet',
+  network: 'mainnet',
   swapEnabled: false,
   stakingEnabled: false,
   swapFeeBps: 0,
