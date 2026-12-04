@@ -1239,3 +1239,23 @@ as in PR 5.
   clipboard **Paste** button that surfaces a hint when the WebView denies `readText()`.
 - **Tests.** Unit and Playwright specs now type 4-digit PINs (`2580`) and drive the textarea
   (`Enter your Secret Recovery Phrase`) instead of per-word boxes.
+
+## Decision: structured cross-chain quote errors + mainnet config fallback (2026-12-04)
+
+**Status:** Accepted
+
+- **Classification.** `services/api/src/swap/crosschain.ts` now inspects an upstream 4xx body
+  (only when `fetchJson` is called with `readErrorBody`, so provider bodies stay out of every other
+  error path) and maps it to `amount_too_small` / `amount_too_large` / `pair_unavailable`. The route
+  returns those as HTTP 400 with `{ error, reason, minAmount?, maxAmount?, message? }`; HTTP 503
+  `swap_unavailable` is reserved for a missing key, timeouts and upstream 5xx.
+- **Minimum lookup.** When a rejection names no `minAmount`, the adapter asks
+  `/v2/exchange/min-amount` with a 3s timeout and falls back silently to the generic copy.
+- **UI.** The Trade screen renders actionable copy, and a "Use min" chip fills the source amount
+  (through `onUseMin` when the unified screen owns the input).
+- **Config fallback.** `DEFAULT_TON_CONFIG` now defaults to **mainnet** with swaps/staking disabled:
+  a config-endpoint hiccup must not move a real user onto testnet (wrong addresses, balances and
+  explorer links). Unit-test helpers opt into testnet explicitly.
+- **Threat model.** `docs/THREAT_MODEL.md` records the 4-digit PIN entropy reduction and its
+  Argon2id / backoff / device-secret mitigations, with the residual offline risk flagged for the
+  pre-mainnet audit.

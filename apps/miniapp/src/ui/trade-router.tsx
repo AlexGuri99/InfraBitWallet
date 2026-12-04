@@ -275,6 +275,7 @@ export function TradeScreen(props: TradeScreenProps) {
               hideSelectors
               hideCards
               amountOverride={amount}
+              onUseMin={setAmount}
               onQuoteChange={handleQuote}
               fromOverride={fromKey}
               toOverride={toKey}

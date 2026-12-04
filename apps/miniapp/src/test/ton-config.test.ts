@@ -1,5 +1,6 @@
 /**
- * `/api/ton/config` client: parses the server network and fails closed to testnet on any error.
+ * `/api/ton/config` client: parses the server network and falls back to mainnet (features off)
+ * on any error, so a config hiccup never moves a real user onto testnet.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchTonConfig } from '../ton/config';
@@ -36,12 +37,12 @@ describe('fetchTonConfig', () => {
     await expect(fetchTonConfig()).resolves.toEqual(MAINNET);
   });
 
-  it('falls back to testnet with swaps/staking disabled on HTTP errors', async () => {
+  it('falls back to mainnet with swaps/staking disabled on HTTP errors', async () => {
     stubFetch(() => new Response('{"error":"server_misconfigured"}', { status: 500 }));
     await expect(fetchTonConfig()).resolves.toEqual(DEFAULT_TON_CONFIG);
   });
 
-  it('falls back when the response is malformed or a different network', async () => {
+  it('falls back to the mainnet default when the response is malformed', async () => {
     stubFetch(
       () =>
         new Response(JSON.stringify({ network: 'mainnet', swapEnabled: 'yes' }), {
@@ -51,7 +52,7 @@ describe('fetchTonConfig', () => {
     await expect(fetchTonConfig()).resolves.toEqual(DEFAULT_TON_CONFIG);
   });
 
-  it('falls back when the request itself fails (offline)', async () => {
+  it('falls back to the mainnet default when the request itself fails (offline)', async () => {
     stubFetch(() => Promise.reject(new Error('offline')));
     await expect(fetchTonConfig()).resolves.toEqual(DEFAULT_TON_CONFIG);
   });

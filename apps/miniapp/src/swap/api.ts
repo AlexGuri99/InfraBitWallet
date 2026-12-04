@@ -29,17 +29,43 @@ export interface CrossSwapOrderApi {
 }
 
 export type CrossSwapApiErrorCode =
-  'invalid_request' | 'swap_unavailable' | 'signing_disabled' | 'offline' | 'bad_response';
+  | 'invalid_request'
+  | 'swap_unavailable'
+  | 'amount_too_small'
+  | 'amount_too_large'
+  | 'pair_unavailable'
+  | 'signing_disabled'
+  | 'offline'
+  | 'bad_response';
+
+export interface CrossSwapApiErrorDetails {
+  /** Provider minimum, in source major units, when the rejection reported one. */
+  minAmount?: string | null | undefined;
+  /** Provider maximum, in source major units, when the rejection reported one. */
+  maxAmount?: string | null | undefined;
+  /** Short provider explanation (never contains addresses, keys or order data). */
+  message?: string | null | undefined;
+}
 
 export class CrossSwapApiError extends Error {
   readonly code: CrossSwapApiErrorCode;
   readonly reason: string | null;
+  readonly minAmount: string | null;
+  readonly maxAmount: string | null;
+  readonly detail: string | null;
 
-  constructor(code: CrossSwapApiErrorCode, reason: string | null = null) {
+  constructor(
+    code: CrossSwapApiErrorCode,
+    reason: string | null = null,
+    details: CrossSwapApiErrorDetails = {},
+  ) {
     super(code);
     this.name = 'CrossSwapApiError';
     this.code = code;
     this.reason = reason;
+    this.minAmount = details.minAmount ?? null;
+    this.maxAmount = details.maxAmount ?? null;
+    this.detail = details.message ?? null;
   }
 }
 
@@ -102,10 +128,23 @@ async function post(
       typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
     const code = typeof record['error'] === 'string' ? record['error'] : 'offline';
     const reason = typeof record['reason'] === 'string' ? record['reason'] : null;
-    if (code === 'signing_disabled') throw new CrossSwapApiError('signing_disabled', reason);
-    if (code === 'invalid_request') throw new CrossSwapApiError('invalid_request', reason);
-    if (code === 'swap_unavailable') throw new CrossSwapApiError('swap_unavailable', reason);
-    throw new CrossSwapApiError('offline', reason);
+    const details: CrossSwapApiErrorDetails = {
+      minAmount: typeof record['minAmount'] === 'string' ? record['minAmount'] : null,
+      maxAmount: typeof record['maxAmount'] === 'string' ? record['maxAmount'] : null,
+      message: typeof record['message'] === 'string' ? record['message'] : null,
+    };
+    if (code === 'signing_disabled')
+      throw new CrossSwapApiError('signing_disabled', reason, details);
+    if (code === 'invalid_request') throw new CrossSwapApiError('invalid_request', reason, details);
+    if (code === 'swap_unavailable')
+      throw new CrossSwapApiError('swap_unavailable', reason, details);
+    if (code === 'amount_too_small')
+      throw new CrossSwapApiError('amount_too_small', reason, details);
+    if (code === 'amount_too_large')
+      throw new CrossSwapApiError('amount_too_large', reason, details);
+    if (code === 'pair_unavailable')
+      throw new CrossSwapApiError('pair_unavailable', reason, details);
+    throw new CrossSwapApiError('offline', reason, details);
   }
   return json;
 }

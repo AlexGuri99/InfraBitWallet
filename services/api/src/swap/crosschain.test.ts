@@ -98,6 +98,83 @@ describe('getCrossSwapQuote', () => {
     ).rejects.toBeInstanceOf(CrossSwapError);
   });
 
+  it('classifies a 400 "deposit_too_small" rejection as amount_too_small with minAmount', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(response({ error: 'deposit_too_small', minAmount: '0.002' }, 400)),
+    );
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '2000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({
+      code: 'amount_too_small',
+      reason: 'amount_too_small',
+      details: { minAmount: '0.002' },
+    });
+  });
+
+  it('looks up the provider minimum when the rejection omits minAmount', async () => {
+    const fetchImpl = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/min-amount')
+          ? response({ minAmount: '0.003' })
+          : response({ error: 'out_of_range' }, 422),
+      ),
+    );
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '3000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({
+      code: 'amount_too_small',
+      details: { minAmount: '0.003' },
+    });
+    expect(fetchImpl.mock.calls.some(([url]) => url.includes('/min-amount'))).toBe(true);
+  });
+
+  it('keeps amount_too_small without minAmount when the min-amount lookup fails', async () => {
+    const fetchImpl = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/min-amount')
+          ? response({}, 500)
+          : response({ error: 'deposit_too_small' }, 400),
+      ),
+    );
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '4000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'amount_too_small', details: {} });
+  });
+
+  it('classifies a max-amount rejection as amount_too_large', async () => {
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '5000' },
+        {
+          config: CONFIG,
+          fetchImpl: () =>
+            Promise.resolve(response({ error: 'amount_exceeds_limit', maxAmount: '1.5' }, 400)),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'amount_too_large', details: { maxAmount: '1.5' } });
+  });
+
+  it('classifies an unsupported pair as pair_unavailable', async () => {
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '6000' },
+        {
+          config: CONFIG,
+          fetchImpl: () => Promise.resolve(response({ error: 'currency_is_not_available' }, 400)),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'pair_unavailable', reason: 'pair_unavailable' });
+  });
+
   it('maps provider failures and empty quotes to swap_unavailable', async () => {
     await expect(
       getCrossSwapQuote(
@@ -107,7 +184,7 @@ describe('getCrossSwapQuote', () => {
           fetchImpl: () => Promise.resolve(response({}, 500)),
         },
       ),
-    ).rejects.toMatchObject({ code: 'swap_unavailable' });
+    ).rejects.toMatchObject({ code: 'swap_unavailable', reason: 'provider_unavailable' });
     await expect(
       getCrossSwapQuote(
         { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '1' },

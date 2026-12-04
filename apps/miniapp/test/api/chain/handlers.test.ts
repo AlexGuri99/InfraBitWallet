@@ -263,6 +263,76 @@ describe('cross-chain swap routes', () => {
     expect(JSON.parse(state.body)).toEqual({ error: 'signing_disabled' });
   });
 
+  it('forwards a provider minimum as HTTP 400 amount_too_small with minAmount', async () => {
+    vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
+    vi.stubEnv('SWAP_API_KEY', 'key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ error: 'deposit_too_small', minAmount: '0.002' }, 400))),
+    );
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '20000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(400);
+    expect(JSON.parse(state.body)).toEqual({
+      error: 'amount_too_small',
+      reason: 'amount_too_small',
+      minAmount: '0.002',
+    });
+  });
+
+  it('forwards an unsupported pair as HTTP 400 pair_unavailable', async () => {
+    vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
+    vi.stubEnv('SWAP_API_KEY', 'key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ error: 'currency_is_not_available' }, 400))),
+    );
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '30000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(400);
+    expect(JSON.parse(state.body)).toMatchObject({
+      error: 'pair_unavailable',
+      reason: 'pair_unavailable',
+    });
+  });
+
+  it('keeps an upstream 5xx as HTTP 503 swap_unavailable', async () => {
+    vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
+    vi.stubEnv('SWAP_API_KEY', 'key');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(json({ error: 'internal' }, 503))),
+    );
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'swap', route: 'quote' },
+        body: { fromAsset: 'btc:native', toAsset: 'xrp:native', fromAmountRaw: '40000' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(503);
+    expect(JSON.parse(state.body)).toEqual({
+      error: 'swap_unavailable',
+      reason: 'provider_unavailable',
+    });
+  });
+
   it('quotes through the provider when configured', async () => {
     vi.stubEnv('SWAP_API_BASE', 'https://swap.test');
     vi.stubEnv('SWAP_API_KEY', 'key');

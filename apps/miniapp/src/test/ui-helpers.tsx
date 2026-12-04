@@ -133,6 +133,8 @@ export function renderShell(
       tonConfig={
         options.tonConfig ?? {
           ...DEFAULT_TON_CONFIG,
+          // Unit tests exercise the testnet fixtures unless a test passes its own config.
+          network: 'testnet',
           swapEnabled: true,
           stakingEnabled: true,
         }

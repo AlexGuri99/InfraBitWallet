@@ -1,6 +1,8 @@
 /**
- * Small JSON fetch helper with an abort timeout. Provider errors never carry upstream bodies,
- * headers or keys, so nothing sensitive can leak through an error message or stack trace.
+ * Small JSON fetch helper with an abort timeout. Provider errors never carry headers or keys, so
+ * nothing sensitive can leak through an error message or stack trace. Upstream response bodies are
+ * attached ONLY when a caller explicitly opts in with `readErrorBody` (the swap adapter needs the
+ * provider's structured rejection payload); such bodies are provider data, never credentials.
  */
 export type ProviderName =
   | 'toncenter'
@@ -17,12 +19,15 @@ export type ProviderName =
 export class ProviderError extends Error {
   readonly provider: ProviderName;
   readonly status: number | null;
+  /** Parsed upstream error body, only populated when `readErrorBody` was requested. */
+  readonly body: unknown;
 
-  constructor(provider: ProviderName, status: number | null = null) {
+  constructor(provider: ProviderName, status: number | null = null, body?: unknown) {
     super('UPSTREAM_UNAVAILABLE');
     this.name = 'ProviderError';
     this.provider = provider;
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -48,6 +53,8 @@ export async function fetchJson<T>(
     timeoutMs?: number | undefined;
     fetchImpl?: FetchLike | undefined;
     signal?: AbortSignal | undefined;
+    /** Attach the parsed 4xx JSON body to ProviderError so callers can classify it. */
+    readErrorBody?: boolean | undefined;
   } = {},
 ): Promise<T> {
   const doFetch: FetchLike = options.fetchImpl ?? (fetch as unknown as FetchLike);
@@ -67,7 +74,17 @@ export async function fetchJson<T>(
     if (options.method !== undefined) init.method = options.method;
     if (options.body !== undefined) init.body = options.body;
     const response = await doFetch(url, init);
-    if (!response.ok) throw new ProviderError(provider, response.status);
+    if (!response.ok) {
+      let body: unknown;
+      if (options.readErrorBody === true && response.status >= 400 && response.status < 500) {
+        try {
+          body = await response.json();
+        } catch {
+          body = undefined;
+        }
+      }
+      throw new ProviderError(provider, response.status, body);
+    }
     return (await response.json()) as T;
   } catch (error) {
     if (error instanceof ProviderError) throw error;

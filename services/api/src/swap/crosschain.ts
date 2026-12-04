@@ -12,18 +12,46 @@ import { cached, TTL } from '../ton/cache.js';
 import { ProviderError, fetchJson, type FetchLike } from '../ton/http.js';
 import { findSwapAsset, type SwapAssetConfig } from './assets.js';
 
-export type CrossSwapErrorCode = 'invalid_request' | 'swap_unavailable';
+export type CrossSwapErrorCode =
+  | 'invalid_request'
+  | 'swap_unavailable'
+  | 'amount_too_small'
+  | 'amount_too_large'
+  | 'pair_unavailable';
+
+/** Actionable, non-sensitive details for a rejected quote/order (major units as the provider sent). */
+export interface CrossSwapErrorDetails {
+  minAmount?: string;
+  maxAmount?: string;
+  message?: string;
+}
 
 export class CrossSwapError extends Error {
   readonly code: CrossSwapErrorCode;
   readonly reason: string;
+  readonly details: CrossSwapErrorDetails;
 
-  constructor(code: CrossSwapErrorCode, reason: string = code) {
+  constructor(
+    code: CrossSwapErrorCode,
+    reason: string = code,
+    details: CrossSwapErrorDetails = {},
+  ) {
     super(code);
     this.name = 'CrossSwapError';
     this.code = code;
     this.reason = reason;
+    this.details = details;
   }
+}
+
+/** Codes that describe a user-fixable request rather than an outage (HTTP 400, never 503). */
+export function isCrossSwapClientError(code: CrossSwapErrorCode): boolean {
+  return (
+    code === 'invalid_request' ||
+    code === 'amount_too_small' ||
+    code === 'amount_too_large' ||
+    code === 'pair_unavailable'
+  );
 }
 
 export interface CrossSwapConfig {
@@ -153,6 +181,86 @@ function ensureConfigured(options: CrossSwapOptions): string {
   return key;
 }
 
+/**
+ * Classify an upstream 4xx rejection into an actionable error.
+ *
+ * ChangeNOW (and LetsExchange-shaped providers) answer a bad quote with a JSON body such as
+ * `{ "error": "deposit_too_small", "minAmount": "0.001" }`, `{ "error": "out_of_range" }` or
+ * `{ "error": "currency_is_not_available" }`. Only the fields below are read — never headers,
+ * keys or arbitrary upstream text — and the raw message is dropped unless it is a short string.
+ */
+export function classifySwapRejection(payload: unknown): CrossSwapError | null {
+  const body = record(payload);
+  if (!body) return null;
+  const codeText = (stringField(body['error']) ?? '').toLowerCase();
+  const messageText = stringField(body['message']) ?? stringField(body['error_description']);
+  const minAmount = stringField(body['minAmount']) ?? stringField(body['min']);
+  const maxAmount = stringField(body['maxAmount']) ?? stringField(body['max']);
+  const message = messageText !== null && messageText.length <= 200 ? messageText : undefined;
+
+  if (maxAmount !== null) {
+    return new CrossSwapError('amount_too_large', 'amount_too_large', {
+      maxAmount,
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  if (minAmount !== null) {
+    return new CrossSwapError('amount_too_small', 'amount_too_small', {
+      minAmount,
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  if (/too_small|toosmall|out_of_range|outofrange|below|minimum|min_amount/.test(codeText)) {
+    return new CrossSwapError('amount_too_small', 'amount_too_small', {
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  if (/too_large|toolarge|exceed|maximum|max_amount/.test(codeText)) {
+    return new CrossSwapError('amount_too_large', 'amount_too_large', {
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  if (
+    /pair|currency|unsupported|not_available|notavailable|unavailable|maintenance|disabled|not_supported/.test(
+      codeText,
+    )
+  ) {
+    return new CrossSwapError('pair_unavailable', 'pair_unavailable', {
+      ...(message !== undefined ? { message } : {}),
+    });
+  }
+  return null;
+}
+
+/** Short, best-effort lookup used to populate `minAmount` when a rejection omitted it. */
+export async function fetchProviderMinAmount(
+  from: SwapAssetConfig,
+  to: SwapAssetConfig,
+  options: CrossSwapOptions,
+): Promise<string | null> {
+  const apiKey = options.config.apiKey;
+  if (!apiKey) return null;
+  try {
+    const json = await fetchJson<unknown>(
+      'swap',
+      `${options.config.apiBase}${PROVIDER_PREFIX}/min-amount?${query({
+        fromCurrency: from.providerCurrency,
+        toCurrency: to.providerCurrency,
+        fromNetwork: from.providerNetwork,
+        toNetwork: to.providerNetwork,
+        flow: 'standard',
+        api_key: apiKey,
+      })}`,
+      { fetchImpl: options.fetchImpl, signal: options.signal, timeoutMs: 3_000 },
+    );
+    const body = record(json);
+    return body ? (stringField(body['minAmount']) ?? stringField(body['min'])) : null;
+  } catch {
+    // Graceful fallback: the client still shows the generic "below the minimum" copy.
+    return null;
+  }
+}
+
 function quoteParams(
   from: SwapAssetConfig,
   to: SwapAssetConfig,
@@ -190,7 +298,7 @@ export async function getCrossSwapQuote(
         const json = await fetchJson<unknown>(
           'swap',
           `${options.config.apiBase}${PROVIDER_PREFIX}/estimated-amount?${quoteParams(from, to, amount, apiKey)}`,
-          { fetchImpl: options.fetchImpl, signal: options.signal },
+          { fetchImpl: options.fetchImpl, signal: options.signal, readErrorBody: true },
         );
         const body = record(json);
         const toAmountText =
@@ -235,10 +343,43 @@ export async function getCrossSwapQuote(
     );
   } catch (error) {
     if (error instanceof CrossSwapError) throw error;
-    if (error instanceof ProviderError)
+    if (error instanceof ProviderError) {
+      const classified = await classifyProviderFailure(error, from, to, options);
+      if (classified) throw classified;
       throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
+    }
     throw error;
   }
+}
+
+/**
+ * Turn an upstream failure into a structured swap error.
+ *
+ * - 4xx with a recognisable body → `amount_too_small` / `amount_too_large` / `pair_unavailable`
+ *   (a client-fixable request, surfaced as HTTP 400 by the route).
+ * - 4xx without a recognisable body → `pair_unavailable` (the provider refused this request).
+ * - 5xx, timeouts and network errors → `null`, i.e. a genuine `swap_unavailable` outage (HTTP 503).
+ */
+async function classifyProviderFailure(
+  error: ProviderError,
+  from: SwapAssetConfig,
+  to: SwapAssetConfig,
+  options: CrossSwapOptions,
+): Promise<CrossSwapError | null> {
+  const status = error.status;
+  if (status === null || status < 400 || status >= 500) return null;
+  const classified = classifySwapRejection(error.body);
+  if (classified === null) return new CrossSwapError('pair_unavailable', 'pair_unavailable');
+  if (classified.code === 'amount_too_small' && classified.details.minAmount === undefined) {
+    const minAmount = await fetchProviderMinAmount(from, to, options);
+    if (minAmount !== null) {
+      return new CrossSwapError('amount_too_small', 'amount_too_small', {
+        ...classified.details,
+        minAmount,
+      });
+    }
+  }
+  return classified;
 }
 
 export async function createCrossSwapOrder(
@@ -258,6 +399,7 @@ export async function createCrossSwapOrder(
   try {
     const json = await fetchJson<unknown>('swap', `${options.config.apiBase}${PROVIDER_PREFIX}`, {
       method: 'POST',
+      readErrorBody: true,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         fromCurrency: from.providerCurrency,
@@ -300,8 +442,11 @@ export async function createCrossSwapOrder(
     };
   } catch (error) {
     if (error instanceof CrossSwapError) throw error;
-    if (error instanceof ProviderError)
+    if (error instanceof ProviderError) {
+      const classified = await classifyProviderFailure(error, from, to, options);
+      if (classified) throw classified;
       throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
+    }
     throw error;
   }
 }

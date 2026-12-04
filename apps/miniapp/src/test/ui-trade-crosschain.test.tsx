@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
 import type { EvmFeeEstimate } from '@onezerowallet/chain-evm';
 import type { PublicAccountInfo } from '@onezerowallet/crypto-vault';
-import type { CrossSwapApi } from '../swap/api';
+import { CrossSwapApiError, type CrossSwapApi } from '../swap/api';
 import type { SwapAssetOption } from '../swap/assets';
 import type { EvmApi } from '../evm/api';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
@@ -256,6 +256,81 @@ describe('CrossChainTradeScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Open STON.fi route' }));
     expect(onTonPair).toHaveBeenCalledTimes(1);
     expect(quote).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe('cross-chain quote error copy', () => {
+  async function renderWithQuoteError(error: Error): Promise<void> {
+    const manager = await unlocked();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('missing info');
+    const noApi = {
+      getPortfolio: () => Promise.reject(new Error('no')),
+      getActivity: () => Promise.resolve([]),
+      estimateFee: () => Promise.reject(new Error('no')),
+      broadcast: () => Promise.reject(new Error('no')),
+    };
+    renderWithProviders(
+      <CrossChainTradeScreen
+        manager={manager}
+        info={info}
+        network="testnet"
+        assets={assets(info)}
+        tonApi={tonApi()}
+        evmApi={noApi}
+        solApi={noApi}
+        btcApi={noApi}
+        xrpApi={noApi}
+        swapApi={{
+          quote: () => Promise.reject(error),
+          create: () => Promise.reject(new Error('not used')),
+        }}
+        signingDisabled={false}
+        onTonPair={() => {}}
+        onBack={() => {}}
+      />,
+    );
+  }
+
+  async function quote(): Promise<void> {
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('xc-amount'), '0.001');
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+  }
+
+  it('shows the minimum and a "Use min" chip that fills the amount', async () => {
+    await renderWithQuoteError(
+      new CrossSwapApiError('amount_too_small', 'amount_too_small', { minAmount: '0.002' }),
+    );
+    await quote();
+    expect(await screen.findByText('Minimum swap amount is ~0.002 ETH.')).toBeInTheDocument();
+    const useMin = screen.getByRole('button', { name: 'Use min' });
+    await userEvent.setup().click(useMin);
+    expect(screen.getByTestId<HTMLInputElement>('xc-amount').value).toBe('0.002');
+    expect(screen.queryByRole('button', { name: 'Use min' })).not.toBeInTheDocument();
+  });
+
+  it('falls back to generic minimum copy without a chip when minAmount is absent', async () => {
+    await renderWithQuoteError(new CrossSwapApiError('amount_too_small'));
+    await quote();
+    expect(await screen.findByText('Amount is below the cross-chain minimum.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use min' })).not.toBeInTheDocument();
+  });
+
+  it('explains an unavailable pair', async () => {
+    await renderWithQuoteError(new CrossSwapApiError('pair_unavailable'));
+    await quote();
+    expect(
+      await screen.findByText('This cross-chain pair is temporarily unavailable.'),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the outage copy for a genuine provider 503', async () => {
+    await renderWithQuoteError(new CrossSwapApiError('swap_unavailable', 'provider_unavailable'));
+    await quote();
+    expect(
+      await screen.findByText('The swap provider has no quote right now. Try again.'),
+    ).toBeInTheDocument();
   });
 });
 
