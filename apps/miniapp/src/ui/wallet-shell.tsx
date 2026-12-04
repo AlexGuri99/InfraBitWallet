@@ -40,6 +40,8 @@ import {
   xrpChainEnabled,
 } from './chains';
 import { PhoneFrame } from './common';
+import { PENDING_TTL_MS, matchesPending } from './pending';
+import { usePendingPoll } from './usePendingPoll';
 import { DepositScreen } from './deposit';
 import { SendScreen, type SendPrefill } from './send';
 import { EvmSendScreen, type EvmSendPrefill } from './send-evm';
@@ -225,7 +227,7 @@ function WalletShellContent({
   // Live Tonstakers APY for the Home "Available Funds" shortcut pill. Null until the network
   // publishes real metrics (or when staking is disabled); the pill hides rather than guessing.
   const [stakingApy, setStakingApy] = useState<number | null>(null);
-  const baselineRef = useRef(0);
+  const pendingAtRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -249,119 +251,133 @@ function WalletShellContent({
     };
   }, [api, network, tonConfig.stakingEnabled]);
 
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!tonAddress) return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setPortfolio({ state: 'loading' });
-    setActivity({ state: 'loading' });
-    const [portfolioResult, activityResult] = await Promise.allSettled([
-      api.getPortfolio(tonAddress, network, controller.signal),
-      api.getActivity(tonAddress, network, 20, controller.signal),
-    ]);
-    if (isAborted(controller.signal)) return;
-    setPortfolio(
-      portfolioResult.status === 'fulfilled'
-        ? { state: 'ready', value: portfolioResult.value }
-        : { state: 'error' },
-    );
-    setActivity(
-      activityResult.status === 'fulfilled'
-        ? {
-            state: 'ready',
-            value: filterActivity(activityResult.value).map(toChainActivityItem),
-          }
-        : { state: 'error' },
-    );
-
-    if (evmEnabled && evmAddress) {
-      setEvmPortfolio({ state: 'loading' });
-      const [evmPortfolioResult, evmActivityResult] = await Promise.allSettled([
-        evmApi.getPortfolio(evmAddress, { signal: controller.signal }),
-        evmApi.getActivity(evmAddress, 20, controller.signal),
-      ]);
-      if (isAborted(controller.signal)) return;
-      setEvmPortfolio(
-        evmPortfolioResult.status === 'fulfilled'
-          ? { state: 'ready', value: evmPortfolioResult.value }
-          : { state: 'error' },
-      );
-      setEvmActivity(evmActivityResult.status === 'fulfilled' ? evmActivityResult.value : []);
-    } else {
-      setEvmPortfolio(null);
-      setEvmActivity([]);
-    }
-
-    if (solEnabled && solAddress) {
-      setSolPortfolio({ state: 'loading' });
-      const [solPortfolioResult, solActivityResult] = await Promise.allSettled([
-        solApi.getPortfolio(solAddress, controller.signal),
-        solApi.getActivity(solAddress, 20, controller.signal),
-      ]);
-      if (isAborted(controller.signal)) return;
-      setSolPortfolio(
-        solPortfolioResult.status === 'fulfilled'
-          ? { state: 'ready', value: solPortfolioResult.value }
-          : { state: 'error' },
-      );
-      setSolActivity(solActivityResult.status === 'fulfilled' ? solActivityResult.value : []);
-    } else {
-      setSolPortfolio(null);
-      setSolActivity([]);
-    }
-    if (btcEnabled && btcAddress) {
-      setBtcPortfolio({ state: 'loading' });
+  /**
+   * Refresh balances and activity.
+   *
+   * `only === 'ton'` is used by the pending-transaction poller: it touches ONLY the chain the
+   * pending item lives on, so a pending TON send never re-fetches EVM/Solana/Bitcoin/XRP, and it
+   * keeps the current data on screen instead of flashing the loading state.
+   */
+  const refresh = useCallback(
+    async (only?: 'ton'): Promise<void> => {
+      if (!tonAddress) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      if (only === undefined) {
+        setPortfolio({ state: 'loading' });
+        setActivity({ state: 'loading' });
+      }
       const [portfolioResult, activityResult] = await Promise.allSettled([
-        btcApi.getPortfolio(btcAddress, controller.signal),
-        btcApi.getActivity(btcAddress, 20, controller.signal),
+        api.getPortfolio(tonAddress, network, controller.signal),
+        api.getActivity(tonAddress, network, 20, controller.signal),
       ]);
       if (isAborted(controller.signal)) return;
-      setBtcPortfolio(
+      setPortfolio(
         portfolioResult.status === 'fulfilled'
           ? { state: 'ready', value: portfolioResult.value }
           : { state: 'error' },
       );
-      setBtcActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
-    } else {
-      setBtcPortfolio(null);
-      setBtcActivity([]);
-    }
-
-    if (xrpEnabled && xrpAddress) {
-      setXrpPortfolio({ state: 'loading' });
-      const [portfolioResult, activityResult] = await Promise.allSettled([
-        xrpApi.getPortfolio(xrpAddress, controller.signal),
-        xrpApi.getActivity(xrpAddress, 20, controller.signal),
-      ]);
-      if (isAborted(controller.signal)) return;
-      setXrpPortfolio(
-        portfolioResult.status === 'fulfilled'
-          ? { state: 'ready', value: portfolioResult.value }
+      setActivity(
+        activityResult.status === 'fulfilled'
+          ? {
+              state: 'ready',
+              value: filterActivity(activityResult.value).map(toChainActivityItem),
+            }
           : { state: 'error' },
       );
-      setXrpActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
-    } else {
-      setXrpPortfolio(null);
-      setXrpActivity([]);
-    }
-  }, [
-    api,
-    evmApi,
-    solApi,
-    btcApi,
-    xrpApi,
-    tonAddress,
-    network,
-    evmEnabled,
-    evmAddress,
-    solEnabled,
-    solAddress,
-    btcEnabled,
-    btcAddress,
-    xrpEnabled,
-    xrpAddress,
-  ]);
+
+      if (only === 'ton') return;
+
+      if (evmEnabled && evmAddress) {
+        setEvmPortfolio({ state: 'loading' });
+        const [evmPortfolioResult, evmActivityResult] = await Promise.allSettled([
+          evmApi.getPortfolio(evmAddress, { signal: controller.signal }),
+          evmApi.getActivity(evmAddress, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setEvmPortfolio(
+          evmPortfolioResult.status === 'fulfilled'
+            ? { state: 'ready', value: evmPortfolioResult.value }
+            : { state: 'error' },
+        );
+        setEvmActivity(evmActivityResult.status === 'fulfilled' ? evmActivityResult.value : []);
+      } else {
+        setEvmPortfolio(null);
+        setEvmActivity([]);
+      }
+
+      if (solEnabled && solAddress) {
+        setSolPortfolio({ state: 'loading' });
+        const [solPortfolioResult, solActivityResult] = await Promise.allSettled([
+          solApi.getPortfolio(solAddress, controller.signal),
+          solApi.getActivity(solAddress, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setSolPortfolio(
+          solPortfolioResult.status === 'fulfilled'
+            ? { state: 'ready', value: solPortfolioResult.value }
+            : { state: 'error' },
+        );
+        setSolActivity(solActivityResult.status === 'fulfilled' ? solActivityResult.value : []);
+      } else {
+        setSolPortfolio(null);
+        setSolActivity([]);
+      }
+      if (btcEnabled && btcAddress) {
+        setBtcPortfolio({ state: 'loading' });
+        const [portfolioResult, activityResult] = await Promise.allSettled([
+          btcApi.getPortfolio(btcAddress, controller.signal),
+          btcApi.getActivity(btcAddress, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setBtcPortfolio(
+          portfolioResult.status === 'fulfilled'
+            ? { state: 'ready', value: portfolioResult.value }
+            : { state: 'error' },
+        );
+        setBtcActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
+      } else {
+        setBtcPortfolio(null);
+        setBtcActivity([]);
+      }
+
+      if (xrpEnabled && xrpAddress) {
+        setXrpPortfolio({ state: 'loading' });
+        const [portfolioResult, activityResult] = await Promise.allSettled([
+          xrpApi.getPortfolio(xrpAddress, controller.signal),
+          xrpApi.getActivity(xrpAddress, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setXrpPortfolio(
+          portfolioResult.status === 'fulfilled'
+            ? { state: 'ready', value: portfolioResult.value }
+            : { state: 'error' },
+        );
+        setXrpActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
+      } else {
+        setXrpPortfolio(null);
+        setXrpActivity([]);
+      }
+    },
+    [
+      api,
+      evmApi,
+      solApi,
+      btcApi,
+      xrpApi,
+      tonAddress,
+      network,
+      evmEnabled,
+      evmAddress,
+      solEnabled,
+      solAddress,
+      btcEnabled,
+      btcAddress,
+      xrpEnabled,
+      xrpAddress,
+    ],
+  );
 
   useEffect(() => {
     void refresh();
@@ -370,27 +386,38 @@ function WalletShellContent({
     };
   }, [refresh]);
 
-  // While a submitted transfer is pending, poll and clear when Activity grows or after 60s.
+  // Keep the optimistic row until the chain actually reports it: a seqno bump or an unrelated
+  // new activity row is NOT proof of confirmation. Matching is by hash first, then by
+  // timestamp + asset/direction for providers that report a different hash shape.
   useEffect(() => {
-    if (!pending) return;
-    const interval = window.setInterval(() => {
-      void refresh();
-    }, 5000);
-    const timeout = window.setTimeout(() => {
-      setPending(null);
-    }, 60_000);
-    return () => {
-      window.clearInterval(interval);
-      window.clearTimeout(timeout);
-    };
-  }, [pending, refresh]);
-
-  useEffect(() => {
-    if (!pending) return;
-    if (activity.state === 'ready' && activity.value.length > baselineRef.current) {
-      setPending(null);
-    }
+    if (!pending || pending.status !== 'pending') return;
+    if (activity.state !== 'ready') return;
+    const confirmed = activity.value.some((item) => matchesPending(pending, item));
+    if (confirmed) setPending(null);
   }, [activity, pending]);
+
+  // Generous fallback: after PENDING_TTL_MS with no match, surface it as failed instead of
+  // spinning forever.
+  useEffect(() => {
+    if (!pending || pending.status !== 'pending') return undefined;
+    const elapsed = Date.now() - pendingAtRef.current;
+    const timer = window.setTimeout(
+      () => {
+        setPending((current) =>
+          current !== null && current.status === 'pending'
+            ? { ...current, status: 'failed' }
+            : current,
+        );
+      },
+      Math.max(0, PENDING_TTL_MS - elapsed),
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [pending]);
+
+  // Bounded backoff poll (4s → 8s → 12s, max 20 ticks) that touches ONLY the pending chain.
+  usePendingPoll(pending, refresh);
 
   const portfolioReady = portfolio.state === 'ready' ? portfolio.value : null;
   const evmPortfolioReady = evmPortfolio?.state === 'ready' ? evmPortfolio.value : null;
@@ -491,7 +518,7 @@ function WalletShellContent({
     decoded: DecodedSignedTransfer,
     submittedAsset: { symbol: string; decimals: number; amountRaw?: string | undefined },
   ): void => {
-    baselineRef.current = activity.state === 'ready' ? activity.value.length : 0;
+    pendingAtRef.current = Date.now();
     setPending({
       id: `pending-${decoded.messageHash.hex.slice(0, 12)}`,
       chainId: 'ton',

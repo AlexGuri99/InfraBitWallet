@@ -200,6 +200,50 @@ export class TonApiClient {
             isScam: sender ? sender['is_scam'] === true : false,
             isBounce: transfer['bounced'] === true,
           });
+        } else if (type === 'JettonSwap') {
+          // STON.fi (and other DEX) swaps surface as a single JettonSwap action: the user sends
+          // `amount_in` of the input asset and receives `amount_out` of the output asset. Emit
+          // both legs so Activity shows the swap instead of dropping the event entirely.
+          const swap = record(action['JettonSwap']);
+          if (!swap) continue;
+          const router = record(swap['router']) ?? null;
+          const dex = str(swap['dex']) ?? 'DEX';
+          const routerAddress = router ? (str(router['address']) ?? null) : null;
+          const jettonIn = record(swap['jetton_master_in']);
+          const jettonOut = record(swap['jetton_master_out']);
+          const tonIn = num(swap['ton_in']);
+          const tonOut = num(swap['ton_out']);
+          const amountIn = str(swap['amount_in']);
+          const amountOut = str(swap['amount_out']);
+
+          const inRaw = jettonIn === null ? (tonIn === null ? null : String(tonIn)) : amountIn;
+          const outRaw = jettonOut === null ? (tonOut === null ? null : String(tonOut)) : amountOut;
+          if (inRaw !== null && /^\d+$/.test(inRaw) && BigInt(inRaw) > 0n) {
+            transfers.push({
+              direction: 'out',
+              amountRaw: inRaw,
+              counterparty: routerAddress ?? dex,
+              comment: null,
+              symbol: jettonIn ? str(jettonIn['symbol']) : 'TON',
+              decimals: jettonIn ? (num(jettonIn['decimals']) ?? 9) : 9,
+              standard: jettonIn ? 'jetton' : 'native',
+              isScam: jettonIn ? jettonIn['verification'] === 'blacklist' : false,
+              isBounce: false,
+            });
+          }
+          if (outRaw !== null && /^\d+$/.test(outRaw) && BigInt(outRaw) > 0n) {
+            transfers.push({
+              direction: 'in',
+              amountRaw: outRaw,
+              counterparty: routerAddress ?? dex,
+              comment: null,
+              symbol: jettonOut ? str(jettonOut['symbol']) : 'TON',
+              decimals: jettonOut ? (num(jettonOut['decimals']) ?? 9) : 9,
+              standard: jettonOut ? 'jetton' : 'native',
+              isScam: jettonOut ? jettonOut['verification'] === 'blacklist' : false,
+              isBounce: false,
+            });
+          }
         } else if (type === 'JettonTransfer') {
           const transfer = record(action['JettonTransfer']);
           const sender = transfer ? record(transfer['sender']) : null;

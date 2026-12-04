@@ -165,7 +165,12 @@ export function mapTonCenterActivity(
           isBounce: inMsg.bounced || body.isBounce,
         });
       } else if (body.jettonAmountRaw !== null) {
-        const master = inMsg.source ? walletToMaster.get(inMsg.source.toLowerCase()) : undefined;
+        // A jetton internal_transfer arrives from the sender's jetton wallet; our own jetton
+        // wallet is the destination and is the address that resolves to the jetton master. This
+        // is what makes a swap payout (e.g. STON.fi → USDT) show the real token, not "JETTON".
+        const master =
+          (inMsg.destination ? walletToMaster.get(inMsg.destination.toLowerCase()) : undefined) ??
+          (inMsg.source ? walletToMaster.get(inMsg.source.toLowerCase()) : undefined);
         const meta = master ? (metadata[master] ?? null) : null;
         items.push({
           id: `${tx.hash}:${tx.lt}:jin`,

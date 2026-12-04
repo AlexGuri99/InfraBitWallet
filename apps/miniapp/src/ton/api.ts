@@ -240,9 +240,16 @@ function isPortfolio(value: unknown): value is TonPortfolio {
   );
 }
 
+/** Fresh staking metrics are cheap to keep for a minute. */
+const STAKING_OK_TTL_MS = 60_000;
+/** A 503 (pool metrics unavailable) is backed off for five minutes instead of retried. */
+const STAKING_FAILURE_TTL_MS = 5 * 60_000;
+
 export function createTonReadApi(
   fetchImpl: FetchLike = fetch as unknown as FetchLike,
 ): TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi {
+  // Per-client cache so background refreshes (and the Home APY pill) cannot hammer a 503.
+  const stakingCache = new Map<TonNetwork, { at: number; value: StakingInfoPayload | null }>();
   return {
     async getPortfolio(address, network, signal) {
       const query = new URLSearchParams({ address, network }).toString();
@@ -314,12 +321,34 @@ export function createTonReadApi(
       return json as SwapQuotePayload;
     },
     async getStakingInfo(network, signal) {
-      const query = new URLSearchParams({ network }).toString();
-      const json = await readJson(`/api/ton/staking/info?${query}`, fetchImpl, signal);
-      if (typeof json !== 'object' || json === null || !('exchangeRate' in json)) {
-        throw new TonApiError('bad_response');
+      const cached = stakingCache.get(network);
+      if (cached !== undefined) {
+        const ttl = cached.value === null ? STAKING_FAILURE_TTL_MS : STAKING_OK_TTL_MS;
+        if (Date.now() - cached.at < ttl) {
+          if (cached.value === null) throw new TonApiError('offline');
+          return cached.value;
+        }
       }
-      return json as StakingInfoPayload;
+      try {
+        const query = new URLSearchParams({ network }).toString();
+        const json = await readJson(`/api/ton/staking/info?${query}`, fetchImpl, signal);
+        if (typeof json !== 'object' || json === null || !('exchangeRate' in json)) {
+          throw new TonApiError('bad_response');
+        }
+        const value = json as StakingInfoPayload;
+        stakingCache.set(network, { at: Date.now(), value });
+        return value;
+      } catch (error) {
+        // Aborts are not failures: never poison the cache for a cancelled request.
+        if (
+          !(error instanceof TonApiError) ||
+          error.code !== 'offline' ||
+          signal?.aborted !== true
+        ) {
+          stakingCache.set(network, { at: Date.now(), value: null });
+        }
+        throw error;
+      }
     },
   };
 }

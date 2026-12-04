@@ -1,0 +1,61 @@
+/**
+ * Optimistic pending rows (submitted transfers and swaps).
+ *
+ * A local "Pending" entry is cleared only when the chain's own activity feed reports the matching
+ * transfer. A wallet seqno bump, a balance change or an unrelated new row is NOT confirmation —
+ * a swap in particular confirms as two rows (out + in) that can land minutes apart.
+ */
+import type { ChainActivityItem } from '@onezerowallet/core';
+
+/** Give up (and mark the row failed) after five minutes without a matching activity item. */
+export const PENDING_TTL_MS = 5 * 60_000;
+
+/** Bounded poll budget while a pending row is open. */
+export const PENDING_MAX_POLLS = 20;
+
+/** 4s → 8s → 12s, then a steady 12s. */
+export function pendingPollDelay(polls: number): number {
+  if (polls <= 0) return 4_000;
+  return polls < 4 ? 8_000 : 12_000;
+}
+
+/** Timestamps within this window are considered the same submission. */
+const TIMESTAMP_TOLERANCE_SECONDS = 10 * 60;
+
+/** Display-ticker aliases that refer to the same asset (registry rename TON → GRAM). */
+const SYMBOL_ALIASES: Readonly<Record<string, string>> = { GRAM: 'TON' };
+
+function normalizeSymbol(symbol: string): string {
+  const upper = symbol.trim().toUpperCase();
+  return SYMBOL_ALIASES[upper] ?? upper;
+}
+
+function normalizedHash(value: string | undefined): string | null {
+  if (value === undefined || value === '') return null;
+  return value.trim().toLowerCase();
+}
+
+/**
+ * True when `item` is the chain-side confirmation of `pending`.
+ *
+ * Hash match (tx hash, BOC/message hash, or a provider id embedding it) wins; otherwise the same
+ * direction + same asset inside a generous time window is accepted, which covers providers that
+ * report a different hash shape (e.g. message hash vs transaction hash).
+ */
+export function matchesPending(pending: ChainActivityItem, item: ChainActivityItem): boolean {
+  if (item.status === 'pending') return false;
+  const pendingHash = normalizedHash(pending.hash);
+  if (pendingHash !== null) {
+    const itemHash = normalizedHash(item.hash);
+    if (itemHash !== null && (itemHash === pendingHash || itemHash.includes(pendingHash))) {
+      return true;
+    }
+    if (item.id.toLowerCase().includes(pendingHash)) return true;
+  }
+  if (item.direction !== pending.direction) return false;
+  // Native assets match on the chain, not the display ticker: the registry renamed TON → GRAM,
+  // so an optimistic "GRAM" row must match the provider's "TON" row.
+  const bothNative = item.standard === 'native' && pending.standard === 'native';
+  if (!bothNative && normalizeSymbol(item.symbol) !== normalizeSymbol(pending.symbol)) return false;
+  return Math.abs(item.timestamp - pending.timestamp) <= TIMESTAMP_TOLERANCE_SECONDS;
+}

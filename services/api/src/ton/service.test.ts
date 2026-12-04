@@ -280,6 +280,131 @@ describe('TON activity normalization', () => {
     });
   });
 
+  it('keeps both legs of a STON.fi swap and resolves the payout jetton from our jetton wallet', async () => {
+    const OUR_JETTON_WALLET = '0:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const SENDER_JETTON_WALLET =
+      '0:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const ROUTER = '0:2222222222222222222222222222222222222222222222222222222222222222';
+    const base = {
+      lt: '1',
+      now: 1_700_000_000,
+      total_fees: '1000000',
+      description: { action: { success: true } },
+      out_msgs: [],
+    };
+    const swapTransactions = {
+      transactions: [
+        {
+          ...base,
+          hash: 'swap-out',
+          lt: '6',
+          in_msg: null,
+          out_msgs: [
+            {
+              source: ADDRESS,
+              destination: ROUTER,
+              value: '1000000000',
+              created_at: 1_700_000_000,
+              message_content: { body: textBody('swap') },
+            },
+          ],
+        },
+        {
+          ...base,
+          hash: 'swap-in',
+          lt: '7',
+          in_msg: {
+            source: SENDER_JETTON_WALLET,
+            destination: OUR_JETTON_WALLET,
+            value: '0',
+            created_at: 1_700_000_001,
+            message_content: { body: jettonInBody(5_000_000n) },
+          },
+        },
+      ],
+      address_book: { [ROUTER]: { user_friendly: 'UQRouter' } },
+    };
+    const { fetchImpl } = mockFetch((url) => {
+      if (url.includes('/transactions')) return swapTransactions;
+      if (url.includes('/jetton/wallets')) return jettonWallets();
+      if (url.includes('/v2/jettons/')) return jettonMeta();
+      if (url.includes('/v2/rates')) return rates();
+      throw new Error(`unexpected ${url}`);
+    });
+    const items = await getTonActivity(ADDRESS, 'testnet', 20, { config: CONFIG, fetchImpl });
+    expect(items.find((item) => item.id === 'swap-out:6:out:0')).toMatchObject({
+      direction: 'out',
+      symbol: 'TON',
+      counterparty: 'UQRouter',
+      amountRaw: '1000000000',
+    });
+    // The payout arrives on OUR jetton wallet; the master is resolved through it, not the
+    // (unknown) sender wallet, so the row is real USDT rather than a generic "JETTON".
+    expect(items.find((item) => item.id === 'swap-in:7:jin')).toMatchObject({
+      direction: 'in',
+      standard: 'jetton',
+      symbol: 'USDT',
+      decimals: 6,
+      amountRaw: '5000000',
+    });
+  });
+
+  it('maps a TonAPI JettonSwap action to paired sent/received legs', async () => {
+    const TONAPI_CONFIG: ServerConfig = { ...CONFIG, provider: 'tonapi' };
+    const fetchImpl: FetchLike = (url) => {
+      if (url.includes('/events')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              events: [
+                {
+                  event_id: 'swap-evt',
+                  timestamp: 1_700_000_000,
+                  actions: [
+                    {
+                      type: 'JettonSwap',
+                      status: 'ok',
+                      JettonSwap: {
+                        dex: 'stonfi',
+                        amount_in: '1000000000',
+                        amount_out: '2500000',
+                        ton_in: 1000000000,
+                        ton_out: 0,
+                        router: { address: OTHER },
+                        jetton_master_in: null,
+                        jetton_master_out: {
+                          symbol: 'USDT',
+                          decimals: 6,
+                          verification: 'whitelist',
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
+            }),
+        });
+      }
+      throw new ProviderError('tonapi');
+    };
+    const items = await getTonActivity(ADDRESS, 'testnet', 20, {
+      config: TONAPI_CONFIG,
+      fetchImpl,
+    });
+    expect(items).toHaveLength(2);
+    const sent = items.find((item) => item.direction === 'out');
+    const received = items.find((item) => item.direction === 'in');
+    expect(sent).toMatchObject({ symbol: 'TON', amountRaw: '1000000000' });
+    expect(received).toMatchObject({
+      symbol: 'USDT',
+      decimals: 6,
+      amountRaw: '2500000',
+      standard: 'jetton',
+    });
+  });
+
   it('falls back to TonAPI events when TON Center fails', async () => {
     const fetchImpl: FetchLike = (url) => {
       if (url.includes('/api/v3/transactions')) {

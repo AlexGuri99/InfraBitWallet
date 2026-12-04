@@ -4,7 +4,7 @@
  * privacy masking and ton-native-only filtering.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
 import type { TonActivityItem, TonPortfolio } from '@onezerowallet/chain-ton';
@@ -453,6 +453,114 @@ describe('Wallet home: live TON data', () => {
     expect(await screen.findByRole('heading', { name: 'Submitted' })).toBeInTheDocument();
     expect(screen.getByText(/testnet\.tonviewer\.com\/message/)).toBeInTheDocument();
   });
+
+  it('polls only the TON chain while a submitted transfer is pending', async () => {
+    const manager = await unlockedManager();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('no info');
+    const tonPortfolio = vi.fn(() => Promise.resolve(portfolio()));
+    const tonActivity = vi.fn(() => Promise.resolve([] as TonActivityItem[]));
+    const api: TonReadApi & TonWriteApi & TonSwapApi & TonStakeApi = {
+      ...apiWith(portfolio()),
+      getPortfolio: tonPortfolio,
+      getActivity: tonActivity,
+      getWalletState: () =>
+        Promise.resolve({
+          address: info.ton.addressTestnetNonBounceable,
+          network: 'testnet',
+          status: 'uninit',
+          seqno: 0,
+          balanceRaw: '1500000000',
+          source: 'toncenter',
+        }),
+      emulate: () =>
+        Promise.resolve({
+          ok: true,
+          estimatedFeeRaw: '1000000',
+          balanceChanges: [{ assetId: 'ton', symbol: 'TON', deltaRaw: '-101000000', decimals: 9 }],
+          warnings: [],
+          willBounce: false,
+        }),
+      broadcast: () => Promise.resolve({ messageHash: { hex: 'ab'.repeat(32), base64: 'qquq' } }),
+    };
+    const evmGetPortfolio = vi.fn(() => Promise.reject(new Error('no evm')));
+    const solGetPortfolio = vi.fn(() => Promise.reject(new Error('no sol')));
+    const btcGetPortfolio = vi.fn(() => Promise.reject(new Error('no btc')));
+    const xrpGetPortfolio = vi.fn(() => Promise.reject(new Error('no xrp')));
+    const unused = {
+      getActivity: () => Promise.resolve([]),
+      estimateFee: () => Promise.reject(new Error('not used')),
+      broadcast: () => Promise.reject(new Error('not used')),
+    };
+    renderShell({ ...makeVault(), manager }, api, {
+      evmApi: { getPortfolio: evmGetPortfolio, ...unused },
+      solApi: { getPortfolio: solGetPortfolio, ...unused },
+      btcApi: { getPortfolio: btcGetPortfolio, ...unused },
+      xrpApi: { getPortfolio: xrpGetPortfolio, ...unused },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
+    });
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Send / Sell' }));
+    await user.type(screen.getByLabelText('Recipient'), info.ton.addressTestnetNonBounceable);
+    await user.type(screen.getByLabelText('Amount'), '0.1');
+    await user.click(screen.getByRole('button', { name: 'Review transfer' }));
+    await user.click(await screen.findByRole('button', { name: 'Confirm & Send' }));
+    await screen.findByRole('heading', { name: 'Submitted' });
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getAllByText(/Pending/).length).toBeGreaterThan(0);
+    });
+
+    const evmCalls = evmGetPortfolio.mock.calls.length;
+    const solCalls = solGetPortfolio.mock.calls.length;
+    const btcCalls = btcGetPortfolio.mock.calls.length;
+    const xrpCalls = xrpGetPortfolio.mock.calls.length;
+    const tonCalls = tonPortfolio.mock.calls.length;
+
+    // First backoff tick (4s): only the TON portfolio is refreshed; every other chain is untouched.
+    await act(async () => {
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 4_500);
+      });
+    });
+    expect(tonPortfolio.mock.calls.length).toBeGreaterThan(tonCalls);
+    expect(evmGetPortfolio).toHaveBeenCalledTimes(evmCalls);
+    expect(solGetPortfolio).toHaveBeenCalledTimes(solCalls);
+    expect(btcGetPortfolio).toHaveBeenCalledTimes(btcCalls);
+    expect(xrpGetPortfolio).toHaveBeenCalledTimes(xrpCalls);
+
+    // The optimistic row survives a poll that brings no matching confirmation.
+    expect(screen.getAllByText(/Pending/).length).toBeGreaterThan(0);
+
+    // Once the chain reports the matching transfer, the optimistic row is replaced by the real one.
+    tonActivity.mockImplementation(() =>
+      Promise.resolve([
+        {
+          ...ACTIVITY[0],
+          id: 'confirmed-1',
+          direction: 'out',
+          symbol: 'TON',
+          amountRaw: '100000000',
+          amount: '0.1',
+          counterparty: info.ton.addressTestnetNonBounceable,
+          hash: 'qquq',
+          timestamp: Math.floor(Date.now() / 1000),
+        } as TonActivityItem,
+      ]),
+    );
+    await waitFor(
+      () => {
+        expect(screen.queryAllByText(/Pending/)).toHaveLength(0);
+      },
+      { timeout: 15_000 },
+    );
+  }, 35_000);
 
   it('opens Settings from the Home header gear (no bottom tab bar)', async () => {
     const user = userEvent.setup();
