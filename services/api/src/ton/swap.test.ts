@@ -236,6 +236,36 @@ describe('fail-closed behaviour', () => {
     expect(calls.length).toBe(0);
   });
 
+  it('fails closed on mainnet when no router allowlist is configured', async () => {
+    // An attacker-controlled (or unexpected) router in the API response must never be used when
+    // STON_ALLOWED_ROUTERS is unset on mainnet.
+    const attacker = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    const service = new SwapService({ config: MAINNET, fetchImpl: attacker.fetchImpl });
+    await expect(service.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).rejects.toMatchObject({
+      code: 'unsupported_dex',
+    });
+  });
+
+  it('accepts a mainnet router only when it is on the reviewed allowlist', async () => {
+    const ok = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    const allowed = new SwapService({
+      config: { ...MAINNET, stonAllowedRouters: [ROUTER] },
+      fetchImpl: ok.fetchImpl,
+    });
+    await expect(allowed.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).resolves.toMatchObject({
+      network: 'mainnet',
+    });
+
+    const attacker = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    const denied = new SwapService({
+      config: { ...MAINNET, stonAllowedRouters: [USER] },
+      fetchImpl: attacker.fetchImpl,
+    });
+    await expect(denied.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).rejects.toMatchObject({
+      code: 'unsupported_dex',
+    });
+  });
+
   it('rejects non-v2 routes and routers outside the allowlist', async () => {
     const v1 = mock(() => ({
       ok: true,

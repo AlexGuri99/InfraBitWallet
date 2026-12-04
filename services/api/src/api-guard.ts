@@ -47,13 +47,40 @@ function headerValue(req: GuardRequest, name: string): string | undefined {
   return typeof raw === 'string' ? raw : undefined;
 }
 
-/** First hop in `x-forwarded-for`, falling back to an anonymous bucket. */
+/**
+ * Headers a platform edge sets to the *observed* peer address. A client can send any of these
+ * itself, so they are trusted only because the edge overwrites them on the way in.
+ */
+const PLATFORM_IP_HEADERS = ['x-vercel-forwarded-for', 'x-real-ip', 'cf-connecting-ip'] as const;
+
+function firstValidIp(raw: string | undefined): string | null {
+  const value = raw?.split(',')[0]?.trim();
+  return value !== undefined && value !== '' ? value : null;
+}
+
+/**
+ * Caller IP for rate-limit bucketing.
+ *
+ * The FIRST hop of a client-supplied `x-forwarded-for` is attacker-controlled (a client may send
+ * its own header and the edge appends the real address), so a leading entry is never trusted.
+ * Preference order: platform-set single-IP headers, then the RIGHTMOST `x-forwarded-for` hop
+ * (the one the edge itself appended), then an anonymous shared bucket.
+ */
 export function clientIp(req: GuardRequest): string {
+  for (const name of PLATFORM_IP_HEADERS) {
+    const value = firstValidIp(headerValue(req, name));
+    if (value !== null) return value;
+  }
   const forwarded = headerValue(req, 'x-forwarded-for');
-  const first = forwarded?.split(',')[0]?.trim();
-  if (first) return first;
-  const real = headerValue(req, 'x-real-ip');
-  return real ?? 'unknown';
+  if (forwarded !== undefined) {
+    const hops = forwarded
+      .split(',')
+      .map((hop) => hop.trim())
+      .filter((hop) => hop !== '');
+    const last = hops[hops.length - 1];
+    if (last !== undefined) return last;
+  }
+  return 'unknown';
 }
 
 /** Public, non-secret reason codes surfaced in Vercel Function Logs on a 401. */

@@ -11,13 +11,22 @@ import {
 } from './config.js';
 
 const TON_ADDRESS = '0:debd442a01d7562dfa3f37c44d9d420e39aa2ef4f9f7a402ed1e3b9c0e389287';
+/** Mainnet now requires verified Telegram initData, so every mainnet env carries auth. */
+const MAINNET_AUTH = {
+  REQUIRE_TELEGRAM_AUTH: 'true',
+  TELEGRAM_BOT_TOKEN: '123456:mainnet-test-token',
+} as const;
 
 describe('mainnet revenue startup warning', () => {
   it('warns once on mainnet without a usable referral address (no secrets in the message)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      loadServerConfig({ TON_NETWORK: 'mainnet', TONCENTER_API_KEY: 'secret-key-value' });
-      loadServerConfig({ TON_NETWORK: 'mainnet' });
+      loadServerConfig({
+        TON_NETWORK: 'mainnet',
+        TONCENTER_API_KEY: 'secret-key-value',
+        ...MAINNET_AUTH,
+      });
+      loadServerConfig({ TON_NETWORK: 'mainnet', ...MAINNET_AUTH });
       expect(warn).toHaveBeenCalledTimes(1);
       const message = String(warn.mock.calls[0]?.[0] ?? '');
       expect(message).toContain('STON_REFERRAL_ADDRESS');
@@ -56,6 +65,7 @@ describe('server config: TON provider keys', () => {
       TON_NETWORK: 'mainnet',
       TONCENTER_API_KEY: 'mainnet-key',
       TONCENTER_TESTNET_API_KEY: 'testnet-key',
+      ...MAINNET_AUTH,
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -117,20 +127,24 @@ describe('mainnet swap revenue policy', () => {
   it('collects 35 bps only on mainnet with a parsable referral address', () => {
     expect(
       collectableSwapFeeBps(
-        configFor({ TON_NETWORK: 'mainnet', STON_REFERRAL_ADDRESS: TON_ADDRESS }),
+        configFor({ TON_NETWORK: 'mainnet', STON_REFERRAL_ADDRESS: TON_ADDRESS, ...MAINNET_AUTH }),
       ),
     ).toBe(35);
     expect(
       isReferralConfigured(
-        configFor({ TON_NETWORK: 'mainnet', STON_REFERRAL_ADDRESS: TON_ADDRESS }),
+        configFor({ TON_NETWORK: 'mainnet', STON_REFERRAL_ADDRESS: TON_ADDRESS, ...MAINNET_AUTH }),
       ),
     ).toBe(true);
 
     // Unset or a typo must never look healthy.
-    expect(collectableSwapFeeBps(configFor({ TON_NETWORK: 'mainnet' }))).toBe(0);
+    expect(collectableSwapFeeBps(configFor({ TON_NETWORK: 'mainnet', ...MAINNET_AUTH }))).toBe(0);
     expect(
       collectableSwapFeeBps(
-        configFor({ TON_NETWORK: 'mainnet', STON_REFERRAL_ADDRESS: 'not-a-ton-address' }),
+        configFor({
+          TON_NETWORK: 'mainnet',
+          STON_REFERRAL_ADDRESS: 'not-a-ton-address',
+          ...MAINNET_AUTH,
+        }),
       ),
     ).toBe(0);
     // Testnet never reports a fee.
@@ -142,14 +156,14 @@ describe('mainnet swap revenue policy', () => {
   });
 
   it('reports swap/staking availability by network', () => {
-    expect(swapEnabledFor(configFor({ TON_NETWORK: 'mainnet' }))).toBe(true);
+    expect(swapEnabledFor(configFor({ TON_NETWORK: 'mainnet', ...MAINNET_AUTH }))).toBe(true);
     expect(swapEnabledFor(configFor({ TON_NETWORK: 'testnet' }))).toBe(false);
     expect(
       swapEnabledFor(
         configFor({ TON_NETWORK: 'testnet', STON_TESTNET_API_BASE_URL: 'https://ston.test' }),
       ),
     ).toBe(true);
-    expect(stakingEnabledFor(configFor({ TON_NETWORK: 'mainnet' }))).toBe(true);
+    expect(stakingEnabledFor(configFor({ TON_NETWORK: 'mainnet', ...MAINNET_AUTH }))).toBe(true);
     expect(stakingEnabledFor(configFor({ TON_NETWORK: 'testnet' }))).toBe(false);
   });
 });
@@ -161,6 +175,31 @@ describe('Telegram auth configuration', () => {
     if (result.ok) expect(result.config.requireTelegramAuth).toBe(false);
     const explicit = loadServerConfig({ REQUIRE_TELEGRAM_AUTH: 'false' });
     expect(explicit.ok && explicit.config.requireTelegramAuth).toBe(false);
+  });
+
+  it('fails closed on mainnet when Telegram auth is not enabled', () => {
+    expect(loadServerConfig({ TON_NETWORK: 'mainnet' })).toEqual({
+      ok: false,
+      error: 'INVALID_SERVER_ENV',
+    });
+    expect(loadServerConfig({ TON_NETWORK: 'mainnet', REQUIRE_TELEGRAM_AUTH: 'false' })).toEqual({
+      ok: false,
+      error: 'INVALID_SERVER_ENV',
+    });
+    // Auth requested without a token is also refused (existing rule).
+    expect(loadServerConfig({ TON_NETWORK: 'mainnet', REQUIRE_TELEGRAM_AUTH: 'true' })).toEqual({
+      ok: false,
+      error: 'INVALID_SERVER_ENV',
+    });
+    const ok = loadServerConfig({ TON_NETWORK: 'mainnet', ...MAINNET_AUTH });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.config.requireTelegramAuth).toBe(true);
+  });
+
+  it('keeps testnet ergonomic without a bot token', () => {
+    const result = loadServerConfig({ TON_NETWORK: 'testnet' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.config.requireTelegramAuth).toBe(false);
   });
 
   it('enables auth with a bot token and never exposes the token in errors', () => {

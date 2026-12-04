@@ -29,6 +29,31 @@ import { normalizeTonAddress } from './validation.js';
  * Sources: TON native asset (all-zero account) and Tether's canonical mainnet jetton master,
  * both cross-checked against the provider list at runtime.
  */
+/**
+ * Reviewed STON.fi mainnet router allowlist.
+ *
+ * Intentionally EMPTY until an operator pins the audited deployment: STON.fi does not publish
+ * router addresses in its docs (`docs.ston.fi/developer-section/dex/smart-contracts/*`, the SDK
+ * README and the REST API reference were checked on 2026-12-04 and contain no router or pTON
+ * master addresses — the router is selected from API metadata). Per CLAUDE.md §2 addresses are
+ * never hardcoded from memory, so mainnet swaps fail closed (`unsupported_dex`) until
+ * `STON_ALLOWED_ROUTERS` carries the reviewed v1/v2 router addresses (comma-separated).
+ */
+export const DEFAULT_STON_MAINNET_ROUTERS: readonly string[] = [];
+
+/** Resolve the effective allowlist: explicit env first, then the reviewed default (may be empty). */
+export function resolveRouterAllowlist(config: {
+  stonAllowedRouters?: string[] | undefined;
+}): string[] {
+  const source =
+    config.stonAllowedRouters !== undefined && config.stonAllowedRouters.length > 0
+      ? config.stonAllowedRouters
+      : DEFAULT_STON_MAINNET_ROUTERS;
+  return source
+    .map((entry) => normalizeTonAddress(entry))
+    .filter((entry): entry is string => entry !== null);
+}
+
 export const NATIVE_TON_ADDRESS = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
 export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 
@@ -319,11 +344,14 @@ export class SwapService {
       typeof router?.['minor_version'] === 'number' ? router['minor_version'] : 0;
     const routerAddress = normalizeTonAddress(record['router_address']);
     if (!router || !routerAddress || majorVersion !== 2) throw new SwapError('unsupported_dex');
-    if (this.config.stonAllowedRouters && this.config.stonAllowedRouters.length > 0) {
-      const allowed = this.config.stonAllowedRouters
-        .map((entry) => normalizeTonAddress(entry))
-        .filter((entry): entry is string => entry !== null);
-      if (!allowed.includes(routerAddress)) throw new SwapError('unsupported_dex');
+    const allowlist = resolveRouterAllowlist(this.config);
+    // Mainnet fails closed: with no reviewed allowlist the router chosen by the API response is
+    // never trusted, so swaps are refused rather than routed to an unvetted contract.
+    if (allowlist.length === 0 && this.config.network === 'mainnet') {
+      throw new SwapError('unsupported_dex');
+    }
+    if (allowlist.length > 0 && !allowlist.includes(routerAddress)) {
+      throw new SwapError('unsupported_dex');
     }
 
     const askUnits = readDigits(record['ask_units']);

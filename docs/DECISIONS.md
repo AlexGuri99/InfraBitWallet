@@ -1259,3 +1259,27 @@ as in PR 5.
 - **Threat model.** `docs/THREAT_MODEL.md` records the 4-digit PIN entropy reduction and its
   Argon2id / backoff / device-secret mitigations, with the residual offline risk flagged for the
   pre-mainnet audit.
+
+## Decision: mainnet security hardening H1–H4 (2026-12-04)
+
+**Status:** Accepted
+
+- **H1 — caller identity.** `clientIp()` no longer trusts the first `x-forwarded-for` hop (a client
+  can send its own header; the edge appends the real address). It prefers platform-set single-IP
+  headers (`x-vercel-forwarded-for`, `x-real-ip`, `cf-connecting-ip`) and otherwise uses the
+  **rightmost** `x-forwarded-for` hop. Tests pin the spoofed-leading-entry case.
+- **H2 — mainnet requires Telegram auth.** `loadServerConfig` fails closed
+  (`INVALID_SERVER_ENV`) when `TON_NETWORK=mainnet` and `REQUIRE_TELEGRAM_AUTH` is not `true`
+  (still refusing auth-without-token). Testnet/preview stay ergonomic so local and E2E runs need
+  no bot token.
+- **H3 — STON router allowlist fails closed.** The router address, pTON wallet and gas params come
+  from the STON REST response, so on mainnet an unset allowlist is now a hard `unsupported_dex`
+  instead of "trust whatever the API returned". `DEFAULT_STON_MAINNET_ROUTERS` is intentionally
+  **empty**: STON.fi does not publish router addresses in its docs, SDK README or REST reference
+  (checked 2026-12-04), and CLAUDE.md §2 forbids hardcoding addresses from memory. Operators must
+  set `STON_ALLOWED_ROUTERS` to the reviewed v1/v2 router addresses to enable mainnet swaps.
+- **H4 — 4-digit PIN kept, defences tightened.** `PIN_LENGTH` stays 4. When a secure adapter is
+  available a vault can never be sealed without the device-secret wrap (`device_secret_required`
+  / `storage_error`, never a silent downgrade), and failed unlocks now carry an in-memory backoff
+  floor (`MIN_BACKOFF_MS = 2 s`, per storage instance) that clearing the persisted counter cannot
+  reset within the same page.

@@ -77,6 +77,7 @@ export {
   resetBackoff,
   isWipeThresholdReached,
   getBackoffCount,
+  MIN_BACKOFF_MS,
 } from './backoff';
 
 export {

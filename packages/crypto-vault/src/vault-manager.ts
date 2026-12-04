@@ -296,6 +296,12 @@ export class VaultManager {
         this.options.config,
         accountType,
       );
+      // Hardening: when the platform exposes a secure adapter, a vault must never be sealed
+      // without the device-secret wrap. (createDeviceSecret already throws on a write failure;
+      // this is the explicit invariant, not a silent downgrade.)
+      if (this.secureStorage !== undefined && !seal.hasDeviceSecret) {
+        return { ok: false, error: 'device_secret_required' };
+      }
       const unsealed = await unsealVault(seal, passcode, deviceSecret);
       if (!unsealed.success) return { ok: false, error: unsealed.error };
       return {

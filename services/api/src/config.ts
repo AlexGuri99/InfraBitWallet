@@ -187,6 +187,11 @@ export function loadServerConfig(
   if (config.requireTelegramAuth && !config.telegramBotToken) {
     return { ok: false, error: 'INVALID_SERVER_ENV' };
   }
+  // Mainnet hardening: the public API proxy is only served to verified Telegram users. Testnet and
+  // preview stay ergonomic (auth off by default) so local/E2E runs need no bot token.
+  if (config.network === 'mainnet' && !config.requireTelegramAuth) {
+    return { ok: false, error: 'INVALID_SERVER_ENV' };
+  }
   warnOnMissingMainnetReferral(config);
   return { ok: true, config };
 }

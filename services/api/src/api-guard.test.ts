@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
-import { guardTonRequest } from './api-guard.js';
+import { clientIp, guardTonRequest } from './api-guard.js';
 import { createInMemoryRateLimiter } from './rate-limit.js';
 import type { ServerConfig } from './config.js';
 
@@ -118,7 +118,36 @@ describe('guardTonRequest', () => {
       'read',
       { limiter: createInMemoryRateLimiter(), nowMs: NOW },
     );
-    expect(result).toEqual({ ok: true, caller: 'ip:203.0.113.9' });
+    // The rightmost hop is the one the platform appended; a leading entry is client-supplied.
+    expect(result).toEqual({ ok: true, caller: 'ip:10.0.0.1' });
+  });
+
+  it('ignores a client-supplied leading x-forwarded-for address', () => {
+    // An attacker sends its own header; the edge appends the real peer address last.
+    const spoofed = clientIp({ headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.9' } });
+    expect(spoofed).toBe('203.0.113.9');
+    const single = clientIp({ headers: { 'x-forwarded-for': '1.2.3.4' } });
+    expect(single).toBe('1.2.3.4');
+    const noHeader = clientIp({ headers: {} });
+    expect(noHeader).toBe('unknown');
+  });
+
+  it('prefers platform-set single-IP headers over x-forwarded-for', () => {
+    expect(
+      clientIp({
+        headers: {
+          'x-vercel-forwarded-for': '198.51.100.20',
+          'x-real-ip': '198.51.100.21',
+          'x-forwarded-for': '1.2.3.4, 198.51.100.22',
+        },
+      }),
+    ).toBe('198.51.100.20');
+    expect(
+      clientIp({ headers: { 'x-real-ip': '198.51.100.21', 'x-forwarded-for': '1.2.3.4' } }),
+    ).toBe('198.51.100.21');
+    expect(
+      clientIp({ headers: { 'cf-connecting-ip': '198.51.100.23', 'x-forwarded-for': '1.2.3.4' } }),
+    ).toBe('198.51.100.23');
   });
 
   it('allows 60 reads/min per caller, then returns 429 with Retry-After', () => {

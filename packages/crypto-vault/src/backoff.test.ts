@@ -10,9 +10,12 @@ import { InMemoryStorage, STORAGE_KEYS } from './storage';
 import {
   computeBackoffDelay,
   isBackoffActive,
+  memoryBackoffRemaining,
+  resetBackoffMemory,
   recordFailedAttempt,
   resetBackoff,
   getBackoffCount,
+  MIN_BACKOFF_MS,
 } from './backoff';
 import { MNEMONIC_12_HARDHAT } from './fixtures/mnemonics';
 
@@ -68,10 +71,29 @@ describe('A8: persisted nextAllowedAt', () => {
     expect(await isBackoffActive(storage)).toBe(0);
   });
 
-  it('computeBackoffDelay stays exponential', () => {
+  it('computeBackoffDelay stays exponential with a hard floor', () => {
     expect(computeBackoffDelay(0)).toBe(0);
-    expect(computeBackoffDelay(1)).toBeGreaterThanOrEqual(2000);
+    expect(computeBackoffDelay(1)).toBeGreaterThanOrEqual(MIN_BACKOFF_MS);
     expect(computeBackoffDelay(10)).toBeGreaterThanOrEqual(512000);
+  });
+
+  it('enforces an in-memory floor that clearing storage cannot reset', async () => {
+    const storage = new InMemoryStorage();
+    await resetBackoff(storage);
+    expect(memoryBackoffRemaining(storage)).toBe(0);
+
+    await recordFailedAttempt(storage);
+    expect(memoryBackoffRemaining(storage)).toBeGreaterThan(0);
+
+    // An attacker wipes the persisted counter; the in-memory floor still applies.
+    await storage.delete(STORAGE_KEYS.BACKOFF_COUNT);
+    await storage.delete(STORAGE_KEYS.BACKOFF_NEXT_ALLOWED_AT);
+    expect(await isBackoffActive(storage)).toBeGreaterThan(0);
+
+    // A successful unlock (or wipe) clears it.
+    await resetBackoff(storage);
+    expect(await isBackoffActive(storage)).toBe(0);
+    expect(memoryBackoffRemaining(storage)).toBe(0);
   });
 });
 
@@ -107,7 +129,8 @@ describe('A8: rate limiting', () => {
   it('a successful unlock resets the backoff', async () => {
     const storage = new InMemoryStorage();
     await unlockSession(seal, 'wrong passphrase', storage);
-    await storage.set(STORAGE_KEYS.BACKOFF_NEXT_ALLOWED_AT, '0'); // let the wait elapse
+    // Simulate the wait elapsing (persisted window and the in-memory floor together).
+    await expireBackoff(storage);
     const ok = await unlockSession(seal, PASS, storage);
     expect(ok.success).toBe(true);
     expect(await getBackoffCount(storage)).toBe(0);
@@ -133,6 +156,8 @@ describe('A8: rate limiting', () => {
 /** Move the persisted wait window into the past without touching the attempt count. */
 async function expireBackoff(storage: InMemoryStorage): Promise<void> {
   await storage.set(STORAGE_KEYS.BACKOFF_NEXT_ALLOWED_AT, '0');
+  // The in-memory floor models real elapsed time; tests simulate that explicitly.
+  resetBackoffMemory(storage);
 }
 
 describe('A8: wipe threshold', () => {

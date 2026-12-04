@@ -1,7 +1,7 @@
 /**
  * A9: VaultManager end-to-end against in-memory adapters.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { VaultManager } from './vault-manager';
 import { InMemoryStorage, STORAGE_KEYS } from './storage';
 import { mnemonicToSeed } from './mnemonic';
@@ -99,6 +99,24 @@ describe('A9: device secret placement and loss', () => {
     expect(await bulk.get(STORAGE_KEYS.SEAL)).toBeNull();
   });
 
+  it('never seals without the device secret when a secure adapter is available', async () => {
+    // A secure adapter that cannot persist the secret must fail the whole creation, never
+    // silently produce a passcode-only (offline-attackable) envelope.
+    const bulk = new InMemoryStorage();
+    const failing = new InMemoryStorage();
+    const originalSet = failing.set.bind(failing);
+    failing.set = async (key: string, value: string): Promise<void> => {
+      if (key === STORAGE_KEYS.DEVICE_SECRET) throw new Error('SecureStorage unavailable');
+      await originalSet(key, value);
+    };
+    const manager = new VaultManager({ sealStorage: bulk, secureStorage: failing, config: FAST });
+
+    const created = await manager.importWallet(MNEMONIC_12_HARDHAT, PASS);
+    expect(created.ok).toBe(false);
+    expect(await manager.hasVault()).toBe(false);
+    expect(await bulk.get(STORAGE_KEYS.WALLETS)).toBeNull();
+  });
+
   it('cannot open the seal if the device secret is lost; only re-import recovers', async () => {
     const { manager, secure } = makeManager(true);
     await manager.importWallet(MNEMONIC_24_ABANDON, PASS);
@@ -130,14 +148,20 @@ describe('A9: changePasscode', () => {
   });
 
   it('re-seals: new passcode works, old one does not', async () => {
-    const { manager, bulk } = makeManager(false);
+    const { manager } = makeManager(false);
     await manager.importWallet(MNEMONIC_12_HARDHAT, PASS);
     const changed = await manager.changePasscode(PASS, PASS2);
     expect(changed.ok).toBe(true);
     expect(await manager.unlock(PASS)).toMatchObject({ success: false, error: 'wrong_passcode' });
-    // The failed old-passcode attempt opened a backoff window; let it elapse for this test.
-    await bulk.set(STORAGE_KEYS.BACKOFF_NEXT_ALLOWED_AT, '0');
-    expect((await manager.unlock(PASS2)).success).toBe(true);
+    // The failed old-passcode attempt opened a backoff window (persisted + in-memory floor);
+    // advance the clock to simulate it elapsing.
+    const realNow = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(realNow + 60_000);
+    try {
+      expect((await manager.unlock(PASS2)).success).toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('recreates the biometric wrap and returns a fresh token', async () => {
