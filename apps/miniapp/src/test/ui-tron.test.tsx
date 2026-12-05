@@ -33,7 +33,7 @@ function portfolio(): TronPortfolioApi {
         standard: 'native',
         balanceRaw: '1500000',
         balance: '1.5',
-        usdValue: null,
+        usdValue: 0.45,
       },
       {
         assetId: TRON_USDT_CONTRACT,
@@ -43,10 +43,10 @@ function portfolio(): TronPortfolioApi {
         standard: 'trc20',
         balanceRaw: '2500000',
         balance: '2.5',
-        usdValue: null,
+        usdValue: 2.5,
       },
     ],
-    totalUsd: null,
+    totalUsd: 2.95,
     updatedAt: 1,
     source: 'trongrid',
   };
@@ -69,6 +69,8 @@ describe('TRON asset rows', () => {
     expect(usdt).toMatchObject({ chain: 'tron', standard: 'tron', showChainBadge: true });
     expect(usdt?.chainBadge).toBe('TRON');
     expect(rows.map((row) => row.testId)).toEqual(['asset-TRX-TRON', 'asset-USDT-TRON']);
+    expect(trx?.usdValue).toBeCloseTo(0.45, 6);
+    expect(usdt?.usdValue).toBeCloseTo(2.5, 6);
   });
 
   it('uses the Title Case Tron network label', () => {

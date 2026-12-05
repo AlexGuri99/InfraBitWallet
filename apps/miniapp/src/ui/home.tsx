@@ -249,6 +249,8 @@ export interface WalletHomeProps extends HomeActions {
   btcPortfolio?: Load<BtcPortfolio> | null | undefined;
   /** XRP portfolio; null when XRP is disabled for this wallet. */
   xrpPortfolio?: Load<XrpPortfolio> | null | undefined;
+  /** TRON portfolio total (USD), null when TRON is disabled or unpriced. */
+  tronTotalUsd?: number | null | undefined;
   activity: Load<ChainActivityItem[]>;
   pending: ChainActivityItem | null;
   assets: AssetView[];
@@ -274,6 +276,7 @@ export function WalletHome({
   solPortfolio = null,
   btcPortfolio = null,
   xrpPortfolio = null,
+  tronTotalUsd = null,
   activity,
   pending,
   assets,
@@ -322,8 +325,9 @@ export function WalletHome({
     if (xrpPortfolio?.state === 'ready' && xrpPortfolio.value.totalUsd !== null) {
       total += xrpPortfolio.value.totalUsd;
     }
+    if (tronTotalUsd !== null) total += tronTotalUsd;
     return total;
-  }, [portfolioReady, evmPortfolio, solPortfolio, btcPortfolio, xrpPortfolio]);
+  }, [portfolioReady, evmPortfolio, solPortfolio, btcPortfolio, xrpPortfolio, tronTotalUsd]);
 
   const balanceDisplay = useMemo(() => {
     if (portfolio.state === 'loading') return '…';

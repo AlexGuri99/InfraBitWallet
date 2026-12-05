@@ -6,6 +6,7 @@
  * returned, logged or placed in an error message.
  */
 import { z } from 'zod';
+import { DEFAULT_PRICE_API_BASE } from '../evm/config.js';
 
 export type TronNetwork = 'mainnet' | 'nile';
 
@@ -14,6 +15,8 @@ export interface TronConfig {
   /** TronGrid base URL, no trailing slash. */
   baseUrl: string;
   apiKey?: string | undefined;
+  /** DeFiLlama-compatible USD price API (TRX + USDT). */
+  priceApiBase: string;
 }
 
 export const DEFAULT_TRON_RPC_URL = 'https://api.trongrid.io';
@@ -47,7 +50,15 @@ export function loadTronConfig(
   if (!TRON_ADDRESS.test(TRON_USDT_CONTRACT)) return { ok: false, error: 'INVALID_TRON_ENV' };
   const network: TronNetwork = rawUrl.includes('nile') ? 'nile' : 'mainnet';
   const apiKey = env['TRONGRID_API_KEY']?.trim();
-  const config: TronConfig = { network, baseUrl: rawUrl.replace(/\/+$/, '') };
+  const rawPrice = env['TRON_PRICE_API_BASE']?.trim() || DEFAULT_PRICE_API_BASE;
+  if (!z.url().safeParse(rawPrice).success || !rawPrice.startsWith('https://')) {
+    return { ok: false, error: 'INVALID_TRON_ENV' };
+  }
+  const config: TronConfig = {
+    network,
+    baseUrl: rawUrl.replace(/\/+$/, ''),
+    priceApiBase: rawPrice.replace(/\/+$/, ''),
+  };
   if (apiKey) config.apiKey = apiKey;
   return { ok: true, config };
 }

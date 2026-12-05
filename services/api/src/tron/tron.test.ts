@@ -3,7 +3,8 @@
  * unsigned-transaction building and strict broadcast validation. Reads are mocked at the fetch
  * boundary; transaction building uses an injected TronWeb stand-in (no network, no keys).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearCache } from '../ton/cache.js';
 import type { TronWeb } from 'tronweb';
 import {
   DEFAULT_TRON_RPC_URL,
@@ -15,6 +16,11 @@ import {
 import { TronError, TronService } from './service.js';
 
 const ADDRESS = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
+
+// The price lookup is cached process-wide; isolate each case.
+beforeEach(() => {
+  clearCache();
+});
 const TO = 'TNXoiAJ3dct8Fjg4M9fkLFh9S2v9TXc32G';
 
 function json(body: unknown, status = 200): Response {
@@ -97,13 +103,51 @@ describe('TRON portfolio and activity', () => {
     expect(firstCall?.[0]).toContain(`/v1/accounts/${ADDRESS}`);
   });
 
+  it('prices TRX and USDT so Home shows USD values and a total', async () => {
+    const fetchImpl = vi.fn((input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/prices/current/')) {
+        return Promise.resolve(
+          json({
+            coins: {
+              'coingecko:tron': { price: 0.3 },
+              'coingecko:tether': { price: 1 },
+            },
+          }),
+        );
+      }
+      return Promise.resolve(
+        json({ data: [{ balance: 2_500_000, trc20: [{ [TRON_USDT_CONTRACT]: '7500000' }] }] }),
+      );
+    });
+    const portfolio = await service(fetchImpl).portfolio(ADDRESS);
+    // 2.5 TRX * 0.3 = 0.75, 7.5 USDT * 1 = 7.5
+    expect(portfolio.assets[0]?.usdValue).toBeCloseTo(0.75, 6);
+    expect(portfolio.assets[1]?.usdValue).toBeCloseTo(7.5, 6);
+    expect(portfolio.totalUsd).toBeCloseTo(8.25, 6);
+  });
+
   it('rejects an invalid address before any request', async () => {
     const fetchImpl = vi.fn();
     await expect(service(fetchImpl).portfolio('0xabc')).rejects.toBeInstanceOf(TronError);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('maps native and TRC-20 activity rows', async () => {
+  it('maps inbound and outbound TRX plus inbound and outbound TRC-20 rows', async () => {
+    const accountHex = '410000000000000000000000000000000000000000';
+    const otherHex = '41' + '12'.repeat(20);
+    const transfer = (txID: string, owner: string, to: string, amount: number) => ({
+      txID,
+      block_timestamp: 1_700_000_000_000,
+      raw_data: {
+        contract: [
+          {
+            type: 'TransferContract',
+            parameter: { value: { amount, owner_address: owner, to_address: to } },
+          },
+        ],
+      },
+    });
     const fetchImpl = vi.fn((input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       return Promise.resolve(
@@ -117,37 +161,47 @@ describe('TRON portfolio and activity', () => {
                   value: '1000000',
                   block_timestamp: 1_700_000_000_000,
                 },
+                {
+                  transaction_id: 'c'.repeat(64),
+                  from: ADDRESS,
+                  to: TO,
+                  value: '2000000',
+                  block_timestamp: 1_700_000_050_000,
+                },
               ],
             })
           : json({
               data: [
-                {
-                  txID: 'b'.repeat(64),
-                  block_timestamp: 1_700_000_100_000,
-                  raw_data: {
-                    contract: [
-                      {
-                        parameter: {
-                          value: {
-                            amount: 1_000_000,
-                            owner_address: '41' + '12'.repeat(20),
-                            to_address: TO,
-                          },
-                        },
-                      },
-                    ],
-                  },
-                },
+                // Inbound TRX (owner is someone else, destination is us).
+                transfer('b'.repeat(64), otherHex, accountHex, 1_000_000),
+                // Outbound TRX (owner is us).
+                transfer('d'.repeat(64), accountHex, otherHex, 3_000_000),
+                // Unrelated transaction must be ignored.
+                transfer('e'.repeat(64), otherHex, '41' + '34'.repeat(20), 9_000_000),
               ],
             }),
       );
     });
-    const items = await service(fetchImpl).activity(ADDRESS, 10);
-    expect(items).toHaveLength(2);
-    const usdt = items.find((item) => item.symbol === 'USDT');
-    expect(usdt).toMatchObject({ amount: '1', hash: 'a'.repeat(64) });
-    const trx = items.find((item) => item.symbol === 'TRX');
-    expect(trx).toMatchObject({ amount: '1', direction: 'out' });
+    const svc = new TronService({
+      config: (loadTronConfig({}) as { ok: true; config: never }).config,
+      fetchImpl,
+      tronWeb: {
+        address: { toHex: () => accountHex },
+      } as unknown as TronWeb,
+    });
+    const items = await svc.activity(ADDRESS, 10);
+    const byId = new Map(items.map((item) => [item.hash, item]));
+    expect(byId.get('b'.repeat(64))).toMatchObject({ symbol: 'TRX', direction: 'in', amount: '1' });
+    expect(byId.get('d'.repeat(64))).toMatchObject({
+      symbol: 'TRX',
+      direction: 'out',
+      amount: '3',
+    });
+    expect(byId.has('e'.repeat(64))).toBe(false);
+    expect(byId.get('a'.repeat(64))).toMatchObject({ symbol: 'USDT', direction: 'in' });
+    expect(byId.get('c'.repeat(64))).toMatchObject({ symbol: 'USDT', direction: 'out' });
+    // Newest first.
+    expect(items[0]?.hash).toBe('c'.repeat(64));
   });
 });
 

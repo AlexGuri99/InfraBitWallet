@@ -931,6 +931,7 @@ function WalletShellContent({
               solPortfolio={solPortfolio}
               btcPortfolio={btcPortfolio}
               xrpPortfolio={xrpPortfolio}
+              tronTotalUsd={tronPortfolio?.totalUsd ?? null}
               activity={activity}
               pending={pending}
               assets={homeAssets}

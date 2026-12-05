@@ -7,6 +7,7 @@
  * - Amounts are integer strings in the smallest unit (sun / TRC-20 units). No floats.
  */
 import { TronWeb } from 'tronweb';
+import { getUsdPrices } from '../price.js';
 import type { TonActivityItem } from '@onezerowallet/chain-ton';
 import {
   TRON_NATIVE_DECIMALS,
@@ -95,6 +96,12 @@ function formatUnits(raw: bigint, decimals: number): string {
 /** Maximum fee the UI will show for a transfer, in sun (documented upper bound, not a quote). */
 export const TRON_FEE_LIMIT_SUN = 30_000_000n;
 
+/** DeFiLlama keys for the two TRON assets (TRX native, USDT TRC-20). */
+export const TRON_PRICE_KEYS = {
+  trx: 'coingecko:tron',
+  usdt: 'coingecko:tether',
+} as const;
+
 export interface TronUnsignedTransaction {
   txID: string;
   raw_data_hex: string;
@@ -160,6 +167,21 @@ export class TronService {
       const value = (entry as Record<string, unknown>)[TRON_USDT_CONTRACT];
       if (typeof value === 'string' && /^\d+$/.test(value)) usdtRaw = value;
     }
+    const prices = await getUsdPrices([TRON_PRICE_KEYS.trx, TRON_PRICE_KEYS.usdt], {
+      priceApiBase: this.config.priceApiBase,
+      fetchImpl: this.fetchImpl as never,
+      now: this.now,
+    });
+    const trxPrice = prices.get(TRON_PRICE_KEYS.trx) ?? null;
+    const usdtPrice = prices.get(TRON_PRICE_KEYS.usdt) ?? null;
+    const usdFor = (raw: string, decimals: number, price: number | null): number | null => {
+      if (price === null) return null;
+      const value = Number(formatUnits(BigInt(raw), decimals)) * price;
+      return Number.isFinite(value) ? value : null;
+    };
+    const trxBalance = formatUnits(BigInt(balanceRaw), TRON_NATIVE_DECIMALS);
+    const trxUsd = usdFor(balanceRaw, TRON_NATIVE_DECIMALS, trxPrice);
+    const usdtUsd = usdFor(usdtRaw, TRON_USDT_DECIMALS, usdtPrice);
     const assets: TronAssetBalance[] = [
       {
         assetId: 'native',
@@ -168,8 +190,8 @@ export class TronService {
         decimals: TRON_NATIVE_DECIMALS,
         standard: 'native',
         balanceRaw,
-        balance: formatUnits(BigInt(balanceRaw), TRON_NATIVE_DECIMALS),
-        usdValue: null,
+        balance: trxBalance,
+        usdValue: trxUsd,
       },
       {
         assetId: TRON_USDT_CONTRACT,
@@ -179,21 +201,30 @@ export class TronService {
         standard: 'trc20',
         balanceRaw: usdtRaw,
         balance: formatUnits(BigInt(usdtRaw), TRON_USDT_DECIMALS),
-        usdValue: null,
+        usdValue: usdtUsd,
       },
     ];
+    const totalUsd = trxUsd === null && usdtUsd === null ? null : (trxUsd ?? 0) + (usdtUsd ?? 0);
     return {
       address,
       network: this.config.network,
       balanceRaw,
-      balance: formatUnits(BigInt(balanceRaw), TRON_NATIVE_DECIMALS),
+      balance: trxBalance,
       assets,
-      totalUsd: null,
+      totalUsd,
       updatedAt: this.now(),
       source: 'trongrid',
     };
   }
 
+  /**
+   * Activity for both directions.
+   *
+   * TronGrid's account feed returns every transaction the address is involved in; we keep only
+   * `TransferContract` calls whose owner OR destination is the account, so incoming TRX appears
+   * too. The TRC-20 feed already returns both `from` and `to` sides. Rows are de-duplicated by
+   * transaction id and sorted newest-first.
+   */
   async activity(address: string, limit = 20): Promise<TonActivityItem[]> {
     if (!isTronAddress(address)) throw new TronError('invalid_request');
     const capped = Math.max(1, Math.min(limit, 50));
@@ -205,34 +236,45 @@ export class TronService {
         `/v1/accounts/${address}/transactions/trc20?limit=${String(capped)}&only_confirmed=true&contract_address=${TRON_USDT_CONTRACT}`,
       ),
     ]);
+    const accountHex = this.tronWeb().address.toHex(address).toLowerCase();
+    const seen = new Set<string>();
     const items: TonActivityItem[] = [];
+
     for (const tx of native.data ?? []) {
+      const txId = typeof tx['txID'] === 'string' ? tx['txID'] : '';
+      if (txId === '' || seen.has(txId)) continue;
       const rawData = tx['raw_data'] as Record<string, unknown> | undefined;
       const contracts = Array.isArray(rawData?.['contract']) ? rawData['contract'] : [];
       const first = contracts[0] as Record<string, unknown> | undefined;
+      const kind = typeof first?.['type'] === 'string' ? first['type'] : '';
+      if (kind !== 'TransferContract') continue;
       const parameter = first?.['parameter'] as Record<string, unknown> | undefined;
       const value = parameter?.['value'] as Record<string, unknown> | undefined;
       if (!value) continue;
+      const owner =
+        typeof value['owner_address'] === 'string' ? value['owner_address'].toLowerCase() : null;
+      const to = typeof value['to_address'] === 'string' ? value['to_address'].toLowerCase() : null;
+      // Only transfers where this account is one of the two parties (any direction).
+      const outgoing = owner === accountHex;
+      const incoming = to === accountHex;
+      if (!outgoing && !incoming) continue;
       const amount =
         typeof value['amount'] === 'number'
           ? String(value['amount'])
           : typeof value['amount'] === 'string'
             ? value['amount']
             : null;
-      const owner = typeof value['owner_address'] === 'string' ? value['owner_address'] : null;
-      const to = typeof value['to_address'] === 'string' ? value['to_address'] : null;
       if (amount === null || !/^\d+$/.test(amount)) continue;
-      const outgoing = owner !== null;
-      const txId = typeof tx['txID'] === 'string' ? tx['txID'] : '';
+      seen.add(txId);
       items.push({
-        id: `tron:${txId}:${amount}`,
+        id: `tron:${txId}`,
         direction: outgoing ? 'out' : 'in',
         standard: 'native',
         symbol: 'TRX',
         decimals: TRON_NATIVE_DECIMALS,
         amountRaw: amount,
         amount: formatUnits(BigInt(amount), TRON_NATIVE_DECIMALS),
-        counterparty: to ?? owner ?? '',
+        counterparty: outgoing ? (to ?? '') : (owner ?? ''),
         timestamp: Math.floor(Number(tx['block_timestamp'] ?? 0) / 1000),
         feeRaw: '0',
         fee: '0',
@@ -243,21 +285,27 @@ export class TronService {
         isBounce: false,
       });
     }
+
     for (const tx of trc20.data ?? []) {
+      const txId = typeof tx['transaction_id'] === 'string' ? tx['transaction_id'] : '';
+      if (txId === '' || seen.has(txId)) continue;
       const from = typeof tx['from'] === 'string' ? tx['from'] : null;
       const to = typeof tx['to'] === 'string' ? tx['to'] : null;
       const value = typeof tx['value'] === 'string' ? tx['value'] : null;
       if (!value || !/^\d+$/.test(value)) continue;
-      const txId = typeof tx['transaction_id'] === 'string' ? tx['transaction_id'] : '';
+      const outgoing = from === address;
+      const incoming = to === address;
+      if (!outgoing && !incoming) continue;
+      seen.add(txId);
       items.push({
-        id: `tron20:${txId}:${value}`,
-        direction: 'in',
+        id: `tron20:${txId}`,
+        direction: outgoing ? 'out' : 'in',
         standard: 'jetton',
         symbol: 'USDT',
         decimals: TRON_USDT_DECIMALS,
         amountRaw: value,
         amount: formatUnits(BigInt(value), TRON_USDT_DECIMALS),
-        counterparty: from ?? to ?? '',
+        counterparty: outgoing ? (to ?? '') : (from ?? ''),
         timestamp: Math.floor(Number(tx['block_timestamp'] ?? 0) / 1000),
         feeRaw: '0',
         fee: '0',
@@ -268,6 +316,7 @@ export class TronService {
         isBounce: false,
       });
     }
+
     return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, capped);
   }
 
