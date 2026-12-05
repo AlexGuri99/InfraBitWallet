@@ -138,6 +138,7 @@ const CHAIN_BADGE: Record<string, string | undefined> = {
   solana: 'SOL',
   bitcoin: 'BTC',
   xrp: 'XRP',
+  tron: 'TRON',
 };
 
 /** L1 native coins omit the badge; L2 native ETH and every token keep it. */

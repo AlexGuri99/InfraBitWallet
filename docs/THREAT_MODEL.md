@@ -119,5 +119,6 @@ for mainnet) before mainnet launch and covered by the independent audit.
   forwarding to TronGrid and enforces the global kill switch.
 - **Transport.** `TRON_RPC_URL` must be https (fail closed); `TRONGRID_API_KEY` travels only in the
   `TRON-PRO-API-KEY` header and is never logged or returned.
-- **Not yet user-visible.** The Mini App does not enable the TRON network yet (see DECISIONS), so no
-  TRON transfer can be initiated from the UI in this build.
+- **User-visible.** The Mini App enables TRON (10th network): Available Funds rows, Deposit, Send
+  and cross-chain Trade. A TRON send goes form → review (server-built unsigned tx) → vault
+  signature → broadcast, and the optimistic Pending row is polled on the TRON chain only.

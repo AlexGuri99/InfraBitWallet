@@ -1348,3 +1348,16 @@ activity,assets,estimate,broadcast}` behind the same guard/rate-limit/kill switc
   TRX/USDT require the client `TronApi`, shell portfolio plumbing, a TRON send screen and asset-view
   badge rules; that work is follow-up. The cross-chain registry and address validation for TRON are
   already in place, and the `--net-tron` pill tint is defined but unused until the network is live.
+
+## Decision: TRON enabled as the 10th network in the Mini App (2026-12-05)
+
+**Status:** Accepted
+
+- `TronApi` (`apps/miniapp/src/tron/api.ts`) proxies `/api/chain/tron/*` same-origin; `ChainId`
+  gains `'tron'` and `tronAssetView` maps `TRX` (native, no badge) and `USDT` (TRC-20, `TRON`
+  cutout badge) into Available Funds and the unified Activity (pending rows poll only `tron`).
+- Deposit/Receive shows the `T…` address and QR; Send (`send-tron.tsx`) mirrors the EVM flow:
+  server-built unsigned transaction → review → `VaultSession.signTronTransaction` → broadcast.
+- Cross-chain Trade offers `TRX` and `USDT · tron` as source and destination.
+- Known gap: TRON activity `direction` is inferred from the owner field TronGrid returns (the
+  endpoint lists transactions signed by the address), so inbound-only transfers are not shown yet.

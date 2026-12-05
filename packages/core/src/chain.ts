@@ -10,10 +10,10 @@
  */
 
 /** Stable identifiers for the chains this wallet can manage. */
-export type ChainId = 'ton' | 'evm' | 'sol' | 'btc' | 'xrp';
+export type ChainId = 'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | 'tron';
 
 /** Derivation/execution families. Several ChainIds can share a family (Base/BNB → 'evm'). */
-export type ChainFamily = 'ton' | 'evm' | 'solana' | 'utxo' | 'xrpl';
+export type ChainFamily = 'ton' | 'evm' | 'solana' | 'utxo' | 'xrpl' | 'tron';
 
 /** What a chain can actually do today. The UI renders actions from these flags. */
 export interface ChainCapabilities {

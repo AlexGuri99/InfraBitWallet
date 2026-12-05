@@ -18,6 +18,7 @@ export function DepositScreen({
   solAddress,
   btcAddress,
   xrpAddress,
+  tronAddress,
   initialNetwork = 'ton',
   onBack,
 }: {
@@ -32,12 +33,14 @@ export function DepositScreen({
   btcAddress?: string | undefined;
   /** XRPL classic `r…` address. */
   xrpAddress?: string | undefined;
-  initialNetwork?: 'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | undefined;
+  /** TRON Base58Check `T…` address. */
+  tronAddress?: string | undefined;
+  initialNetwork?: 'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | 'tron' | undefined;
   onBack: () => void;
 }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
-  const [network, setNetwork] = useState<'ton' | 'evm' | 'sol' | 'btc' | 'xrp'>(
+  const [network, setNetwork] = useState<'ton' | 'evm' | 'sol' | 'btc' | 'xrp' | 'tron'>(
     initialNetwork === 'evm' && evmAddress
       ? 'evm'
       : initialNetwork === 'sol' && solAddress
@@ -46,7 +49,9 @@ export function DepositScreen({
           ? 'btc'
           : initialNetwork === 'xrp' && xrpAddress
             ? 'xrp'
-            : 'ton',
+            : initialNetwork === 'tron' && tronAddress
+              ? 'tron'
+              : 'ton',
   );
   const address =
     network === 'evm' && evmAddress
@@ -57,7 +62,9 @@ export function DepositScreen({
           ? btcAddress
           : network === 'xrp' && xrpAddress
             ? xrpAddress
-            : tonAddress;
+            : network === 'tron' && tronAddress
+              ? tronAddress
+              : tonAddress;
 
   const copy = async (): Promise<void> => {
     try {
@@ -80,7 +87,7 @@ export function DepositScreen({
     <PhoneFrame>
       <ScreenHeader title={t('deposit.title')} onBack={onBack} />
       <main className="flex flex-1 flex-col gap-4 px-4 pb-10">
-        {evmAddress || solAddress || btcAddress || xrpAddress ? (
+        {evmAddress || solAddress || btcAddress || xrpAddress || tronAddress ? (
           <div
             role="tablist"
             aria-label="Receive network"
@@ -93,6 +100,7 @@ export function DepositScreen({
                 ...(solAddress ? [{ id: 'sol', label: 'Solana' } as const] : []),
                 ...(btcAddress ? [{ id: 'btc', label: 'Bitcoin' } as const] : []),
                 ...(xrpAddress ? [{ id: 'xrp', label: 'XRP' } as const] : []),
+                ...(tronAddress ? [{ id: 'tron', label: 'TRON' } as const] : []),
               ] as const
             ).map((option) => (
               <button
@@ -128,7 +136,9 @@ export function DepositScreen({
                       ? 'QR code for Bitcoin address'
                       : network === 'xrp'
                         ? 'QR code for XRP address'
-                        : 'QR code for TON address'
+                        : network === 'tron'
+                          ? 'QR code for TRON address'
+                          : 'QR code for TON address'
               }
             />
           </div>
@@ -141,7 +151,9 @@ export function DepositScreen({
                   ? 'Send only Bitcoin (BTC) on the Bitcoin network to this address.'
                   : network === 'xrp'
                     ? 'Send only XRP to this address. Exchanges usually require a Destination Tag — include it when sending from here.'
-                    : t('receive.tonHint')}
+                    : network === 'tron'
+                      ? 'Send only TRX or USDT (TRC-20) on the TRON network to this address.'
+                      : t('receive.tonHint')}
           </p>
           <code
             data-testid={
@@ -153,7 +165,9 @@ export function DepositScreen({
                     ? 'address-BTC'
                     : network === 'xrp'
                       ? 'address-XRP'
-                      : 'address-TON'
+                      : network === 'tron'
+                        ? 'address-TRON'
+                        : 'address-TON'
             }
             className="w-full break-all rounded-2xl bg-surface-secondary px-3 py-2.5 text-center font-mono text-[11.5px] leading-relaxed text-ink-2"
           >

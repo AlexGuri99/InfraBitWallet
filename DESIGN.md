@@ -197,7 +197,8 @@ Defined in `apps/miniapp/src/index.css` and applied through the shared primitive
 - **Cutout chain badge (`16px`, `-bottom-0.5 -right-0.5`)**: rendered **only** for non-L1 tokens and L2 native assets (e.g. `USDT` on TON, `USDC` on Base), with a `2px` solid cutout ring (`--surface-solid`).
 - **L1 native coins have no corner cutout badge**: `TON`, `ETH` on Ethereum, `SOL`, `BTC`, `XRP`.
 - **Network pill**: `.glass-pill` (`11px`, `font-semibold`, `0.02em`) naming the exact network (`TON`, `Ethereum`, `Base`, `Arbitrum`, `BNB`, `Polygon`, `Solana`, `Bitcoin`, `XRP`) inline beside the token name.
-- Nine networks stay enabled in chain order: `TON → Ethereum → Base → Arbitrum → BNB → Polygon → Solana → Bitcoin → XRP`.
+- Ten networks stay enabled in chain order: `TON → Ethereum → Base → Arbitrum → BNB → Polygon → Solana → Bitcoin → XRP → Tron`.
+- **TRON** ships `TRX` (native, 6 decimals) and `USDT` TRC-20 (`TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`, 6 decimals): `TRX` is an L1 native row with **no** cutout badge, `USDT` keeps the 16px `TRON` cutout badge. Deposit shows the `T…` Base58Check address + QR; Send builds an unsigned transfer server-side, signs its `txID` inside the vault and broadcasts; Trade offers `TRX` and `USDT · tron` as both source and destination.
 
 ### 6.2 Network pills (Available Funds)
 

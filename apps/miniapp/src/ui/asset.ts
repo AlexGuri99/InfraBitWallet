@@ -10,6 +10,7 @@ import { getEvmNetwork, type EvmAssetBalance, type EvmNetworkId } from '@onezero
 import type { SolAssetBalance } from '@onezerowallet/chain-sol';
 import type { BtcPortfolio } from '@onezerowallet/chain-btc';
 import type { XrpPortfolio } from '@onezerowallet/chain-xrp';
+import type { TronPortfolioApi } from '../tron/api';
 
 export interface AssetView {
   key: string;
@@ -205,6 +206,34 @@ export function xrpAssetView(portfolio: XrpPortfolio): AssetView {
   };
 }
 
+/**
+ * TRON portfolio → rows. `TRX` is the L1 native coin (no cutout badge); `USDT` is a TRC-20 token
+ * and keeps the 16px TRON cutout badge.
+ */
+export function tronAssetView(portfolio: TronPortfolioApi): AssetView[] {
+  return portfolio.assets.map((asset) => {
+    const native = asset.standard === 'native';
+    return {
+      key: `tron:${asset.assetId}`,
+      id: asset.assetId,
+      symbol: asset.symbol,
+      name: asset.name,
+      decimals: asset.decimals,
+      standard: native ? 'native' : 'tron',
+      balanceRaw: asset.balanceRaw,
+      balance: asset.balance,
+      usdValue: asset.usdValue,
+      chain: 'tron',
+      chainBadge: 'TRON',
+      showChainBadge: !native,
+      badge: 'TRON',
+      live: true,
+      trust: 'verified',
+      testId: `asset-${asset.symbol.toUpperCase()}-TRON`,
+    } satisfies AssetView;
+  });
+}
+
 /** Human chain name for the Home network badge. */
 /**
  * Title Case network label for the Available Funds pill (DESIGN.md §5.2). Deliberately NOT the
@@ -230,6 +259,7 @@ export function assetNetworkTitle(asset: { chain: ChainId; network?: EvmNetworkI
   if (asset.chain === 'sol') return { key: 'solana', label: 'Solana' };
   if (asset.chain === 'btc') return { key: 'bitcoin', label: 'Bitcoin' };
   if (asset.chain === 'xrp') return { key: 'xrp', label: 'Xrp' };
+  if (asset.chain === 'tron') return { key: 'tron', label: 'Tron' };
   switch (asset.network) {
     case 'base':
       return { key: 'base', label: 'Base' };

@@ -25,6 +25,7 @@ import {
   hasPositiveBalance,
   shouldShowEvmAsset,
   solAssetView,
+  tronAssetView,
   tonAssetView,
   xrpAssetView,
 } from './asset';
@@ -48,10 +49,17 @@ import { EvmSendScreen, type EvmSendPrefill } from './send-evm';
 import { SolSendScreen, type SolSendPrefill } from './send-sol';
 import { BtcSendScreen, type BtcSendPrefill } from './send-btc';
 import { XrpSendScreen, type XrpSendPrefill } from './send-xrp';
+import { TronSendScreen, type TronSendPrefill } from './send-tron';
 import { createEvmApi, type EvmApi } from '../evm/api';
 import { createSolApi, type SolApi } from '../sol/api';
 import { createBtcApi, type BtcApi } from '../btc/api';
 import { createXrpApi, type XrpApi } from '../xrp/api';
+import {
+  createTronApi,
+  toTronChainActivityItem,
+  type TronApi,
+  type TronPortfolioApi,
+} from '../tron/api';
 import { createCrossSwapApi, type CrossSwapApi } from '../swap/api';
 import { buildSwapAssets } from '../swap/assets';
 import { TradeScreen } from './trade-router';
@@ -84,6 +92,7 @@ const defaultBtcApi = createBtcApi();
 
 /** Same-origin XRP proxy client. */
 const defaultXrpApi = createXrpApi();
+const defaultTronApi = createTronApi();
 
 /** Same-origin cross-chain swap proxy client. */
 const defaultSwapApi = createCrossSwapApi();
@@ -102,6 +111,7 @@ type Route =
   | { kind: 'send-sol'; prefill: SolSendPrefill }
   | { kind: 'send-btc'; prefill: BtcSendPrefill }
   | { kind: 'send-xrp'; prefill: XrpSendPrefill }
+  | { kind: 'send-tron'; prefill: TronSendPrefill }
   | { kind: 'trade'; prefillOfferId?: string | undefined }
   | { kind: 'earn' }
   | { kind: 'coin'; asset: AssetView }
@@ -157,6 +167,7 @@ function WalletShellContent({
   solApi = defaultSolApi,
   btcApi = defaultBtcApi,
   xrpApi = defaultXrpApi,
+  tronApi = defaultTronApi,
   swapApi = defaultSwapApi,
   biometry,
   tonConfig = DEFAULT_TON_CONFIG,
@@ -177,6 +188,8 @@ function WalletShellContent({
   btcApi?: BtcApi | undefined;
   /** Injectable XRP proxy client (same-origin by default). */
   xrpApi?: XrpApi | undefined;
+  /** Injectable TRON proxy client (same-origin by default). */
+  tronApi?: TronApi | undefined;
   /** Injectable cross-chain swap proxy client (same-origin by default). */
   swapApi?: CrossSwapApi | undefined;
   biometry: BiometryApi;
@@ -208,6 +221,8 @@ function WalletShellContent({
   const btcAddress = info?.btc?.address ?? null;
   const xrpEnabled = xrpChainEnabled(registry) && info?.xrp !== undefined;
   const xrpAddress = info?.xrp?.address ?? null;
+  const tronEnabled = info?.tron !== undefined;
+  const tronAddress = info?.tron?.address ?? null;
   const tonAddress = info ? activeTonAddress(info.ton, network) : '';
   const activeWalletLabel =
     session?.listWallets().find((wallet) => wallet.active)?.label ?? t('home.wallets');
@@ -223,6 +238,8 @@ function WalletShellContent({
   const [btcActivity, setBtcActivity] = useState<BtcActivityItem[]>([]);
   const [xrpPortfolio, setXrpPortfolio] = useState<Load<XrpPortfolio> | null>(null);
   const [xrpActivity, setXrpActivity] = useState<XrpActivityItem[]>([]);
+  const [tronPortfolio, setTronPortfolio] = useState<TronPortfolioApi | null>(null);
+  const [tronActivity, setTronActivity] = useState<ChainActivityItem[]>([]);
   const [pending, setPending] = useState<ChainActivityItem | null>(null);
   // Live Tonstakers APY for the Home "Available Funds" shortcut pill. Null until the network
   // publishes real metrics (or when staking is disabled); the pill hides rather than guessing.
@@ -260,7 +277,7 @@ function WalletShellContent({
    * keeps the current data on screen instead of flashing the loading state.
    */
   const refresh = useCallback(
-    async (only?: 'ton', origin: 'manual' | 'poll' = 'manual'): Promise<void> => {
+    async (only?: 'ton' | 'tron', origin: 'manual' | 'poll' = 'manual'): Promise<void> => {
       if (!tonAddress) return;
       // Background polls use their own controller so they can never cancel a manual refresh.
       const controller = new AbortController();
@@ -296,7 +313,7 @@ function WalletShellContent({
 
       if (only === 'ton') return;
 
-      if (evmEnabled && evmAddress) {
+      if (only === undefined && evmEnabled && evmAddress) {
         setEvmPortfolio({ state: 'loading' });
         const [evmPortfolioResult, evmActivityResult] = await Promise.allSettled([
           evmApi.getPortfolio(evmAddress, { signal: controller.signal }),
@@ -309,12 +326,12 @@ function WalletShellContent({
             : { state: 'error' },
         );
         setEvmActivity(evmActivityResult.status === 'fulfilled' ? evmActivityResult.value : []);
-      } else {
+      } else if (only === undefined) {
         setEvmPortfolio(null);
         setEvmActivity([]);
       }
 
-      if (solEnabled && solAddress) {
+      if (only === undefined && solEnabled && solAddress) {
         setSolPortfolio({ state: 'loading' });
         const [solPortfolioResult, solActivityResult] = await Promise.allSettled([
           solApi.getPortfolio(solAddress, controller.signal),
@@ -327,11 +344,11 @@ function WalletShellContent({
             : { state: 'error' },
         );
         setSolActivity(solActivityResult.status === 'fulfilled' ? solActivityResult.value : []);
-      } else {
+      } else if (only === undefined) {
         setSolPortfolio(null);
         setSolActivity([]);
       }
-      if (btcEnabled && btcAddress) {
+      if (only === undefined && btcEnabled && btcAddress) {
         setBtcPortfolio({ state: 'loading' });
         const [portfolioResult, activityResult] = await Promise.allSettled([
           btcApi.getPortfolio(btcAddress, controller.signal),
@@ -344,12 +361,12 @@ function WalletShellContent({
             : { state: 'error' },
         );
         setBtcActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
-      } else {
+      } else if (only === undefined) {
         setBtcPortfolio(null);
         setBtcActivity([]);
       }
 
-      if (xrpEnabled && xrpAddress) {
+      if (only === undefined && xrpEnabled && xrpAddress) {
         setXrpPortfolio({ state: 'loading' });
         const [portfolioResult, activityResult] = await Promise.allSettled([
           xrpApi.getPortfolio(xrpAddress, controller.signal),
@@ -362,9 +379,25 @@ function WalletShellContent({
             : { state: 'error' },
         );
         setXrpActivity(activityResult.status === 'fulfilled' ? activityResult.value : []);
-      } else {
+      } else if (only === undefined) {
         setXrpPortfolio(null);
         setXrpActivity([]);
+      }
+      if (tronEnabled && tronAddress) {
+        const [portfolioResult, activityResult] = await Promise.allSettled([
+          tronApi.getPortfolio(tronAddress, controller.signal),
+          tronApi.getActivity(tronAddress, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setTronPortfolio(portfolioResult.status === 'fulfilled' ? portfolioResult.value : null);
+        setTronActivity(
+          activityResult.status === 'fulfilled'
+            ? activityResult.value.map(toTronChainActivityItem)
+            : [],
+        );
+      } else if (only === undefined) {
+        setTronPortfolio(null);
+        setTronActivity([]);
       }
     },
     [
@@ -383,6 +416,9 @@ function WalletShellContent({
       btcAddress,
       xrpEnabled,
       xrpAddress,
+      tronEnabled,
+      tronAddress,
+      tronApi,
     ],
   );
 
@@ -396,7 +432,7 @@ function WalletShellContent({
 
   // Wallet switch: the active addresses change before the new data arrives. Drop every
   // per-wallet row synchronously so another wallet's activity or pending row never flashes.
-  const walletIdentity = `${tonAddress}|${evmAddress ?? ''}|${solAddress ?? ''}|${btcAddress ?? ''}|${xrpAddress ?? ''}`;
+  const walletIdentity = `${tonAddress}|${evmAddress ?? ''}|${solAddress ?? ''}|${btcAddress ?? ''}|${xrpAddress ?? ''}|${tronAddress ?? ''}`;
   const walletIdentityRef = useRef(walletIdentity);
   useEffect(() => {
     if (walletIdentityRef.current === walletIdentity) return;
@@ -407,6 +443,8 @@ function WalletShellContent({
     setSolActivity([]);
     setBtcActivity([]);
     setXrpActivity([]);
+    setTronActivity([]);
+    setTronPortfolio(null);
     void refresh();
   }, [walletIdentity, refresh]);
 
@@ -415,10 +453,16 @@ function WalletShellContent({
   // timestamp + asset/direction for providers that report a different hash shape.
   useEffect(() => {
     if (!pending) return;
-    if (activity.state !== 'ready') return;
-    const confirmed = activity.value.some((item) => matchesPending(pending, item));
+    const source =
+      pending.chainId === 'tron'
+        ? tronActivity
+        : activity.state === 'ready'
+          ? activity.value
+          : null;
+    if (source === null) return;
+    const confirmed = source.some((item) => matchesPending(pending, item));
     if (confirmed) setPending(null);
-  }, [activity, pending]);
+  }, [activity, tronActivity, pending]);
 
   // Generous fallback: after PENDING_TTL_MS with no match, surface it as failed instead of
   // spinning forever.
@@ -468,15 +512,21 @@ function WalletShellContent({
     ...solAssetsAll.map(solAssetView),
     ...(btcPortfolioReady ? [btcAssetView(btcPortfolioReady)] : []),
     ...(xrpPortfolioReady ? [xrpAssetView(xrpPortfolioReady)] : []),
+    ...(tronPortfolio ? tronAssetView(tronPortfolio) : []),
   ];
   // Available Funds on Home shows only spendable balances; Deposit/Trade/Send keep the full list.
   const homeAssets = useMemo(() => assets.filter(hasPositiveBalance), [assets]);
   const combinedActivity = useMemo(() => {
     const tonItems = activity.state === 'ready' ? activity.value : [];
-    return [...tonItems, ...evmActivity, ...solActivity, ...btcActivity, ...xrpActivity].sort(
-      (a, b) => b.timestamp - a.timestamp,
-    );
-  }, [activity, evmActivity, solActivity, btcActivity, xrpActivity]);
+    return [
+      ...tonItems,
+      ...evmActivity,
+      ...solActivity,
+      ...btcActivity,
+      ...xrpActivity,
+      ...tronActivity,
+    ].sort((a, b) => b.timestamp - a.timestamp);
+  }, [activity, evmActivity, solActivity, btcActivity, xrpActivity, tronActivity]);
 
   const swapAssets = useMemo(
     () =>
@@ -491,12 +541,32 @@ function WalletShellContent({
             btcUsd: btcPortfolioReady?.usdValue ?? null,
             xrpBalanceRaw: xrpPortfolioReady?.balanceRaw ?? null,
             xrpUsd: xrpPortfolioReady?.usdValue ?? null,
+            tronAssets: tronPortfolio ? assets.filter((asset) => asset.chain === 'tron') : [],
           })
         : [],
-    [info, network, assets, evmAssetsAll, solAssetsAll, btcPortfolioReady, xrpPortfolioReady],
+    [
+      info,
+      network,
+      assets,
+      evmAssetsAll,
+      solAssetsAll,
+      btcPortfolioReady,
+      xrpPortfolioReady,
+      tronPortfolio,
+    ],
   );
 
-  const openSend = (prefill: SendPrefill): void => {
+  const openSend = (prefill: SendPrefill & { tron?: boolean }): void => {
+    if (prefill.tron === true) {
+      setRoute({
+        kind: 'send-tron',
+        prefill: {
+          ...(prefill.assetId !== undefined ? { assetId: prefill.assetId } : {}),
+          ...(prefill.recipient !== undefined ? { recipient: prefill.recipient } : {}),
+        },
+      });
+      return;
+    }
     if (btcEnabled && prefill.btc === true) {
       setRoute({
         kind: 'send-btc',
@@ -566,9 +636,21 @@ function WalletShellContent({
     });
   };
 
+  /** TRON submission: the server-returned txId is the confirmation handle. */
+  const handleTronSubmitted = (item: ChainActivityItem): void => {
+    pendingAtRef.current = Date.now();
+    setPending(item);
+  };
+
   const findAssetForItem = (item: ChainActivityItem): AssetView | undefined => {
     if (item.chainId === 'btc' || item.chainId === 'xrp') {
       return assets.find((asset) => asset.chain === item.chainId);
+    }
+    if (item.chainId === 'tron') {
+      return assets.find(
+        (asset) =>
+          asset.chain === 'tron' && asset.symbol.toUpperCase() === item.symbol.toUpperCase(),
+      );
     }
     if (item.chainId === 'sol') {
       return assets.find(
@@ -615,6 +697,7 @@ function WalletShellContent({
         {...(solEnabled && solAddress ? { solAddress } : {})}
         {...(btcEnabled && btcAddress ? { btcAddress } : {})}
         {...(xrpEnabled && xrpAddress ? { xrpAddress } : {})}
+        {...(tronAddress ? { tronAddress } : {})}
         {...(route.network ? { initialNetwork: route.network } : {})}
         onBack={() => {
           setRoute({ kind: 'root' });
@@ -707,6 +790,22 @@ function WalletShellContent({
       />
     );
   }
+  if (route.kind === 'send-tron' && info && info.tron) {
+    return (
+      <TronSendScreen
+        manager={manager}
+        info={info}
+        assets={assets.filter((asset) => asset.chain === 'tron')}
+        api={tronApi}
+        prefill={route.prefill}
+        signingDisabled={tonConfig.signingDisabled}
+        onBack={() => {
+          setRoute({ kind: 'root' });
+        }}
+        onSubmitted={handleTronSubmitted}
+      />
+    );
+  }
   if (route.kind === 'trade' && info && portfolioReady) {
     return (
       <TradeScreen
@@ -768,6 +867,7 @@ function WalletShellContent({
             ...(asset.chain === 'sol' ? { sol: true } : {}),
             ...(asset.chain === 'btc' ? { btc: true } : {}),
             ...(asset.chain === 'xrp' ? { xrp: true } : {}),
+            ...(asset.chain === 'tron' ? { tron: true } : {}),
           });
         }}
         onSwap={(asset) => {
@@ -801,6 +901,7 @@ function WalletShellContent({
             ...(asset?.chain === 'sol' ? { sol: true } : {}),
             ...(asset?.chain === 'btc' ? { btc: true } : {}),
             ...(asset?.chain === 'xrp' ? { xrp: true } : {}),
+            ...(asset?.chain === 'tron' ? { tron: true } : {}),
             recipient: item.counterparty,
           });
         }}

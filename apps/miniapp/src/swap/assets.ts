@@ -10,7 +10,16 @@ import type { AssetView } from '../ui/asset';
 import { activeTonAddress } from '../ui/network';
 
 export type SwapChainKey =
-  'ton' | 'ethereum' | 'base' | 'arbitrum' | 'bsc' | 'polygon' | 'solana' | 'bitcoin' | 'xrp';
+  | 'ton'
+  | 'ethereum'
+  | 'base'
+  | 'arbitrum'
+  | 'bsc'
+  | 'polygon'
+  | 'solana'
+  | 'bitcoin'
+  | 'xrp'
+  | 'tron';
 
 export interface SwapAssetOption {
   /** Provider-registry id, e.g. `evm:base:native`. */
@@ -54,6 +63,8 @@ export function buildSwapAssets(params: {
   btcUsd: number | null;
   xrpBalanceRaw: string | null;
   xrpUsd: number | null;
+  /** TRON rows (native TRX + USDT TRC-20); empty when TRON is disabled. */
+  tronAssets?: AssetView[] | undefined;
 }): SwapAssetOption[] {
   const { info, network } = params;
   const tonAddress = activeTonAddress(info.ton, network);
@@ -149,6 +160,26 @@ export function buildSwapAssets(params: {
       usdValue: params.xrpUsd,
       assetId: 'native',
       address: info.xrp.address,
+      crossChain: true,
+    });
+  }
+
+  for (const asset of params.tronAssets ?? []) {
+    const native = asset.standard === 'native';
+    const isUsdt = asset.symbol.toUpperCase() === 'USDT';
+    // The cross-chain provider lists TRX (native) and USDT on the `trx` network only.
+    if (!native && !isUsdt) continue;
+    if (!info.tron) continue;
+    options.push({
+      swapId: native ? 'tron:native' : 'tron:usdt',
+      key: `tron:${asset.id}`,
+      chain: 'tron',
+      symbol: native ? 'TRX' : 'USDT',
+      decimals: asset.decimals,
+      balanceRaw: asset.balanceRaw,
+      usdValue: asset.usdValue,
+      assetId: native ? 'native' : asset.id,
+      address: info.tron.address,
       crossChain: true,
     });
   }
