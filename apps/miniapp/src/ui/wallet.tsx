@@ -25,7 +25,8 @@ import {
   Sheet,
 } from './common';
 import { InfraBitLogo } from './logo';
-import { LegalLinks } from './legal';
+import { LegalSheet } from './legal';
+import { APP_VERSION } from './app-info';
 import { AUTO_LOCK_KEY, readPreference, usePreferences } from './preferences';
 import { useToast } from './toast';
 import {
@@ -35,10 +36,13 @@ import {
   EyeIcon,
   FingerprintIcon,
   FullscreenEnterIcon,
+  GlobeIcon,
+  InfoIcon,
   KeyIcon,
   LayersIcon,
   LockIcon,
   MoonIcon,
+  ShieldIcon,
   SunIcon,
   TrashIcon,
 } from './icons';
@@ -213,7 +217,17 @@ export function UnlockScreen({
 }
 
 type SettingsSheet =
-  'change-pin' | 'biometrics' | 'auto-lock' | 'reveal' | 'backup' | 'wipe' | 'appearance' | null;
+  | 'change-pin'
+  | 'biometrics'
+  | 'auto-lock'
+  | 'reveal'
+  | 'backup'
+  | 'wipe'
+  | 'appearance'
+  | 'about'
+  | 'terms'
+  | 'privacy'
+  | null;
 
 export interface SettingsTabProps {
   manager: VaultManager;
@@ -566,9 +580,30 @@ export function SettingsTab({
         </SettingsGroup>
 
         <SettingsGroup title="About & legal">
-          <div className="flex flex-col gap-1 px-4 py-3">
-            <LegalLinks align="start" />
-          </div>
+          <SettingsRow
+            icon={<InfoIcon size={15} />}
+            iconTone="bg-surface-elevated text-ink-2"
+            title="About"
+            onClick={() => {
+              setSheet('about');
+            }}
+          />
+          <SettingsRow
+            icon={<GlobeIcon size={15} />}
+            iconTone="bg-surface-elevated text-ink-2"
+            title="Terms of Use"
+            onClick={() => {
+              setSheet('terms');
+            }}
+          />
+          <SettingsRow
+            icon={<ShieldIcon size={15} />}
+            iconTone="bg-surface-elevated text-ink-2"
+            title="Privacy Policy"
+            onClick={() => {
+              setSheet('privacy');
+            }}
+          />
         </SettingsGroup>
 
         {message ? (
@@ -714,6 +749,11 @@ export function SettingsTab({
         </Sheet>
       ) : null}
 
+      {sheet === 'about' ? <AboutSheet onClose={closeSheet} /> : null}
+
+      {sheet === 'terms' ? <LegalSheet kind="terms" onClose={closeSheet} /> : null}
+      {sheet === 'privacy' ? <LegalSheet kind="privacy" onClose={closeSheet} /> : null}
+
       {sheet === 'reveal' ? (
         <Sheet title={t('settings.reveal')} onClose={closeSheet}>
           <p className="text-[13px] leading-relaxed text-ink-2">{t('phrase.settings.warning')}</p>
@@ -766,6 +806,57 @@ export function SettingsTab({
         </Sheet>
       ) : null}
     </PhoneFrame>
+  );
+}
+
+/**
+ * About sheet: version, the non-custodial security summary, and the networks this build
+ * supports. Read from a single constant so the copy cannot drift per screen.
+ */
+const SUPPORTED_NETWORKS = [
+  'TON',
+  'Ethereum',
+  'Base',
+  'Arbitrum',
+  'BNB Smart Chain',
+  'Polygon',
+  'Solana',
+  'Bitcoin',
+  'XRP',
+];
+
+function AboutSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="About" onClose={onClose}>
+      <div className="flex flex-col gap-3 text-[13px] leading-relaxed text-ink-2">
+        <div className="flex items-center gap-3">
+          <InfraBitLogo size={44} className="shadow-card" />
+          <div>
+            <p className="text-[15px] font-bold text-ink">{t('app.name')}</p>
+            <p className="text-[12px] text-ink-muted">Version {APP_VERSION}</p>
+          </div>
+        </div>
+        <p>
+          A self-custodial multi-chain wallet for Telegram. Keys are generated and used only on this
+          device; the vault is stored locally as passcode-wrapped ciphertext and never leaves the
+          app. Nobody, including us, can recover your phrase.
+        </p>
+        <div>
+          <p className="mb-1 font-semibold text-ink">Supported networks</p>
+          <div className="flex flex-wrap gap-1.5">
+            {SUPPORTED_NETWORKS.map((network) => (
+              <span
+                key={network}
+                className="glass-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              >
+                {network}
+              </span>
+            ))}
+          </div>
+        </div>
+        <p className="text-[12px] text-ink-muted">{t('welcome.never.ask')}</p>
+      </div>
+    </Sheet>
   );
 }
 

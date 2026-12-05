@@ -199,7 +199,28 @@ Defined in `apps/miniapp/src/index.css` and applied through the shared primitive
 - **Network pill**: `.glass-pill` (`11px`, `font-semibold`, `0.02em`) naming the exact network (`TON`, `Ethereum`, `Base`, `Arbitrum`, `BNB`, `Polygon`, `Solana`, `Bitcoin`, `XRP`) inline beside the token name.
 - Nine networks stay enabled in chain order: `TON → Ethereum → Base → Arbitrum → BNB → Polygon → Solana → Bitcoin → XRP`.
 
-### 6.2 Inputs
+### 6.2 Network pills (Available Funds)
+
+Each asset row shows a **Title Case** network pill (`Ton`, `Ethereum`, `Base`, `Arbitrum`, `Bnb`,
+`Polygon`, `Solana`, `Bitcoin`, `Xrp`, `Tron`) — never the uppercase ticker, and no `uppercase`
+transform. Every network has its own high-contrast brand tint defined as semantic tokens
+(`--net-<key>-bg` / `--net-<key>-ink`, light and dark) and applied through the shared `.net-pill`
+class:
+
+| Network  | Light tint / ink                   | Dark tint / ink   |
+| :------- | :--------------------------------- | :---------------- |
+| Ton      | `rgba(0,152,234,.14)` / `#0466a0`  | `.22` / `#7cc7ff` |
+| Ethereum | `rgba(98,126,234,.16)` / `#3b4fb8` | `.24` / `#aab8ff` |
+| Base     | `rgba(0,82,255,.13)` / `#0a3fbe`   | `.24` / `#8db3ff` |
+| Arbitrum | `rgba(40,160,240,.16)` / `#0f6a9e` | `.24` / `#8fd4ff` |
+| Bnb      | `rgba(243,186,47,.20)` / `#8a5d00` | `.22` / `#ffd77a` |
+| Polygon  | `rgba(130,71,229,.14)` / `#5b2ca8` | `.26` / `#c9a6ff` |
+| Solana   | `rgba(20,241,149,.20)` / `#067a52` | `.20` / `#6bffc0` |
+| Bitcoin  | `rgba(247,147,26,.18)` / `#9a5600` | `.24` / `#ffbe73` |
+| Xrp      | `rgba(35,41,47,.12)` / `#2b3238`   | `.12` / `#d5dde3` |
+| Tron     | `rgba(255,6,10,.12)` / `#a30d10`   | `.20` / `#ff9a9c` |
+
+### 6.3 Inputs
 
 - `input, textarea, select { -webkit-user-select: text; user-select: text; }` so iOS WKWebView always allows typing inside `select-none` shells.
 - Native `<select>` options are pinned to `--bg-surface` / `--text-primary` so dark mode never renders white-on-white.
@@ -249,7 +270,7 @@ Defined in `apps/miniapp/src/index.css` and applied through the shared primitive
 
 - **Market (UI shell)**: glass search pill, category chips (`All`, `Top Gainers`, `Layer 1`, `DeFi`), preview coin rows clearly tagged `"Preview — live market data coming soon"`.
 - **Assistant (UI shell)**: glass chat surface, quick-prompt chips, "Coming soon" badge and disabled composer. It never claims access to keys or balances.
-- **Settings**: profile `.glass-panel` with logo, wallet label and live balance; My Wallets; Appearance (light/dark), Security (change PIN, biometrics, auto-lock, reveal phrase, test backup, wipe), and honest "Coming soon" shells.
+- **Settings**: profile `.glass-panel` with logo, wallet label and live balance; My Wallets; Appearance (light/dark); Security (change PIN, biometrics, auto-lock, reveal phrase, test backup, wipe); and **About & legal** as three `SettingsRow`s (leading icon + `>` chevron): **About** (version, non-custodial security summary, supported networks), **Terms of Use** and **Privacy Policy** (self-hosted sheets). Honest "Coming soon" shells remain for the rest.
 
 ---
 

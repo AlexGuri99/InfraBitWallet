@@ -423,3 +423,66 @@ select option {
 .glow-ambient {
   background: var(--bg-ambient-glow);
 }
+
+/* ============================================================================
+ * Per-network asset pills (Available Funds). Title Case, no uppercase transform,
+ * one distinct high-contrast tint per network. Shared by both themes' palettes.
+ * ========================================================================= */
+:root,
+[data-theme='light'] {
+  --net-ton-bg: rgba(0, 152, 234, 0.14);
+  --net-ton-ink: #0466a0;
+  --net-ethereum-bg: rgba(98, 126, 234, 0.16);
+  --net-ethereum-ink: #3b4fb8;
+  --net-base-bg: rgba(0, 82, 255, 0.13);
+  --net-base-ink: #0a3fbe;
+  --net-arbitrum-bg: rgba(40, 160, 240, 0.16);
+  --net-arbitrum-ink: #0f6a9e;
+  --net-bnb-bg: rgba(243, 186, 47, 0.2);
+  --net-bnb-ink: #8a5d00;
+  --net-polygon-bg: rgba(130, 71, 229, 0.14);
+  --net-polygon-ink: #5b2ca8;
+  --net-solana-bg: rgba(20, 241, 149, 0.2);
+  --net-solana-ink: #067a52;
+  --net-bitcoin-bg: rgba(247, 147, 26, 0.18);
+  --net-bitcoin-ink: #9a5600;
+  --net-xrp-bg: rgba(35, 41, 47, 0.12);
+  --net-xrp-ink: #2b3238;
+  --net-tron-bg: rgba(255, 6, 10, 0.12);
+  --net-tron-ink: #a30d10;
+}
+
+[data-theme='dark'] {
+  --net-ton-bg: rgba(0, 152, 234, 0.22);
+  --net-ton-ink: #7cc7ff;
+  --net-ethereum-bg: rgba(98, 126, 234, 0.24);
+  --net-ethereum-ink: #aab8ff;
+  --net-base-bg: rgba(0, 82, 255, 0.24);
+  --net-base-ink: #8db3ff;
+  --net-arbitrum-bg: rgba(40, 160, 240, 0.24);
+  --net-arbitrum-ink: #8fd4ff;
+  --net-bnb-bg: rgba(243, 186, 47, 0.22);
+  --net-bnb-ink: #ffd77a;
+  --net-polygon-bg: rgba(130, 71, 229, 0.26);
+  --net-polygon-ink: #c9a6ff;
+  --net-solana-bg: rgba(20, 241, 149, 0.2);
+  --net-solana-ink: #6bffc0;
+  --net-bitcoin-bg: rgba(247, 147, 26, 0.24);
+  --net-bitcoin-ink: #ffbe73;
+  --net-xrp-bg: rgba(255, 255, 255, 0.12);
+  --net-xrp-ink: #d5dde3;
+  --net-tron-bg: rgba(255, 6, 10, 0.2);
+  --net-tron-ink: #ff9a9c;
+}
+
+.net-pill {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  /* Title Case: never uppercase these labels. */
+  text-transform: none;
+  white-space: nowrap;
+}

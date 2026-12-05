@@ -11,6 +11,8 @@ import { isValidAddress as isValidEvmAddress } from '@onezerowallet/chain-evm';
 import { isValidAddress as isValidSolAddress } from '@onezerowallet/chain-sol';
 import { isValidAddress as isValidBtcAddress } from '@onezerowallet/chain-btc';
 import { isValidAddress as isValidXrpAddress } from '@onezerowallet/chain-xrp';
+import { createHash } from 'node:crypto';
+import { createBase58check } from '@scure/base';
 import type { SwapChainId } from './assets.js';
 
 /** TON user-friendly (EQ/UQ/kQ/0Q, 48 base64url chars) or raw `workchain:hex64`. */
@@ -19,6 +21,23 @@ const TON_RAW = /^-?\d+:[0-9a-fA-F]{64}$/;
 
 export function isValidTonAddress(address: string): boolean {
   return TON_USER_FRIENDLY.test(address) || TON_RAW.test(address);
+}
+
+/**
+ * TRON Base58Check: 0x41 version byte + 20-byte account id + 4-byte double-SHA256 checksum,
+ * rendered as a 34-character `T…` string.
+ */
+const sha256 = (data: Uint8Array): Uint8Array =>
+  new Uint8Array(createHash('sha256').update(data).digest());
+const tronBase58 = createBase58check(sha256);
+export function isValidTronAddress(address: string): boolean {
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return false;
+  try {
+    const payload = tronBase58.decode(address);
+    return payload.length === 21 && payload[0] === 0x41;
+  } catch {
+    return false;
+  }
 }
 
 /** True when `address` has a plausible format for `chain`. */
@@ -40,6 +59,8 @@ export function isValidAddressForChain(chain: SwapChainId, address: string): boo
       return isValidBtcAddress(value);
     case 'xrp':
       return isValidXrpAddress(value);
+    case 'tron':
+      return isValidTronAddress(value);
     default:
       return false;
   }

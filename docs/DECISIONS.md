@@ -1305,3 +1305,23 @@ as in PR 5.
 - **L3/L4/L5 — activity polish.** Background polls use their own AbortController (a manual refresh
   is never cancelled), an expired "Failed" row can still be superseded by the on-chain match, and
   the activity/pending lists reset synchronously when the active wallet changes.
+
+## Decision: cross-chain minimum lookup, TRON prep, coloured network pills, About & legal (2026-12-05)
+
+**Status:** Accepted (TRON network itself: pending — see below)
+
+- **min-amount resolution.** The provider minimum lookup now shares one `pairParams()` source with
+  the quote request (so `fromCurrency/toCurrency/fromNetwork/toNetwork` can never diverge), uses a
+  5 s timeout, falls back to `/v2/exchange/range`, and parses numeric, string and nested
+  (`from.minAmount`) shapes. `ton:native → evm:ethereum:usdt` dust now resolves to
+  `amount_too_small` with `minAmount` (and therefore the "Use min" chip) instead of
+  `pair_unavailable` whenever the provider reports a minimum.
+- **TRON (partial).** The cross-chain registry maps `trx`/`trx` (native) and `usdt`/`trx` (TRC-20),
+  and `swap/address.ts` validates TRON Base58Check (`T…`, 0x41 prefix, checksum). Vault derivation
+  already existed. **Not** delivered: TRON RPC endpoints, TRC-20 transfer building/broadcast, the
+  Send/Receive/Deposit UI and the 10th enabled network — those need a reviewed TRON SDK dependency
+  (CLAUDE.md §6 stop-and-ask) rather than hand-rolled protobuf signing.
+- **Network pills.** Available Funds uses Title Case per-network pills with distinct `--net-*`
+  tints (no uppercase transform); see DESIGN.md §6.2.
+- **About & legal.** Settings exposes About / Terms of Use / Privacy Policy as three rows matching
+  the Security card, with an About sheet (version, non-custodial summary, supported networks).

@@ -6,7 +6,16 @@
  * portfolio asset ids (`<chain>:<native|token>`), so the UI can map an AssetView directly.
  */
 export type SwapChainId =
-  'ton' | 'ethereum' | 'base' | 'arbitrum' | 'bsc' | 'polygon' | 'solana' | 'bitcoin' | 'xrp';
+  | 'ton'
+  | 'ethereum'
+  | 'base'
+  | 'arbitrum'
+  | 'bsc'
+  | 'polygon'
+  | 'solana'
+  | 'bitcoin'
+  | 'xrp'
+  | 'tron';
 
 export interface SwapAssetConfig {
   /** `${chain}:${assetId}` — same shape the portfolio uses. */
@@ -181,6 +190,23 @@ export const SWAP_ASSETS: readonly SwapAssetConfig[] = Object.freeze([
     providerCurrency: 'xrp',
     providerNetwork: 'xrp',
   },
+  {
+    id: 'tron:native',
+    chain: 'tron',
+    symbol: 'TRX',
+    decimals: 6,
+    providerCurrency: 'trx',
+    providerNetwork: 'trx',
+  },
+  {
+    // Tether on TRON (TRC-20). The contract address is fixed in packages/chain-tron.
+    id: 'tron:usdt',
+    chain: 'tron',
+    symbol: 'USDT',
+    decimals: 6,
+    providerCurrency: 'usdt',
+    providerNetwork: 'trx',
+  },
 ] as const);
 
 export function findSwapAsset(id: string): SwapAssetConfig | undefined {
@@ -197,4 +223,5 @@ export const SWAP_CHAINS: readonly SwapChainId[] = Object.freeze([
   'solana',
   'bitcoin',
   'xrp',
+  'tron',
 ]);

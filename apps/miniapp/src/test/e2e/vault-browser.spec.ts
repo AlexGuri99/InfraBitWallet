@@ -85,10 +85,25 @@ async function applyProductionCsp(page: Page, csp: string): Promise<string[]> {
       await route.abort().catch(() => undefined);
       return;
     }
-    await route.fulfill({
-      response,
-      headers: { ...response.headers(), 'content-security-policy': csp },
-    });
+    try {
+      await route.fulfill({
+        response,
+        headers: { ...response.headers(), 'content-security-policy': csp },
+      });
+    } catch {
+      // Playwright can dispose the fetched response if the page aborts or reloads mid-flight
+      // ("Fetch response has been disposed"). Re-request once; a second failure means the page
+      // is gone, which every assertion in this file already tolerates.
+      try {
+        const retried = await route.fetch();
+        await route.fulfill({
+          response: retried,
+          headers: { ...retried.headers(), 'content-security-policy': csp },
+        });
+      } catch {
+        await route.continue().catch(() => undefined);
+      }
+    }
   });
   return violations;
 }

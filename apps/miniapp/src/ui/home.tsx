@@ -18,7 +18,7 @@ import type { SolPortfolio } from '@onezerowallet/chain-sol';
 import type { BtcPortfolio } from '@onezerowallet/chain-btc';
 import type { XrpPortfolio } from '@onezerowallet/chain-xrp';
 import { t } from '../i18n';
-import { assetNetworkName } from './asset';
+import { assetNetworkTitle } from './asset';
 import type { AssetView } from './asset';
 import {
   activityKind,
@@ -180,6 +180,7 @@ function AssetRowView({
   onOpen: (asset: AssetView) => void;
   guard: (value: string) => string;
 }) {
+  const networkPill = assetNetworkTitle(asset);
   const balance = `${formatHomeAmount(asset.balance)} ${asset.symbol}`;
   const usd = asset.usdValue === null ? '—' : formatUsd(asset.usdValue);
   return (
@@ -205,9 +206,14 @@ function AssetRowView({
         <span className="mt-0.5 inline-flex flex-wrap items-center gap-1">
           <span
             data-testid="network-badge"
-            className="inline-block rounded-full bg-accent-primary px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.02em] text-accent-ink"
+            data-network={networkPill.key}
+            className="net-pill"
+            style={{
+              background: `var(--net-${networkPill.key}-bg)`,
+              color: `var(--net-${networkPill.key}-ink)`,
+            }}
           >
-            {assetNetworkName(asset)}
+            {networkPill.label}
           </span>
           {asset.trust !== 'verified' ? (
             <span

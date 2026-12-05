@@ -234,6 +234,52 @@ export function classifySwapRejection(payload: unknown): CrossSwapError | null {
 }
 
 /** Short, best-effort lookup used to populate `minAmount` when a rejection omitted it. */
+/** Timeout for the provider-minimum fallbacks (min-amount is sometimes slow, not down). */
+export const MIN_AMOUNT_TIMEOUT_MS = 5_000;
+
+/**
+ * Read a provider minimum from any of the shapes ChangeNOW uses: a numeric field, a numeric
+ * string, or a nested object. Returns null when no usable positive number is present.
+ */
+export function readProviderMinAmount(payload: unknown): string | null {
+  const body = record(payload);
+  if (!body) return null;
+  // `/v2/exchange/range` nests the bounds: { from: { minAmount, maxAmount } }.
+  const fromRange = record(body['from']);
+  for (const candidate of [
+    body['minAmount'],
+    body['min'],
+    body['minimum'],
+    fromRange?.['minAmount'],
+    fromRange?.['min'],
+  ]) {
+    const text = stringField(candidate);
+    if (text !== null && /^\d+(?:\.\d+)?$/.test(text) && Number(text) > 0) return text;
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+      return String(candidate);
+    }
+  }
+  return null;
+}
+
+/** Provider query shared by estimated-amount, min-amount and range so they never diverge. */
+function pairParams(from: SwapAssetConfig, to: SwapAssetConfig): Record<string, string> {
+  return {
+    fromCurrency: from.providerCurrency,
+    toCurrency: to.providerCurrency,
+    fromNetwork: from.providerNetwork,
+    toNetwork: to.providerNetwork,
+  };
+}
+
+/**
+ * Best-effort provider minimum for a pair.
+ *
+ * `/v2/exchange/min-amount` is tried first with a 5s budget; if it fails or returns an
+ * unparseable body, `/v2/exchange/range` is tried with the same budget. Both use the exact
+ * `(fromCurrency, toCurrency, fromNetwork, toNetwork)` identifiers as the quote request, so a
+ * mapping bug in one call is a mapping bug in all of them (covered by a test).
+ */
 export async function fetchProviderMinAmount(
   from: SwapAssetConfig,
   to: SwapAssetConfig,
@@ -241,25 +287,25 @@ export async function fetchProviderMinAmount(
 ): Promise<string | null> {
   const apiKey = options.config.apiKey;
   if (!apiKey) return null;
-  try {
-    const json = await fetchJson<unknown>(
-      'swap',
-      `${options.config.apiBase}${PROVIDER_PREFIX}/min-amount?${query({
-        fromCurrency: from.providerCurrency,
-        toCurrency: to.providerCurrency,
-        fromNetwork: from.providerNetwork,
-        toNetwork: to.providerNetwork,
-        flow: 'standard',
-        api_key: apiKey,
-      })}`,
-      { fetchImpl: options.fetchImpl, signal: options.signal, timeoutMs: 3_000 },
-    );
-    const body = record(json);
-    return body ? (stringField(body['minAmount']) ?? stringField(body['min'])) : null;
-  } catch {
-    // Graceful fallback: the client still shows the generic "below the minimum" copy.
-    return null;
+  const params = query({ ...pairParams(from, to), flow: 'standard', api_key: apiKey });
+  for (const path of ['/min-amount', '/range']) {
+    try {
+      const json = await fetchJson<unknown>(
+        'swap',
+        `${options.config.apiBase}${PROVIDER_PREFIX}${path}?${params}`,
+        {
+          fetchImpl: options.fetchImpl,
+          signal: options.signal,
+          timeoutMs: MIN_AMOUNT_TIMEOUT_MS,
+        },
+      );
+      const minAmount = readProviderMinAmount(json);
+      if (minAmount !== null) return minAmount;
+    } catch {
+      // Try the next endpoint; both failing falls back to the generic copy.
+    }
   }
+  return null;
 }
 
 function quoteParams(
@@ -269,10 +315,7 @@ function quoteParams(
   apiKey: string,
 ): string {
   return query({
-    fromCurrency: from.providerCurrency,
-    toCurrency: to.providerCurrency,
-    fromNetwork: from.providerNetwork,
-    toNetwork: to.providerNetwork,
+    ...pairParams(from, to),
     fromAmount: amount,
     flow: 'standard',
     type: 'direct',

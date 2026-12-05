@@ -206,26 +206,49 @@ export function xrpAssetView(portfolio: XrpPortfolio): AssetView {
 }
 
 /** Human chain name for the Home network badge. */
+/**
+ * Title Case network label for the Available Funds pill (DESIGN.md §5.2). Deliberately NOT the
+ * uppercase ticker: each pill carries its own brand tint, so the label reads as a network name.
+ */
+export type NetworkPillKey =
+  | 'ton'
+  | 'ethereum'
+  | 'base'
+  | 'arbitrum'
+  | 'bnb'
+  | 'polygon'
+  | 'solana'
+  | 'bitcoin'
+  | 'xrp'
+  | 'tron';
+
+export function assetNetworkTitle(asset: { chain: ChainId; network?: EvmNetworkId | undefined }): {
+  key: NetworkPillKey;
+  label: string;
+} {
+  if (asset.chain === 'ton') return { key: 'ton', label: 'Ton' };
+  if (asset.chain === 'sol') return { key: 'solana', label: 'Solana' };
+  if (asset.chain === 'btc') return { key: 'bitcoin', label: 'Bitcoin' };
+  if (asset.chain === 'xrp') return { key: 'xrp', label: 'Xrp' };
+  switch (asset.network) {
+    case 'base':
+      return { key: 'base', label: 'Base' };
+    case 'arbitrum':
+      return { key: 'arbitrum', label: 'Arbitrum' };
+    case 'bsc':
+      return { key: 'bnb', label: 'Bnb' };
+    case 'polygon':
+      return { key: 'polygon', label: 'Polygon' };
+    default:
+      return { key: 'ethereum', label: 'Ethereum' };
+  }
+}
+
 export function assetNetworkName(asset: {
   chain: ChainId;
   network?: EvmNetworkId | undefined;
 }): string {
-  if (asset.chain === 'ton') return 'TON';
-  if (asset.chain === 'sol') return 'Solana';
-  if (asset.chain === 'btc') return 'Bitcoin';
-  if (asset.chain === 'xrp') return 'XRP';
-  switch (asset.network) {
-    case 'base':
-      return 'Base';
-    case 'arbitrum':
-      return 'Arbitrum';
-    case 'bsc':
-      return 'BNB';
-    case 'polygon':
-      return 'Polygon';
-    default:
-      return 'Ethereum';
-  }
+  return assetNetworkTitle(asset).label;
 }
 
 /** True when an asset has a strictly positive parsed balance. */

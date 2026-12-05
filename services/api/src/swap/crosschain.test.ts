@@ -5,6 +5,7 @@ import {
   createCrossSwapOrder,
   getCrossSwapQuote,
   loadCrossSwapConfig,
+  readProviderMinAmount,
 } from './crosschain.js';
 import type { FetchLike } from '../ton/http.js';
 
@@ -22,13 +23,32 @@ const QUOTE = {
 };
 
 describe('cross-chain asset registry', () => {
-  it('covers all nine chains with provider identifiers', () => {
+  it('covers every supported chain with provider identifiers', () => {
     const chains = new Set(SWAP_ASSETS.map((asset) => asset.chain));
     expect([...chains].sort()).toEqual(
-      ['arbitrum', 'base', 'bitcoin', 'bsc', 'ethereum', 'polygon', 'solana', 'ton', 'xrp'].sort(),
+      [
+        'arbitrum',
+        'base',
+        'bitcoin',
+        'bsc',
+        'ethereum',
+        'polygon',
+        'solana',
+        'ton',
+        'tron',
+        'xrp',
+      ].sort(),
     );
     expect(findSwapAsset('btc:native')?.providerCurrency).toBe('btc');
     expect(findSwapAsset('evm:base:native')?.providerNetwork).toBe('base');
+    expect(findSwapAsset('tron:native')).toMatchObject({
+      providerCurrency: 'trx',
+      providerNetwork: 'trx',
+    });
+    expect(findSwapAsset('tron:usdt')).toMatchObject({
+      providerCurrency: 'usdt',
+      providerNetwork: 'trx',
+    });
     expect(findSwapAsset('unknown:native')).toBeUndefined();
   });
 });
@@ -184,6 +204,54 @@ describe('getCrossSwapQuote', () => {
     expect(fetchImpl.mock.calls.some(([url]) => url.includes('/min-amount'))).toBe(true);
   });
 
+  it('resolves a TON→USDT(eth) dust rejection through the min-amount identifiers', async () => {
+    const fetchImpl = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/min-amount')
+          ? response({ minAmount: '5.2' })
+          : response({ error: 'pair_is_inactive' }, 400),
+      ),
+    );
+    await expect(
+      getCrossSwapQuote(
+        {
+          fromAsset: 'ton:native',
+          toAsset: 'evm:0xdac17f958d2ee523a2206206994597c13d831ec7',
+          fromAmountRaw: '805000000',
+        },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'amount_too_small', details: { minAmount: '5.2' } });
+    // The pair identifiers must be identical on the quote and the minimum lookup.
+    const urls = fetchImpl.mock.calls.map(([url]) => new URL(url));
+    const quoteUrl = urls.find((u) => u.pathname.endsWith('/estimated-amount'));
+    const minUrl = urls.find((u) => u.pathname.endsWith('/min-amount'));
+    for (const key of ['fromCurrency', 'toCurrency', 'fromNetwork', 'toNetwork']) {
+      expect(minUrl?.searchParams.get(key)).toBe(quoteUrl?.searchParams.get(key));
+    }
+    expect(quoteUrl?.searchParams.get('fromCurrency')).toBe('ton');
+    expect(quoteUrl?.searchParams.get('toCurrency')).toBe('usdt');
+    expect(quoteUrl?.searchParams.get('toNetwork')).toBe('eth');
+  });
+
+  it('falls back to /v2/exchange/range and accepts a numeric minAmount', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      if (url.includes('/min-amount')) return Promise.resolve(response({}, 500));
+      if (url.includes('/range')) return Promise.resolve(response({ from: { minAmount: 5.2 } }));
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+    await expect(
+      getCrossSwapQuote(
+        {
+          fromAsset: 'ton:native',
+          toAsset: 'evm:0xdac17f958d2ee523a2206206994597c13d831ec7',
+          fromAmountRaw: '806000000',
+        },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'amount_too_small', details: { minAmount: '5.2' } });
+  });
+
   it('keeps pair_unavailable when the amount is not below the resolved minimum', async () => {
     const fetchImpl = vi.fn((url: string) =>
       Promise.resolve(
@@ -322,5 +390,23 @@ describe('createCrossSwapOrder', () => {
       ),
     ).rejects.toMatchObject({ code: 'invalid_request', reason: 'invalid_payout_address' });
     expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe('readProviderMinAmount', () => {
+  it('accepts numeric, string and nested range shapes', () => {
+    expect(readProviderMinAmount({ minAmount: '5.2' })).toBe('5.2');
+    expect(readProviderMinAmount({ minAmount: 5.2 })).toBe('5.2');
+    expect(readProviderMinAmount({ min: 0.5 })).toBe('0.5');
+    expect(readProviderMinAmount({ from: { minAmount: '1.8' } })).toBe('1.8');
+  });
+
+  it('ignores zero, negative, NaN and garbage', () => {
+    expect(readProviderMinAmount({ minAmount: 0 })).toBeNull();
+    expect(readProviderMinAmount({ minAmount: -1 })).toBeNull();
+    expect(readProviderMinAmount({ minAmount: 'abc' })).toBeNull();
+    expect(readProviderMinAmount({ minAmount: Number.NaN })).toBeNull();
+    expect(readProviderMinAmount({})).toBeNull();
+    expect(readProviderMinAmount(null)).toBeNull();
   });
 });
