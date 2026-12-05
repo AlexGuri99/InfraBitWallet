@@ -216,6 +216,48 @@ describe('unified chain router', () => {
   });
 });
 
+describe('TRON routes', () => {
+  it('serves the reviewed asset list', async () => {
+    const { state, res } = makeResponse();
+    await chainHandler({ method: 'GET', query: { chain: 'tron', route: 'assets' } }, res);
+    expect(state.statusCode).toBe(200);
+    const body = JSON.parse(state.body) as { assets: Array<{ symbol: string }> };
+    expect(body.assets.map((asset) => asset.symbol)).toEqual(['TRX', 'USDT']);
+  });
+
+  it('rejects an invalid TRON address before any upstream call', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const { state, res } = makeResponse();
+    await chainHandler(
+      { method: 'GET', query: { chain: 'tron', route: 'portfolio', address: '0xabc' } },
+      res,
+    );
+    expect(state.statusCode).toBe(400);
+    expect(JSON.parse(state.body)).toEqual({ error: 'invalid_address' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses to broadcast while signing is disabled', async () => {
+    vi.stubEnv('SIGNING_DISABLED', 'true');
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'POST',
+        query: { chain: 'tron', route: 'broadcast' },
+        body: {
+          signed: { signature: ['ab'.repeat(65)] },
+          txID: 'e'.repeat(64),
+          raw_data_hex: '0a',
+        },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(503);
+    expect(JSON.parse(state.body)).toEqual({ error: 'signing_disabled' });
+  });
+});
+
 describe('cross-chain swap routes', () => {
   it('returns 503 swap_unavailable when the provider is not configured', async () => {
     const { state, res } = makeResponse();

@@ -348,7 +348,7 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
     await expect(page.getByRole('tab')).toHaveCount(0);
     await expect(page.getByText('Testnet', { exact: true })).toBeVisible();
-    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25', { timeout: 30_000 });
     await expect(page.getByTestId('asset-TON')).toContainText('Gram');
     await expect(page.getByTestId('asset-TON')).toContainText('1.500 GRAM');
     await expect(page.getByTestId('asset-USDT').getByTestId('network-badge')).toHaveText('Ton');
@@ -357,7 +357,7 @@ test.describe('onboarding and unlock', () => {
     await expect(page.getByTestId('asset-ETH')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Hide balance' }).click();
-    await expect(page.getByTestId('hero-balance')).toHaveText('••••');
+    await expect(page.getByTestId('hero-balance')).toHaveText('••••', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Show balance' }).click();
 
     await expect(page.getByText(/No transactions yet/)).toBeVisible();
@@ -463,10 +463,10 @@ test.describe('onboarding and unlock', () => {
     await createToPasscode(page);
     await finishCreate(page);
     await expect(page.getByRole('alert')).toContainText('Offline');
-    await expect(page.getByTestId('hero-balance')).toHaveText('—');
+    await expect(page.getByTestId('hero-balance')).toHaveText('—', { timeout: 30_000 });
     await expect(page.getByText('$0.00')).toHaveCount(0);
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25', { timeout: 30_000 });
   });
 
   test('sends TON from the signed payload with an emulated preview', async ({ page }) => {

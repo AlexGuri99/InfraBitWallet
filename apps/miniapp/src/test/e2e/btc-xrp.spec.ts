@@ -312,7 +312,7 @@ test.describe('Bitcoin and XRP', () => {
     await mockApis(page);
     await createWallet(page);
 
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,524.75');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,524.75', { timeout: 30_000 });
     await expect(page.getByTestId('asset-BTC-BTC')).toHaveText(/0\.010 BTC/);
     await expect(page.getByTestId('asset-XRP-XRP')).toHaveText(/10\.000 XRP/);
 

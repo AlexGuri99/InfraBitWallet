@@ -26,6 +26,7 @@
 import type { StorageAdapter } from './storage';
 import { STORAGE_KEYS } from './storage';
 import { deriveTonKey, deriveTronKey, deriveEvmKey } from './derivation';
+import { utils as tronUtils } from 'tronweb';
 import { deriveChainKey, supportedChainsForAccountType, type DerivableChain } from './multichain';
 import {
   toBase58TronAddress,
@@ -35,6 +36,7 @@ import {
 } from './address';
 import type { AccountType } from './account-type';
 import { ed25519 } from '@noble/curves/ed25519';
+import { bytesToHex } from '@noble/hashes/utils';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { unsealVault, unlockWithBiometric } from './vault';
 import type { VaultSeal, VaultUnsealError } from './vault';
@@ -92,6 +94,18 @@ export interface PublicAccountInfo {
 export type SignError = 'locked' | 'invalid_chain' | 'invalid_digest' | 'invalid_account';
 export type SignResult = { ok: true; signature: Uint8Array } | { ok: false; error: SignError };
 
+/** Minimal shape of an unsigned TRON transaction as built by TronWeb/TronGrid. */
+export interface TronTransactionJson {
+  txID: string;
+  raw_data_hex: string;
+  visible?: boolean;
+  [key: string]: unknown;
+}
+
+export type TronSignResult =
+  | { ok: true; signed: TronTransactionJson & { signature: string[] } }
+  | { ok: false; error: 'locked' | 'invalid_chain' | 'invalid_account' | 'invalid_transaction' };
+
 export type ReauthResult =
   | { ok: true }
   | {
@@ -145,6 +159,15 @@ export interface VaultSession {
    * recoverable secp256k1 (TRON/EVM, r||s||recovery = 65 bytes).
    */
   signDigest(chain: Chain, accountIndex: number, digest: Uint8Array): SignResult;
+  /**
+   * Sign a TRON transaction inside the sealed vault with the derived m/44'/195'/0'/0/0 key.
+   *
+   * The unsigned transaction (built by the API, never by UI state) is passed in whole; the
+   * signature is computed over its `txID` with tronweb's own implementation so recovery ids and
+   * the 65-byte r||s||v layout match the network exactly. The private key never leaves this
+   * module and is zero-filled immediately after signing.
+   */
+  signTronTransaction(accountIndex: number, transaction: TronTransactionJson): TronSignResult;
   /** Fresh passcode check. Opens the re-auth window for one revealMnemonic() call. */
   reauthenticate(passcode: string): Promise<ReauthResult>;
   /** Returns the phrase once per successful reauthenticate(), then clears the window. */
@@ -449,6 +472,47 @@ function createSession(
         out.set(sig.toBytes('compact'), 0);
         out[64] = sig.recovery;
         return { ok: true, signature: out };
+      } finally {
+        key.privateKey.fill(0);
+      }
+    },
+
+    signTronTransaction(accountIndex, transaction) {
+      if (isLocked()) return { ok: false, error: 'locked' } as const;
+      const wallet = activeWallet();
+      if (!wallet) return { ok: false, error: 'locked' } as const;
+      if (wallet.accountType === 'ton-native-only') {
+        return { ok: false, error: 'invalid_chain' } as const;
+      }
+      if (!validAccount(accountIndex)) return { ok: false, error: 'invalid_account' } as const;
+      if (
+        typeof transaction.txID !== 'string' ||
+        !/^[0-9a-f]{64}$/i.test(transaction.txID) ||
+        typeof transaction.raw_data_hex !== 'string' ||
+        !/^[0-9a-f]+$/i.test(transaction.raw_data_hex)
+      ) {
+        return { ok: false, error: 'invalid_transaction' } as const;
+      }
+      touchSession();
+      const key = deriveTronKey(wallet.seed, accountIndex);
+      try {
+        const privateKeyHex = bytesToHex(key.privateKey);
+        const signed = tronUtils.crypto.signTransaction(privateKeyHex, transaction) as unknown as {
+          signature?: string[];
+        } & Record<string, unknown>;
+        if (!Array.isArray(signed.signature) || signed.signature.length === 0) {
+          return { ok: false, error: 'invalid_transaction' } as const;
+        }
+        return {
+          ok: true,
+          signed: {
+            ...transaction,
+            ...signed,
+            signature: signed.signature,
+          },
+        };
+      } catch {
+        return { ok: false, error: 'invalid_transaction' } as const;
       } finally {
         key.privateKey.fill(0);
       }

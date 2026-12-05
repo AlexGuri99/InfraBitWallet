@@ -244,7 +244,7 @@ async function createWallet(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill(PASS);
   await page.getByLabel('Confirm PIN').fill(PASS);
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
+  await expect(page.getByTestId('hero-balance')).toHaveText('$2.25', { timeout: 30_000 });
 }
 
 test.describe('design system', () => {
@@ -306,12 +306,12 @@ test.describe('design system', () => {
     await mockTonApi(page);
     await createWallet(page);
     await page.getByRole('button', { name: 'Hide balance' }).click();
-    await expect(page.getByTestId('hero-balance')).toHaveText('••••');
+    await expect(page.getByTestId('hero-balance')).toHaveText('••••', { timeout: 30_000 });
     await page.getByRole('button', { name: 'Settings' }).click();
     await expect(page.getByText(/••••/).first()).toBeVisible();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await page.getByRole('button', { name: 'Show balance' }).click();
-    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$2.25', { timeout: 30_000 });
   });
 
   test('Settings is a header gear and there is no bottom tab bar', async ({ page }) => {

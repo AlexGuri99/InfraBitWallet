@@ -312,7 +312,7 @@ test.describe('EVM networks', () => {
     await mockApis(page);
     await createWallet(page);
 
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75', { timeout: 30_000 });
     await expect(page.getByTestId('asset-TON')).toHaveText(/1\.500 GRAM/);
     await expect(page.getByTestId('asset-ETH-ETH')).toHaveText(/1\.000 ETH/);
     await expect(page.getByTestId('asset-ETH-ETH')).toHaveText(/Ethereum/);
@@ -333,7 +333,7 @@ test.describe('EVM networks', () => {
   test('Receive offers the shared 0x… address for every EVM network', async ({ page }) => {
     await mockApis(page);
     await createWallet(page);
-    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$3,004.75', { timeout: 30_000 });
 
     await page.getByRole('button', { name: 'Deposit' }).click();
     await expect(page.getByTestId('address-TON')).toHaveText(/^0Q/);

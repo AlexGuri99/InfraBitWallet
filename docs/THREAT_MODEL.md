@@ -108,3 +108,16 @@ for mainnet) before mainnet launch and covered by the independent audit.
 - Smart contract security (TON V5R1, STON.fi, Tonstakers, SunSwap, 0x contracts) — these are assumed secure as established protocols.
 - OS/Telegram security (WebView sandbox, Keychain, biometrics).
 - Network-level attacks (ISP, DNS hijacking) — mitigated by HTTPS + SRI.
+
+## TRON (backend, 2026-12-05)
+
+- **Signing.** TRON transactions are signed inside the sealed vault with `tronweb`'s own
+  `signTransaction` over the transaction's `txID`; the private key never leaves `crypto-vault`
+  and is zero-filled immediately after. The API builds only _unsigned_ transactions.
+- **Broadcast validation.** The server accepts a signed transaction only when `txID` and
+  `raw_data_hex` are hex-shaped and the signature is a 65-byte hex value; it re-validates before
+  forwarding to TronGrid and enforces the global kill switch.
+- **Transport.** `TRON_RPC_URL` must be https (fail closed); `TRONGRID_API_KEY` travels only in the
+  `TRON-PRO-API-KEY` header and is never logged or returned.
+- **Not yet user-visible.** The Mini App does not enable the TRON network yet (see DECISIONS), so no
+  TRON transfer can be initiated from the UI in this build.

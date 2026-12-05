@@ -23,15 +23,16 @@
     "zod": "^4.6.7"
   },
   "dependencies": {
+    "@onezerowallet/chain-btc": "workspace:*",
     "@onezerowallet/chain-evm": "workspace:*",
+    "@onezerowallet/chain-sol": "workspace:*",
     "@onezerowallet/chain-ton": "workspace:*",
+    "@onezerowallet/chain-xrp": "workspace:*",
     "@onezerowallet/staking-ton": "workspace:*",
     "@onezerowallet/swap-ton": "workspace:*",
-    "@ton/core": "^0.63.1",
-    "viem": "2.57.3",
-    "@onezerowallet/chain-sol": "workspace:*",
     "@scure/base": "^1.2.6",
-    "@onezerowallet/chain-btc": "workspace:*",
-    "@onezerowallet/chain-xrp": "workspace:*"
+    "@ton/core": "^0.63.1",
+    "tronweb": "^6.5.2",
+    "viem": "2.57.3"
   }
 }

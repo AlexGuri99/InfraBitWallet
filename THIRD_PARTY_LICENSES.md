@@ -10,39 +10,40 @@ Last verified: 2026-11-25 (P3a) — `license-check: 145 package entries, all all
 
 ## Direct dependencies
 
-| Package                                              | License    | Use                                                      |
-| ---------------------------------------------------- | ---------- | -------------------------------------------------------- |
-| `@noble/curves`                                      | MIT        | Ed25519 / secp256k1                                      |
-| `@noble/hashes`                                      | MIT        | SHA-2/512, HMAC, HKDF, keccak                            |
-| `@scure/bip32`                                       | MIT        | BIP-32 derivation                                        |
-| `@scure/bip39`                                       | MIT        | BIP-39 mnemonic                                          |
-| `hash-wasm`                                          | MIT        | Argon2id (WebAssembly)                                   |
-| `zod`                                                | MIT        | Seal / config schema validation                          |
-| `@ton/core`                                          | MIT        | TON cells, Address, StateInit hashing                    |
-| `@ton/ton`                                           | MIT        | Wallet V5R1 contract + address                           |
-| `@ton/crypto`                                        | MIT        | TON-native mnemonic validation/seed                      |
-| `@scure/base`                                        | MIT        | Base58check for TRON addresses                           |
-| `buffer`                                             | MIT        | Browser Buffer polyfill for @ton/*                       |
-| `viem`                                               | MIT        | EVM encoding, EIP-1559 serialization + test cross-checks |
-| `ethers`                                             | MIT        | EVM cross-check (dev)                                    |
-| `tronweb`                                            | MIT        | TRON cross-check (dev)                                   |
-| `fake-indexeddb`                                     | Apache-2.0 | IndexedDB adapter tests (dev)                            |
-| `fast-check`                                         | MIT        | Property tests                                           |
-| `vitest`                                             | MIT        | Unit tests                                               |
-| `@testing-library/react` / `user-event` / `jest-dom` | MIT        | Component tests                                          |
-| `@playwright/test`                                   | MIT        | E2E tests                                                |
-| `@telegram-apps/sdk`                                 | MIT        | Telegram Mini Apps SDK                                   |
-| `react`, `react-dom`                                 | MIT        | UI framework                                             |
-| `zustand`                                            | MIT        | State (no secrets)                                       |
-| `tailwindcss`                                        | MIT        | Styling                                                  |
-| `qrcode-generator`                                   | MIT        | Inline SVG receive QR codes                              |
-| `@fontsource-variable/plus-jakarta-sans`             | OFL-1.1    | Self-hosted UI sans (bundled .woff2)                     |
-| `@fontsource-variable/jetbrains-mono`                | OFL-1.1    | Self-hosted mono (addresses / amounts)                   |
-| `react-web3-icons`                                   | MIT        | Inline branded coin SVGs (TON/USDT/TRX/ETH)              |
-| `@ston-fi/sdk`                                       | MIT        | STON.fi DEX v2 swap payload builder                      |
-| `@ston-fi/api`                                       | MIT        | Peer of @ston-fi/sdk (REST typings)                      |
-| `@ton/core` (staking-ton)                            | MIT        | Tonstakers cell/address encoding (re-used)               |
-| `valibot` (override)                                 | MIT        | Transitive pin `>=1.4.2` for advisories                  |
+| Package                                              | License    | Use                                                           |
+| ---------------------------------------------------- | ---------- | ------------------------------------------------------------- |
+| `@noble/curves`                                      | MIT        | Ed25519 / secp256k1                                           |
+| `@noble/hashes`                                      | MIT        | SHA-2/512, HMAC, HKDF, keccak                                 |
+| `@scure/bip32`                                       | MIT        | BIP-32 derivation                                             |
+| `@scure/bip39`                                       | MIT        | BIP-39 mnemonic                                               |
+| `hash-wasm`                                          | MIT        | Argon2id (WebAssembly)                                        |
+| `tronweb`                                            | MIT        | TRON transaction signing (vault) and building/broadcast (API) |
+| `zod`                                                | MIT        | Seal / config schema validation                               |
+| `@ton/core`                                          | MIT        | TON cells, Address, StateInit hashing                         |
+| `@ton/ton`                                           | MIT        | Wallet V5R1 contract + address                                |
+| `@ton/crypto`                                        | MIT        | TON-native mnemonic validation/seed                           |
+| `@scure/base`                                        | MIT        | Base58check for TRON addresses                                |
+| `buffer`                                             | MIT        | Browser Buffer polyfill for @ton/*                            |
+| `viem`                                               | MIT        | EVM encoding, EIP-1559 serialization + test cross-checks      |
+| `ethers`                                             | MIT        | EVM cross-check (dev)                                         |
+| `tronweb`                                            | MIT        | TRON cross-check (dev)                                        |
+| `fake-indexeddb`                                     | Apache-2.0 | IndexedDB adapter tests (dev)                                 |
+| `fast-check`                                         | MIT        | Property tests                                                |
+| `vitest`                                             | MIT        | Unit tests                                                    |
+| `@testing-library/react` / `user-event` / `jest-dom` | MIT        | Component tests                                               |
+| `@playwright/test`                                   | MIT        | E2E tests                                                     |
+| `@telegram-apps/sdk`                                 | MIT        | Telegram Mini Apps SDK                                        |
+| `react`, `react-dom`                                 | MIT        | UI framework                                                  |
+| `zustand`                                            | MIT        | State (no secrets)                                            |
+| `tailwindcss`                                        | MIT        | Styling                                                       |
+| `qrcode-generator`                                   | MIT        | Inline SVG receive QR codes                                   |
+| `@fontsource-variable/plus-jakarta-sans`             | OFL-1.1    | Self-hosted UI sans (bundled .woff2)                          |
+| `@fontsource-variable/jetbrains-mono`                | OFL-1.1    | Self-hosted mono (addresses / amounts)                        |
+| `react-web3-icons`                                   | MIT        | Inline branded coin SVGs (TON/USDT/TRX/ETH)                   |
+| `@ston-fi/sdk`                                       | MIT        | STON.fi DEX v2 swap payload builder                           |
+| `@ston-fi/api`                                       | MIT        | Peer of @ston-fi/sdk (REST typings)                           |
+| `@ton/core` (staking-ton)                            | MIT        | Tonstakers cell/address encoding (re-used)                    |
+| `valibot` (override)                                 | MIT        | Transitive pin `>=1.4.2` for advisories                       |
 
 ## Notes
 

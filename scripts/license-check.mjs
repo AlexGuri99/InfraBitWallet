@@ -19,6 +19,10 @@ const ALLOWED = new Set([
   'Unlicense',
   '0BSD',
   'OFL-1.1',
+  // google-protobuf (a tronweb transitive dependency) is dual-licensed BSD-3-Clause AND
+  // Apache-2.0; both halves are permissive and already allowed individually. Reviewed 2026-12-05.
+  'BSD-3-Clause AND Apache-2.0',
+  '(BSD-3-Clause AND Apache-2.0)',
 ]);
 
 const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';

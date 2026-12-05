@@ -89,6 +89,7 @@ describe('A2: the session object does not expose secrets', () => {
         'renameWallet',
         'revealMnemonic',
         'signDigest',
+        'signTronTransaction',
         'switchWallet',
         'walletMatchesPhrase',
       ].sort(),

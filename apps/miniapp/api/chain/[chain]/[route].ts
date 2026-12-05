@@ -33,6 +33,10 @@ import {
   getXrpActivity,
   getXrpPortfolio,
   guardTonRequest,
+  loadTronConfig,
+  TronError,
+  TronService,
+  isTronAddress,
   loadBtcConfig,
   loadEvmConfig,
   loadServerConfig,
@@ -59,9 +63,9 @@ interface ApiResponse {
   end(body?: string): void;
 }
 
-type Chain = 'evm' | 'sol' | 'btc' | 'xrp';
+type Chain = 'evm' | 'sol' | 'btc' | 'xrp' | 'tron';
 
-const CHAINS: readonly Chain[] = ['evm', 'sol', 'btc', 'xrp'];
+const CHAINS: readonly Chain[] = ['evm', 'sol', 'btc', 'xrp', 'tron'];
 
 const EVM_ESTIMATE_CODES = new Set([
   'INVALID_EVM_NETWORK',
@@ -93,6 +97,10 @@ const XRP_ESTIMATE_CODES = new Set([
   'INSUFFICIENT_RESERVE',
 ]);
 const PLAIN_TRANSACTION_CODES = new Set(['INVALID_TRANSACTION', 'BROADCAST_REJECTED']);
+
+function str(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -643,6 +651,102 @@ async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Pr
   send(res, 404, { error: 'not_found' });
 }
 
+// ---------------------------------------------------------------- TRON
+
+function sendTronError(res: ApiResponse, error: unknown): void {
+  if (error instanceof TronError) {
+    const status =
+      error.code === 'invalid_request' || error.code === 'invalid_transaction' ? 400 : 503;
+    send(res, status, { error: error.code });
+    return;
+  }
+  send(res, 500, { error: 'internal_error' });
+}
+
+async function tronHandler(route: string, req: ApiRequest, res: ApiResponse): Promise<void> {
+  const loaded = loadTronConfig(process.env);
+  if (!loaded.ok) {
+    send(res, 500, { error: 'server_misconfigured' });
+    return;
+  }
+  const service = new TronService({ config: loaded.config });
+
+  if (route === 'assets') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    send(res, 200, { assets: service.assets(), network: loaded.config.network });
+    return;
+  }
+
+  if (route === 'portfolio' || route === 'activity') {
+    if (!methodAllowed(req, res, 'GET')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const address = first(req.query?.['address']) ?? '';
+    if (!isTronAddress(address)) {
+      send(res, 400, { error: 'invalid_address' });
+      return;
+    }
+    try {
+      if (route === 'portfolio') {
+        send(res, 200, await service.portfolio(address));
+      } else {
+        send(res, 200, {
+          items: await service.activity(address, readLimit(first(req.query?.['limit']), 20, 50)),
+        });
+      }
+    } catch (error) {
+      sendTronError(res, error);
+    }
+    return;
+  }
+
+  if (route === 'estimate') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    if (!guard(req, res, 'read').ok) return;
+    const body = readBody(req.body, 20_000);
+    const address = str(body?.['address']);
+    const to = str(body?.['to']);
+    const assetId = str(body?.['assetId']);
+    const amountRaw = str(body?.['amountRaw']);
+    if (!address || !to || !assetId || !amountRaw) {
+      send(res, 400, { error: 'invalid_request' });
+      return;
+    }
+    try {
+      send(res, 200, await service.estimate({ address, to, assetId, amountRaw }));
+    } catch (error) {
+      sendTronError(res, error);
+    }
+    return;
+  }
+
+  if (route === 'broadcast') {
+    if (!methodAllowed(req, res, 'POST')) return;
+    const guarded = guard(req, res, 'heavy');
+    if (!guarded.ok) return;
+    if (guarded.signingDisabled) {
+      send(res, 503, { error: 'signing_disabled' });
+      return;
+    }
+    const body = readBody(req.body, 200_000);
+    const signed = body?.['signed'];
+    const txID = str(body?.['txID']);
+    const rawDataHex = str(body?.['raw_data_hex']);
+    if (!txID || !rawDataHex || typeof signed !== 'object' || signed === null) {
+      send(res, 400, { error: 'invalid_transaction' });
+      return;
+    }
+    try {
+      send(res, 200, await service.broadcast(signed, { txID, raw_data_hex: rawDataHex }));
+    } catch (error) {
+      sendTronError(res, error);
+    }
+    return;
+  }
+
+  send(res, 404, { error: 'not_found' });
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   const chain = first(req.query?.['chain']);
   const route = first(req.query?.['route']);
@@ -656,5 +760,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   if (chain === 'evm') return evmHandler(route, req, res);
   if (chain === 'sol') return solHandler(route, req, res);
   if (chain === 'btc') return btcHandler(route, req, res);
+  if (chain === 'tron') return tronHandler(route, req, res);
   return xrpHandler(route, req, res);
 }

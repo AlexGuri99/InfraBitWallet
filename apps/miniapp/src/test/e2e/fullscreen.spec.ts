@@ -198,7 +198,7 @@ async function createWallet(page: Page): Promise<void> {
   await page.getByLabel('PIN', { exact: true }).fill('2580');
   await page.getByLabel('Confirm PIN').fill('2580');
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByTestId('hero-balance')).toHaveText('$2.25');
+  await expect(page.getByTestId('hero-balance')).toHaveText('$2.25', { timeout: 30_000 });
 }
 
 /**

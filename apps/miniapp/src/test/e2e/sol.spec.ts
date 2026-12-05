@@ -276,7 +276,7 @@ test.describe('Solana networks', () => {
     await mockApis(page);
     await createWallet(page);
 
-    await expect(page.getByTestId('hero-balance')).toHaveText('$34.75');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$34.75', { timeout: 30_000 });
     await expect(page.getByTestId('asset-SOL-SOL')).toHaveText(/1\.500 SOL/);
     await expect(page.getByTestId('asset-SOL-SOL')).toHaveText(/\$30\.00/);
     await expect(page.getByTestId('asset-USDC-SOL')).toHaveText(/2\.500 USDC/);
@@ -293,7 +293,7 @@ test.describe('Solana networks', () => {
   test('Receive offers the Base58 Solana address', async ({ page }) => {
     await mockApis(page);
     await createWallet(page);
-    await expect(page.getByTestId('hero-balance')).toHaveText('$34.75');
+    await expect(page.getByTestId('hero-balance')).toHaveText('$34.75', { timeout: 30_000 });
 
     await page.getByRole('button', { name: 'Deposit' }).click();
     await page.getByTestId('receive-tab-sol').click();

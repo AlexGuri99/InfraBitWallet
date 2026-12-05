@@ -1325,3 +1325,26 @@ as in PR 5.
   tints (no uppercase transform); see DESIGN.md §6.2.
 - **About & legal.** Settings exposes About / Terms of Use / Privacy Policy as three rows matching
   the Security card, with an About sheet (version, non-custodial summary, supported networks).
+
+## Decision: TRON backend (vault signing + TronGrid API) — UI not yet enabled (2026-12-05)
+
+**Status:** Accepted (partial delivery)
+
+- **Dependency.** `tronweb@^6.5.2` (MIT) is installed in `packages/crypto-vault` and
+  `services/api`, as explicitly approved. It is used only for TRON signing (vault) and
+  transaction building/broadcast (API); no hand-rolled protobuf or key handling.
+- **Vault.** `VaultSession.signTronTransaction(accountIndex, { txID, raw_data_hex })` signs with the
+  existing `m/44'/195'/0'/0/0` key via `tronweb`'s own `signTransaction`, returns the 65-byte
+  `r||s||v` signature (v = 27/28), validates the transaction shape, refuses on a locked vault or a
+  ton-native-only wallet, and zero-fills the private key. Covered by tests that recover the
+  signature to the derived public key for both TRX and TRC-20 payloads.
+- **API.** `services/api/src/tron` adds `loadTronConfig` (`TRON_RPC_URL` default
+  `https://api.trongrid.io`, https-only fail-closed, `TRONGRID_API_KEY` sent only as
+  `TRON-PRO-API-KEY`) and `TronService` (portfolio, activity, assets, estimate, broadcast) plus
+  `tronweb`-built unsigned transactions. The unified router serves `/api/chain/tron/{portfolio,
+activity,assets,estimate,broadcast}` behind the same guard/rate-limit/kill switch, with strict
+  server-side validation of address, txID, raw_data_hex and the 65-byte signature.
+- **Not enabled in the Mini App yet.** The 10th network, Send/Receive/Deposit and Trade wiring for
+  TRX/USDT require the client `TronApi`, shell portfolio plumbing, a TRON send screen and asset-view
+  badge rules; that work is follow-up. The cross-chain registry and address validation for TRON are
+  already in place, and the `--net-tron` pill tint is defined but unused until the network is live.
