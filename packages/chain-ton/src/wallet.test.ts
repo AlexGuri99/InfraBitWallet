@@ -11,6 +11,7 @@ import { Buffer as NodeBuffer } from 'buffer';
 import {
   v5r1WalletAddress,
   addressRequiresBounce,
+  isRawTonAddress,
   toTestnetDisplayAddress,
   maxTonAmountRaw,
   buildTonTransfer,
@@ -52,6 +53,21 @@ describe('bounce rules and Max buffer', () => {
     expect(addressRequiresBounce('kQ' + VAULT_TESTNET_ADDRESS.slice(2))).toBe(true);
     expect(addressRequiresBounce('UQ' + VAULT_TESTNET_ADDRESS.slice(2))).toBe(false);
     expect(addressRequiresBounce('EQ' + VAULT_TESTNET_ADDRESS.slice(2))).toBe(true);
+  });
+
+  it('makes a raw address bounceable only when the recipient is active', () => {
+    const raw = Address.parse(VAULT_TESTNET_ADDRESS).toRawString();
+    expect(isRawTonAddress(raw)).toBe(true);
+    expect(isRawTonAddress(VAULT_TESTNET_ADDRESS)).toBe(false);
+    // Active account: a bounce is a real refund path, so bounce is safe.
+    expect(addressRequiresBounce(raw, true)).toBe(true);
+    // Uninitialised / non-existent: bouncing would reject the payment, so never bounce.
+    expect(addressRequiresBounce(raw, false)).toBe(false);
+    // No status available: the safe default is non-bounceable.
+    expect(addressRequiresBounce(raw)).toBe(false);
+    // User-friendly addresses keep their explicit flag regardless of status.
+    expect(addressRequiresBounce('EQ' + VAULT_TESTNET_ADDRESS.slice(2), false)).toBe(true);
+    expect(addressRequiresBounce('UQ' + VAULT_TESTNET_ADDRESS.slice(2), true)).toBe(false);
   });
 
   it('renders raw addresses as testnet user-friendly forms for review', () => {

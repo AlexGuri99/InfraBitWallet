@@ -10,13 +10,19 @@ import type { ChainActivityItem } from '@onezerowallet/core';
 /** Give up (and mark the row failed) after five minutes without a matching activity item. */
 export const PENDING_TTL_MS = 5 * 60_000;
 
-/** Bounded poll budget while a pending row is open. */
-export const PENDING_MAX_POLLS = 20;
+/**
+ * Refresh ladder while a pending row is open: quick first checks, then a long tail. After the
+ * last rung the 5-minute TTL takes over, so a slow confirmation is still caught.
+ */
+export const PENDING_POLL_LADDER_MS = [5_000, 15_000, 45_000, 120_000] as const;
 
-/** 4s → 8s → 12s, then a steady 12s. */
+/** Number of scheduled refreshes (one per ladder rung). */
+export const PENDING_MAX_POLLS = PENDING_POLL_LADDER_MS.length;
+
+/** Delay before refresh `polls + 1` (the last rung repeats if polled again). */
 export function pendingPollDelay(polls: number): number {
-  if (polls <= 0) return 4_000;
-  return polls < 4 ? 8_000 : 12_000;
+  const index = Math.max(0, Math.min(polls, PENDING_POLL_LADDER_MS.length - 1));
+  return PENDING_POLL_LADDER_MS[index] ?? 120_000;
 }
 
 /** Timestamps within this window are considered the same submission. */

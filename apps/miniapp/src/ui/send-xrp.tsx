@@ -81,7 +81,13 @@ export function XrpSendScreen({
   signingDisabled?: boolean | undefined;
   prefill?: XrpSendPrefill | undefined;
   onBack: () => void;
-  onSubmitted?: ((txHash: string) => void) | undefined;
+  /** Receives the broadcast hash plus the reviewed transfer details for the pending row. */
+  onSubmitted?:
+    | ((
+        txHash: string,
+        details: { symbol: string; decimals: number; amountRaw: string; recipient: string },
+      ) => void)
+    | undefined;
 }) {
   const toast = useToast();
   const address = info.xrp?.address;
@@ -202,7 +208,12 @@ export function XrpSendScreen({
       const result = await api.broadcast(review.payload);
       setSent({ txHash: result.txHash, explorerUrl: result.explorerUrl });
       setStep('sent');
-      onSubmitted?.(result.txHash);
+      onSubmitted?.(result.txHash, {
+        symbol: 'XRP',
+        decimals: 6,
+        amountRaw: review.amountRaw.toString(),
+        recipient: review.recipient,
+      });
       toast.show('Transaction submitted');
     } catch (caught) {
       setError(errorText(caught));

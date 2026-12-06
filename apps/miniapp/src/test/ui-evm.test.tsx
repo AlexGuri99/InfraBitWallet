@@ -284,6 +284,7 @@ describe('EVM Send', () => {
       estimateFee: () => Promise.resolve(fee),
       broadcast,
     };
+    const onSubmitted = vi.fn();
     renderWithProviders(
       <EvmSendScreen
         manager={manager}
@@ -291,6 +292,7 @@ describe('EVM Send', () => {
         assets={[ethAsset()]}
         api={api}
         onBack={() => {}}
+        onSubmitted={onSubmitted}
       />,
     );
 
@@ -308,6 +310,52 @@ describe('EVM Send', () => {
     const [network, raw] = broadcast.mock.calls[0] as unknown as [string, string];
     expect(network).toBe('ethereum');
     expect(raw.startsWith('0x02')).toBe(true);
+    // The shell builds the optimistic pending row from these details.
+    expect(onSubmitted).toHaveBeenCalledWith(`0x${'ab'.repeat(32)}`, 'ethereum', {
+      symbol: 'ETH',
+      decimals: 18,
+      amountRaw: '250000000000000000',
+      recipient: RECIPIENT,
+    });
+  });
+
+  it('Max subtracts the estimated gas fee so the amount passes validation', async () => {
+    const user = userEvent.setup();
+    const manager = await unlockedManager();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info?.evm) throw new Error('missing EVM account');
+    const fee: EvmFeeEstimate = {
+      network: 'ethereum',
+      chainId: 1,
+      nonce: 4,
+      gasLimit: '21000',
+      maxFeePerGas: '3000000000',
+      maxPriorityFeePerGas: '1000000000',
+      estimatedFeeRaw: '63000000000000',
+      nativeSymbol: 'ETH',
+      usdValue: 0.126,
+    };
+    const estimateFee = vi.fn(() => Promise.resolve(fee));
+    renderWithProviders(
+      <EvmSendScreen
+        manager={manager}
+        info={info}
+        assets={[ethAsset()]}
+        api={{
+          getPortfolio: () => Promise.reject(new Error('not used')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee,
+          broadcast: () => Promise.reject(new Error('not used')),
+        }}
+        onBack={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Max' }));
+    await waitFor(() => {
+      // 1 ETH - 0.000063 ETH fee
+      expect(screen.getByTestId<HTMLInputElement>('evm-send-amount').value).toBe('0.999937');
+    });
+    expect(estimateFee).toHaveBeenCalledTimes(1);
   });
 
   it('rejects an invalid recipient without calling the estimator', async () => {

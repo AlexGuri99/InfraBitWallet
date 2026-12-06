@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import {
   addressRequiresBounce,
+  isRawTonAddress,
   buildJettonTransfer,
   buildTonTransfer,
   formatDecimal,
@@ -230,6 +231,18 @@ export function SendScreen({
         setError('Could not read the wallet seqno. Retry before sending.');
         return;
       }
+      // A raw `0:…` address carries no bounce flag. Resolve the RECIPIENT: bouncing to an
+      // account that does not exist returns the message (the payment fails silently), so only an
+      // active recipient is treated as bounceable.
+      let recipientActive: boolean | undefined;
+      if (isRawTonAddress(destination)) {
+        try {
+          const recipient = await api.getWalletState(destination, network);
+          recipientActive = recipient.status === 'active';
+        } catch {
+          recipientActive = undefined;
+        }
+      }
       const rawAmount = amountFor(asset, amount.trim());
       if (rawAmount === null) return;
       const sign = (digest: Uint8Array): Promise<Uint8Array> => {
@@ -246,7 +259,7 @@ export function SendScreen({
               seqno: state.seqno,
               destination,
               amountRaw: rawAmount,
-              bounce: addressRequiresBounce(destination),
+              bounce: addressRequiresBounce(destination, recipientActive),
               ...(comment.trim() === '' ? {} : { comment: comment.trim() }),
               deploy: state.status === 'uninit',
               // The Amount field always reflects the exact value broadcast: Max fills

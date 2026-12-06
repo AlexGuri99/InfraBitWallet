@@ -76,7 +76,13 @@ export function SolSendScreen({
   signingDisabled?: boolean | undefined;
   prefill?: SolSendPrefill | undefined;
   onBack: () => void;
-  onSubmitted?: ((signature: string) => void) | undefined;
+  /** Receives the broadcast signature plus the reviewed transfer details. */
+  onSubmitted?:
+    | ((
+        signature: string,
+        details: { symbol: string; decimals: number; amountRaw: string; recipient: string },
+      ) => void)
+    | undefined;
 }) {
   const toast = useToast();
   const address = info.sol?.address;
@@ -206,7 +212,12 @@ export function SolSendScreen({
       const result = await api.broadcast(review.payload);
       setSent({ signature: result.signature, explorerUrl: result.explorerUrl });
       setStep('sent');
-      onSubmitted?.(result.signature);
+      onSubmitted?.(result.signature, {
+        symbol: review.asset.symbol,
+        decimals: review.asset.decimals,
+        amountRaw: review.amountRaw.toString(),
+        recipient: review.recipient,
+      });
       toast.show('Transaction submitted');
     } catch (caught) {
       setError(errorText(caught));

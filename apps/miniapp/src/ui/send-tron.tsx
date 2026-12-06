@@ -39,6 +39,8 @@ interface ReviewState {
   amountRaw: string;
   recipient: string;
   feeLimitSun: string;
+  feeEstimateSun: string;
+  feeKind: 'bandwidth' | 'energy';
   transaction: { txID: string; raw_data_hex: string; [key: string]: unknown };
 }
 
@@ -133,6 +135,8 @@ export function TronSendScreen({
         amountRaw: raw.toString(),
         recipient: recipient.trim(),
         feeLimitSun: estimate.feeLimitSun,
+        feeEstimateSun: estimate.feeEstimateSun,
+        feeKind: estimate.feeKind,
         transaction: estimate.transaction,
       });
       setStep('review');
@@ -235,11 +239,14 @@ export function TronSendScreen({
               <span className="text-ink">TRON</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-ink-2">Fee</span>
+              <span className="text-ink-2">
+                Fee ({review.feeKind === 'energy' ? 'energy' : 'bandwidth'})
+              </span>
               <span className="text-ink">
-                {review.feeLimitSun === '0'
-                  ? 'Paid in bandwidth/energy'
-                  : `up to ${formatUnits(BigInt(review.feeLimitSun), 6)} TRX`}
+                ~{formatUnits(BigInt(review.feeEstimateSun), 6)} TRX
+                {review.feeLimitSun !== '0'
+                  ? ` (max ${formatUnits(BigInt(review.feeLimitSun), 6)} TRX)`
+                  : ''}
               </span>
             </div>
             <div className="flex items-center justify-between">

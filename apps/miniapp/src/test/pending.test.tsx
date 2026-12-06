@@ -4,7 +4,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ChainActivityItem } from '@onezerowallet/core';
-import { PENDING_MAX_POLLS, PENDING_TTL_MS, matchesPending, pendingPollDelay } from '../ui/pending';
+import {
+  PENDING_MAX_POLLS,
+  PENDING_POLL_LADDER_MS,
+  PENDING_TTL_MS,
+  matchesPending,
+  pendingPollDelay,
+} from '../ui/pending';
 import { usePendingPoll } from '../ui/usePendingPoll';
 
 function item(overrides: Partial<ChainActivityItem> = {}): ChainActivityItem {
@@ -35,14 +41,15 @@ afterEach(() => {
 });
 
 describe('pendingPollDelay', () => {
-  it('backs off 4s → 8s → 12s and then stays at 12s', () => {
-    expect([0, 1, 2, 3, 4, 10, 19].map(pendingPollDelay)).toEqual([
-      4000, 8000, 8000, 8000, 12000, 12000, 12000,
+  it('follows the [5s, 15s, 45s, 120s] ladder and then holds the last rung', () => {
+    expect([0, 1, 2, 3, 4, 10].map(pendingPollDelay)).toEqual([
+      5_000, 15_000, 45_000, 120_000, 120_000, 120_000,
     ]);
+    expect(PENDING_POLL_LADDER_MS).toEqual([5_000, 15_000, 45_000, 120_000]);
   });
 
   it('keeps the policy bounded', () => {
-    expect(PENDING_MAX_POLLS).toBe(20);
+    expect(PENDING_MAX_POLLS).toBe(4);
     expect(PENDING_TTL_MS).toBe(5 * 60_000);
   });
 });
@@ -95,20 +102,25 @@ describe('usePendingPoll', () => {
     );
 
     act(() => {
-      vi.advanceTimersByTime(4_000);
+      vi.advanceTimersByTime(5_000);
     });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenLastCalledWith('ton');
 
     act(() => {
-      vi.advanceTimersByTime(8_000);
+      vi.advanceTimersByTime(15_000);
     });
     expect(refresh).toHaveBeenCalledTimes(2);
 
     act(() => {
-      vi.advanceTimersByTime(12_000);
+      vi.advanceTimersByTime(45_000);
     });
     expect(refresh).toHaveBeenCalledTimes(3);
+
+    act(() => {
+      vi.advanceTimersByTime(120_000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(4);
 
     // Resolving the row stops the poller immediately.
     rerender({ value: item({ status: 'ok' }) });
@@ -129,5 +141,20 @@ describe('usePendingPoll', () => {
       vi.advanceTimersByTime(10 * 60_000);
     });
     expect(refresh).toHaveBeenCalledTimes(PENDING_MAX_POLLS);
+    expect(PENDING_MAX_POLLS).toBe(4);
+  });
+});
+
+describe('usePendingPoll chain routing', () => {
+  it('polls only the chain that owns the pending row', () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn(() => Promise.resolve());
+    renderHook(() => {
+      usePendingPoll(item({ status: 'pending', chainId: 'evm' }), refresh);
+    });
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(refresh).toHaveBeenCalledWith('evm');
   });
 });

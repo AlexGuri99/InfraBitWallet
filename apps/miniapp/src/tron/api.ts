@@ -59,6 +59,9 @@ export interface TronUnsignedTransaction {
 export interface TronEstimateApi {
   transaction: TronUnsignedTransaction;
   feeLimitSun: string;
+  /** Estimated burn in sun (bandwidth for TRX, energy + bandwidth for USDT). */
+  feeEstimateSun: string;
+  feeKind: 'bandwidth' | 'energy';
   network: 'mainnet' | 'nile';
 }
 

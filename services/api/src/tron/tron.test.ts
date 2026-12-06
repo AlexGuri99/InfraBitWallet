@@ -272,3 +272,83 @@ describe('TRON estimate and broadcast', () => {
     expect(result.txId).toBe('f'.repeat(64));
   });
 });
+
+describe('TRON fee estimation', () => {
+  function feeService(fetchImpl: typeof fetch): TronService {
+    return new TronService({
+      config: (loadTronConfig({}) as { ok: true; config: never }).config,
+      fetchImpl,
+      tronWeb: {
+        address: { toHex: () => '41' + '00'.repeat(20) },
+        transactionBuilder: {
+          sendTrx: () => Promise.resolve({ txID: 'c'.repeat(64), raw_data_hex: '0a01' }),
+          triggerSmartContract: () =>
+            Promise.resolve({ transaction: { txID: 'd'.repeat(64), raw_data_hex: '0a02' } }),
+        },
+        trx: {},
+      } as unknown as TronWeb,
+    });
+  }
+
+  it('charges a bandwidth burn for TRX once free bandwidth is exhausted', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(json({ freeNetLimit: 600, freeNetUsed: 590, NetLimit: 0, NetUsed: 0 })),
+    );
+    const fee = await feeService(fetchImpl).estimateFeeSun({
+      address: ADDRESS,
+      to: TO,
+      assetId: 'native',
+      amountRaw: '1000000',
+    });
+    expect(fee.feeKind).toBe('bandwidth');
+    // 300 bytes * 1,000 sun = 0.3 TRX
+    expect(fee.feeEstimateSun).toBe('300000');
+    expect(fee.feeLimitSun).toBe('0');
+  });
+
+  it('returns zero when free bandwidth covers the transfer', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json({ freeNetLimit: 600, freeNetUsed: 10 })));
+    const fee = await feeService(fetchImpl).estimateFeeSun({
+      address: ADDRESS,
+      to: TO,
+      assetId: 'native',
+      amountRaw: '1000000',
+    });
+    expect(fee.feeEstimateSun).toBe('0');
+  });
+
+  it('estimates USDT energy from a constant call and the chain energy price', async () => {
+    const fetchImpl = vi.fn((input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith('/wallet/getchainparameters')) {
+        return Promise.resolve(json({ chainParameter: [{ key: 'getEnergyFee', value: 210 }] }));
+      }
+      if (url.endsWith('/wallet/triggerconstantcontract')) {
+        return Promise.resolve(json({ result: { result: true }, energy_used: 64285 }));
+      }
+      return Promise.resolve(json({}));
+    });
+    const fee = await feeService(fetchImpl).estimateFeeSun({
+      address: ADDRESS,
+      to: TO,
+      assetId: TRON_USDT_CONTRACT,
+      amountRaw: '2500000',
+    });
+    expect(fee.feeKind).toBe('energy');
+    // 64,285 energy * 210 sun + 300 bytes * 1,000 sun
+    expect(fee.feeEstimateSun).toBe(String(64_285 * 210 + 300 * 1_000));
+    expect(fee.feeLimitSun).toBe('30000000');
+  });
+
+  it('never blocks a transfer when the estimator is unavailable', async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json({}, 500)));
+    const fee = await feeService(fetchImpl).estimateFeeSun({
+      address: ADDRESS,
+      to: TO,
+      assetId: TRON_USDT_CONTRACT,
+      amountRaw: '1000000',
+    });
+    expect(fee.feeEstimateSun).toBe('0');
+    expect(fee.feeLimitSun).toBe('30000000');
+  });
+});

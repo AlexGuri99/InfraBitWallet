@@ -109,6 +109,8 @@ describe('TRON send', () => {
       Promise.resolve({
         transaction: { txID: TXID, raw_data_hex: '0a01' },
         feeLimitSun: '0',
+        feeEstimateSun: '150000',
+        feeKind: 'energy' as const,
         network: 'mainnet' as const,
       }),
     );
@@ -136,6 +138,8 @@ describe('TRON send', () => {
     await user.click(screen.getByRole('button', { name: 'Review transfer' }));
 
     expect(await screen.findByRole('heading', { name: 'Review' })).toBeInTheDocument();
+    // The review shows the estimated burn, not a blanket 30 TRX cap.
+    expect(screen.getByText(/~0\.15 TRX/)).toBeInTheDocument();
     expect(estimate).toHaveBeenCalledWith(
       expect.objectContaining({
         address: info.tron.address,

@@ -83,7 +83,14 @@ export function EvmSendScreen({
   signingDisabled?: boolean | undefined;
   prefill?: EvmSendPrefill | undefined;
   onBack: () => void;
-  onSubmitted?: ((txHash: string, network: EvmNetworkId) => void) | undefined;
+  /** Receives the broadcast hash plus the reviewed transfer details for the pending row. */
+  onSubmitted?:
+    | ((
+        txHash: string,
+        network: EvmNetworkId,
+        details: { symbol: string; decimals: number; amountRaw: string; recipient: string },
+      ) => void)
+    | undefined;
 }) {
   const toast = useToast();
   const address = info.evm?.address;
@@ -140,8 +147,32 @@ export function EvmSendScreen({
     return null;
   };
 
-  const maxAmount = (): void => {
-    if (asset) setAmount(asset.balance);
+  /**
+   * Max for a native asset reserves the estimated gas fee, so the filled amount passes Review
+   * validation immediately instead of failing there. Token sends keep the full token balance.
+   */
+  const maxAmount = async (): Promise<void> => {
+    if (!asset || !network) return;
+    if (asset.standard !== 'native') {
+      setAmount(asset.balance);
+      return;
+    }
+    try {
+      const balance = BigInt(asset.balanceRaw);
+      const fee = await api.estimateFee({
+        network: asset.network,
+        from: address,
+        to: address,
+        assetId: asset.assetId,
+        amountRaw: balance.toString(),
+      });
+      const max = balance - BigInt(fee.estimatedFeeRaw);
+      if (max > 0n) setAmount(formatUnits(max, asset.decimals));
+    } catch {
+      // Estimation unavailable: fall back to the full balance; Review still rejects a fee-short
+      // amount rather than signing it.
+      setAmount(asset.balance);
+    }
   };
 
   const buildReview = async (): Promise<void> => {
@@ -232,7 +263,12 @@ export function EvmSendScreen({
       const result = await api.broadcast(review.asset.network, review.rawTransaction);
       setSent({ txHash: result.txHash, explorerUrl: result.explorerUrl, asset: review.asset });
       setStep('sent');
-      onSubmitted?.(result.txHash, review.asset.network);
+      onSubmitted?.(result.txHash, review.asset.network, {
+        symbol: review.asset.symbol,
+        decimals: review.asset.decimals,
+        amountRaw: review.amountRaw.toString(),
+        recipient: review.recipient,
+      });
       toast.show('Transaction submitted');
     } catch (caught) {
       setError(errorText(caught));
@@ -428,7 +464,9 @@ export function EvmSendScreen({
             </label>
             <button
               type="button"
-              onClick={maxAmount}
+              onClick={() => {
+                void maxAmount();
+              }}
               className="pressable rounded-full bg-surface-secondary px-2.5 py-1 text-[11.5px] font-bold text-accent-link focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent-link)]"
             >
               Max

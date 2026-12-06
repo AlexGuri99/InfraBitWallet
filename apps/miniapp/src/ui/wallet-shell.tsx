@@ -6,7 +6,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VaultManager } from '@onezerowallet/crypto-vault';
-import type { ChainActivityItem } from '@onezerowallet/core';
+import type { ChainActivityItem, ChainId } from '@onezerowallet/core';
+import { formatUnits } from '@onezerowallet/chain-evm';
 import {
   filterActivity,
   formatDecimal,
@@ -277,8 +278,10 @@ function WalletShellContent({
    * keeps the current data on screen instead of flashing the loading state.
    */
   const refresh = useCallback(
-    async (only?: 'ton' | 'tron', origin: 'manual' | 'poll' = 'manual'): Promise<void> => {
+    async (only?: ChainId, origin: 'manual' | 'poll' = 'manual'): Promise<void> => {
       if (!tonAddress) return;
+      // A pending-row poll touches ONLY the chain the item lives on.
+      const want = (chain: ChainId): boolean => only === undefined || only === chain;
       // Background polls use their own controller so they can never cancel a manual refresh.
       const controller = new AbortController();
       if (origin === 'manual') {
@@ -288,33 +291,34 @@ function WalletShellContent({
         pollAbortRef.current?.abort();
         pollAbortRef.current = controller;
       }
-      if (only === undefined) {
-        setPortfolio({ state: 'loading' });
-        setActivity({ state: 'loading' });
+      if (want('ton')) {
+        if (only === undefined) {
+          setPortfolio({ state: 'loading' });
+          setActivity({ state: 'loading' });
+        }
+        const [portfolioResult, activityResult] = await Promise.allSettled([
+          api.getPortfolio(tonAddress, network, controller.signal),
+          api.getActivity(tonAddress, network, 20, controller.signal),
+        ]);
+        if (isAborted(controller.signal)) return;
+        setPortfolio(
+          portfolioResult.status === 'fulfilled'
+            ? { state: 'ready', value: portfolioResult.value }
+            : { state: 'error' },
+        );
+        setActivity(
+          activityResult.status === 'fulfilled'
+            ? {
+                state: 'ready',
+                value: filterActivity(activityResult.value).map(toChainActivityItem),
+              }
+            : { state: 'error' },
+        );
       }
-      const [portfolioResult, activityResult] = await Promise.allSettled([
-        api.getPortfolio(tonAddress, network, controller.signal),
-        api.getActivity(tonAddress, network, 20, controller.signal),
-      ]);
-      if (isAborted(controller.signal)) return;
-      setPortfolio(
-        portfolioResult.status === 'fulfilled'
-          ? { state: 'ready', value: portfolioResult.value }
-          : { state: 'error' },
-      );
-      setActivity(
-        activityResult.status === 'fulfilled'
-          ? {
-              state: 'ready',
-              value: filterActivity(activityResult.value).map(toChainActivityItem),
-            }
-          : { state: 'error' },
-      );
 
-      if (only === 'ton') return;
-
-      if (only === undefined && evmEnabled && evmAddress) {
-        setEvmPortfolio({ state: 'loading' });
+      if (want('evm') && evmEnabled && evmAddress) {
+        // A single-chain poll keeps the current data (and the screen) mounted.
+        if (only === undefined) setEvmPortfolio({ state: 'loading' });
         const [evmPortfolioResult, evmActivityResult] = await Promise.allSettled([
           evmApi.getPortfolio(evmAddress, { signal: controller.signal }),
           evmApi.getActivity(evmAddress, 20, controller.signal),
@@ -331,8 +335,9 @@ function WalletShellContent({
         setEvmActivity([]);
       }
 
-      if (only === undefined && solEnabled && solAddress) {
-        setSolPortfolio({ state: 'loading' });
+      if (want('sol') && solEnabled && solAddress) {
+        // A single-chain poll keeps the current data (and the screen) mounted.
+        if (only === undefined) setSolPortfolio({ state: 'loading' });
         const [solPortfolioResult, solActivityResult] = await Promise.allSettled([
           solApi.getPortfolio(solAddress, controller.signal),
           solApi.getActivity(solAddress, 20, controller.signal),
@@ -348,8 +353,9 @@ function WalletShellContent({
         setSolPortfolio(null);
         setSolActivity([]);
       }
-      if (only === undefined && btcEnabled && btcAddress) {
-        setBtcPortfolio({ state: 'loading' });
+      if (want('btc') && btcEnabled && btcAddress) {
+        // A single-chain poll keeps the current data (and the screen) mounted.
+        if (only === undefined) setBtcPortfolio({ state: 'loading' });
         const [portfolioResult, activityResult] = await Promise.allSettled([
           btcApi.getPortfolio(btcAddress, controller.signal),
           btcApi.getActivity(btcAddress, 20, controller.signal),
@@ -366,8 +372,9 @@ function WalletShellContent({
         setBtcActivity([]);
       }
 
-      if (only === undefined && xrpEnabled && xrpAddress) {
-        setXrpPortfolio({ state: 'loading' });
+      if (want('xrp') && xrpEnabled && xrpAddress) {
+        // A single-chain poll keeps the current data (and the screen) mounted.
+        if (only === undefined) setXrpPortfolio({ state: 'loading' });
         const [portfolioResult, activityResult] = await Promise.allSettled([
           xrpApi.getPortfolio(xrpAddress, controller.signal),
           xrpApi.getActivity(xrpAddress, 20, controller.signal),
@@ -383,7 +390,7 @@ function WalletShellContent({
         setXrpPortfolio(null);
         setXrpActivity([]);
       }
-      if (tronEnabled && tronAddress) {
+      if (want('tron') && tronEnabled && tronAddress) {
         const [portfolioResult, activityResult] = await Promise.allSettled([
           tronApi.getPortfolio(tronAddress, controller.signal),
           tronApi.getActivity(tronAddress, 20, controller.signal),
@@ -453,16 +460,24 @@ function WalletShellContent({
   // timestamp + asset/direction for providers that report a different hash shape.
   useEffect(() => {
     if (!pending) return;
-    const source =
-      pending.chainId === 'tron'
-        ? tronActivity
-        : activity.state === 'ready'
+    const source: ChainActivityItem[] | null =
+      pending.chainId === 'ton'
+        ? activity.state === 'ready'
           ? activity.value
-          : null;
+          : null
+        : pending.chainId === 'tron'
+          ? tronActivity
+          : pending.chainId === 'evm'
+            ? evmActivity
+            : pending.chainId === 'sol'
+              ? solActivity
+              : pending.chainId === 'btc'
+                ? btcActivity
+                : xrpActivity;
     if (source === null) return;
     const confirmed = source.some((item) => matchesPending(pending, item));
     if (confirmed) setPending(null);
-  }, [activity, tronActivity, pending]);
+  }, [activity, tronActivity, evmActivity, solActivity, btcActivity, xrpActivity, pending]);
 
   // Generous fallback: after PENDING_TTL_MS with no match, surface it as failed instead of
   // spinning forever.
@@ -484,9 +499,12 @@ function WalletShellContent({
     };
   }, [pending]);
 
-  // Bounded backoff poll (4s → 8s → 12s, max 20 ticks) that touches ONLY the pending chain and
-  // never aborts a manual refresh.
-  const refreshPending = useCallback((only?: 'ton') => refresh(only ?? 'ton', 'poll'), [refresh]);
+  // [5s, 15s, 45s, 120s] ladder that touches ONLY the pending chain and never aborts a manual
+  // refresh.
+  const refreshPending = useCallback(
+    (only?: ChainId) => refresh(only ?? pending?.chainId ?? 'ton', 'poll'),
+    [refresh, pending],
+  );
   usePendingPoll(pending, refreshPending);
 
   const portfolioReady = portfolio.state === 'ready' ? portfolio.value : null;
@@ -642,6 +660,34 @@ function WalletShellContent({
     setPending(item);
   };
 
+  /** EVM / Solana / Bitcoin / XRP submission: keep an optimistic row until the chain reports it. */
+  const handleChainSubmitted = (
+    chainId: ChainActivityItem['chainId'],
+    hash: string,
+    details: { symbol: string; decimals: number; amountRaw: string; recipient: string },
+  ): void => {
+    pendingAtRef.current = Date.now();
+    setPending({
+      id: `pending-${chainId}-${hash.slice(0, 12)}`,
+      chainId,
+      direction: 'out',
+      standard: details.symbol.toUpperCase() === 'USDT' ? 'token' : 'native',
+      symbol: details.symbol,
+      decimals: details.decimals,
+      amountRaw: details.amountRaw,
+      amount: formatUnits(BigInt(details.amountRaw), details.decimals),
+      counterparty: details.recipient,
+      timestamp: Math.floor(Date.now() / 1000),
+      feeRaw: '0',
+      fee: '0',
+      status: 'pending',
+      hash,
+      comment: null,
+      isScam: false,
+      isBounce: false,
+    });
+  };
+
   const findAssetForItem = (item: ChainActivityItem): AssetView | undefined => {
     if (item.chainId === 'btc' || item.chainId === 'xrp') {
       return assets.find((asset) => asset.chain === item.chainId);
@@ -717,8 +763,9 @@ function WalletShellContent({
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
-        onSubmitted={() => {
-          void refresh();
+        onSubmitted={(txHash, network, details) => {
+          handleChainSubmitted('evm', txHash, details);
+          void refresh('evm');
         }}
       />
     );
@@ -735,8 +782,9 @@ function WalletShellContent({
         onBack={() => {
           setRoute({ kind: 'root' });
         }}
-        onSubmitted={() => {
-          void refresh();
+        onSubmitted={(signature, details) => {
+          handleChainSubmitted('sol', signature, details);
+          void refresh('sol');
         }}
       />
     );
@@ -754,6 +802,10 @@ function WalletShellContent({
           setRoute({ kind: 'root' });
           void refresh();
         }}
+        onSubmitted={(txid, details) => {
+          handleChainSubmitted('btc', txid, details);
+          void refresh('btc');
+        }}
       />
     );
   }
@@ -769,6 +821,10 @@ function WalletShellContent({
         onBack={() => {
           setRoute({ kind: 'root' });
           void refresh();
+        }}
+        onSubmitted={(txHash, details) => {
+          handleChainSubmitted('xrp', txHash, details);
+          void refresh('xrp');
         }}
       />
     );

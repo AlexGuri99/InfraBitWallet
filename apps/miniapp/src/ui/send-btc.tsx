@@ -68,7 +68,13 @@ export function BtcSendScreen({
   signingDisabled?: boolean | undefined;
   prefill?: BtcSendPrefill | undefined;
   onBack: () => void;
-  onSubmitted?: ((txid: string) => void) | undefined;
+  /** Receives the broadcast txid plus the reviewed transfer details for the pending row. */
+  onSubmitted?:
+    | ((
+        txid: string,
+        details: { symbol: string; decimals: number; amountRaw: string; recipient: string },
+      ) => void)
+    | undefined;
 }) {
   const toast = useToast();
   const address = info.btc?.address;
@@ -181,7 +187,12 @@ export function BtcSendScreen({
       const result = await api.broadcast(review.payload);
       setSent({ txid: result.txid, explorerUrl: result.explorerUrl });
       setStep('sent');
-      onSubmitted?.(result.txid);
+      onSubmitted?.(result.txid, {
+        symbol: 'BTC',
+        decimals: 8,
+        amountRaw: review.amountRaw.toString(),
+        recipient: review.recipient,
+      });
       toast.show('Transaction submitted');
     } catch (caught) {
       setError(errorText(caught));

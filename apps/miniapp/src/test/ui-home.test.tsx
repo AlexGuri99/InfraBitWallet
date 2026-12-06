@@ -523,10 +523,10 @@ describe('Wallet home: live TON data', () => {
     const xrpCalls = xrpGetPortfolio.mock.calls.length;
     const tonCalls = tonPortfolio.mock.calls.length;
 
-    // First backoff tick (4s): only the TON portfolio is refreshed; every other chain is untouched.
+    // First ladder rung (5s): only the TON portfolio is refreshed; other chains are untouched.
     await act(async () => {
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, 4_500);
+        setTimeout(resolve, 5_600);
       });
     });
     expect(tonPortfolio.mock.calls.length).toBeGreaterThan(tonCalls);

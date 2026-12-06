@@ -117,12 +117,26 @@ export function tonDisplayAddressForNetwork(
 }
 
 /** True when the user-friendly prefix requires bounces (EQ/kQ) — false for UQ/0Q. */
-export function addressRequiresBounce(address: string): boolean {
+/**
+ * Whether a transfer should be bounceable.
+ *
+ * The flag is explicit in a user-friendly address: `UQ`/`0Q` are non-bounceable, `EQ`/`kQ`
+ * bounceable. A RAW `0:…` address carries no flag, and bouncing to an account that does not exist
+ * yet would return the message (the payment silently fails and the fee is lost), so a raw address
+ * is bounceable only when the caller has resolved the recipient as ACTIVE on-chain. Without that
+ * information (`recipientActive` undefined) the safe default is non-bounceable.
+ */
+export function addressRequiresBounce(address: string, recipientActive?: boolean): boolean {
   if (/^UQ/.test(address)) return false; // mainnet non-bounceable
   if (/^EQ/.test(address)) return true; // mainnet bounceable
   if (/^kQ/.test(address)) return true; // testnet bounceable
   if (/^0Q/.test(address)) return false; // testnet non-bounceable
-  return true;
+  return recipientActive === true;
+}
+
+/** True when the address is raw (`workchain:hex`) and therefore carries no bounce flag. */
+export function isRawTonAddress(address: string): boolean {
+  return /^-?\d+:[0-9a-fA-F]{64}$/.test(address.trim());
 }
 
 /** Max TON amount leaving a safe gas reserve (BigInt math). */

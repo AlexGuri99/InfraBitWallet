@@ -1361,3 +1361,27 @@ activity,assets,estimate,broadcast}` behind the same guard/rate-limit/kill switc
 - Cross-chain Trade offers `TRX` and `USDT · tron` as source and destination.
 - Known gap: TRON activity `direction` is inferred from the owner field TronGrid returns (the
   endpoint lists transactions signed by the address), so inbound-only transfers are not shown yet.
+
+## Decision: tonkeeper-benchmark fixes — bounce, pending ladder, TRON fees, viewport, EVM Max (2026-12-06)
+
+**Status:** Accepted
+
+- **H1 — raw TON addresses are bounceable only when active.** `addressRequiresBounce(address,
+recipientActive?)` keeps the explicit UQ/EQ/kQ/0Q flags and treats a raw `0:…` address as
+  non-bounceable unless the caller resolved the recipient as active; `isRawTonAddress` exposes the
+  test. The Send flow now fetches the RECIPIENT's wallet state for raw addresses before building,
+  so an uninitialised recipient never receives a bouncable transfer (which would return the
+  payment and burn the fee).
+- **H2/M1 — one pending model for all 10 chains.** EVM, Solana, Bitcoin and XRP sends now emit an
+  optimistic pending row (hash + reviewed symbol/amount/recipient) exactly like TON and TRON, and
+  every pending row polls only its own chain. The poll ladder is `[5s, 15s, 45s, 120s]` (four
+  refreshes) with the 5-minute TTL as the failure backstop.
+- **M2 — TRON fees are estimated.** TRX: free-bandwidth check then a ~300-byte × 1,000-sun burn;
+  USDT: `triggerconstantcontract.energy_used` × the chain energy price plus the bandwidth burn.
+  The review shows `~X TRX` with the 30 TRX `fee_limit` as the cap. Estimation is advisory and
+  never blocks a transfer.
+- **M3 — visual viewport height.** `installViewportHeight()` keeps `--app-height` on the visible
+  viewport (visualViewport resize/scroll, window resize, orientation); `PhoneFrame` uses it so the
+  iOS keyboard cannot cover the bottom CTA.
+- **L3 — EVM Max reserves gas.** `Max` estimates the fee for the native asset and fills
+  `balance - fee`, so the amount passes Review validation immediately.

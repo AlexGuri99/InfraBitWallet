@@ -67,6 +67,9 @@ export function PhoneFrame({
         data-testid="phone-frame"
         className="relative flex min-h-[100dvh] w-full max-w-[430px] flex-col"
         style={{
+          // `--app-height` follows visualViewport (see viewport.ts) so the iOS keyboard cannot
+          // cover the bottom CTA; it falls back to the dynamic viewport height.
+          minHeight: 'var(--app-height, 100dvh)',
           paddingLeft: 'env(safe-area-inset-left)',
           paddingRight: 'env(safe-area-inset-right)',
         }}

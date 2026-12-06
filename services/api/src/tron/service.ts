@@ -95,6 +95,11 @@ function formatUnits(raw: bigint, decimals: number): string {
 
 /** Maximum fee the UI will show for a transfer, in sun (documented upper bound, not a quote). */
 export const TRON_FEE_LIMIT_SUN = 30_000_000n;
+/** A TRX transfer is ~268 bytes; bandwidth costs 1,000 sun/byte once the free quota is used. */
+export const TRON_BANDWIDTH_PRICE_SUN = 1_000n;
+export const TRON_TRANSFER_BYTES = 300n;
+/** Fallback energy price when /wallet/getchainparameters is unavailable (sun per energy). */
+export const TRON_DEFAULT_ENERGY_PRICE_SUN = 210n;
 
 /** DeFiLlama keys for the two TRON assets (TRX native, USDT TRC-20). */
 export const TRON_PRICE_KEYS = {
@@ -320,13 +325,113 @@ export class TronService {
     return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, capped);
   }
 
+  private async getJsonPost<T>(path: string, body: unknown): Promise<T> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.config.baseUrl}${path}`, {
+        method: 'POST',
+        headers: { ...tronHeaders(this.config), 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new TronError('tron_unavailable');
+    }
+    if (!response.ok) throw new TronError('tron_unavailable');
+    return (await response.json()) as T;
+  }
+
+  /**
+   * Estimated network cost of the transfer, in sun.
+   *
+   * TRX: free bandwidth covers ~600 bytes/day; beyond that the burn is ~300 bytes × 1,000 sun
+   * (~0.3 TRX). USDT: `energy_used` from a constant call × the chain energy price, plus the
+   * bandwidth burn. This is a best-effort estimate — `feeLimitSun` stays the hard cap.
+   */
+  async estimateFeeSun(request: {
+    address: string;
+    to: string;
+    assetId: string;
+    amountRaw: string;
+  }): Promise<{ feeEstimateSun: string; feeLimitSun: string; feeKind: 'bandwidth' | 'energy' }> {
+    const tw = this.tronWeb();
+    try {
+      const ownerHex = tw.address.toHex(request.address);
+      if (request.assetId === 'native') {
+        const resource = await this.getJsonPost<{
+          freeNetLimit?: number;
+          freeNetUsed?: number;
+          NetLimit?: number;
+          NetUsed?: number;
+        }>('/wallet/getaccountresource', { address: ownerHex, visible: false });
+        const free =
+          (resource.freeNetLimit ?? 0) -
+          (resource.freeNetUsed ?? 0) +
+          ((resource.NetLimit ?? 0) - (resource.NetUsed ?? 0));
+        const burn =
+          BigInt(Math.max(0, free)) >= TRON_TRANSFER_BYTES
+            ? 0n
+            : TRON_TRANSFER_BYTES * TRON_BANDWIDTH_PRICE_SUN;
+        return { feeEstimateSun: burn.toString(), feeLimitSun: '0', feeKind: 'bandwidth' };
+      }
+
+      const params = await this.getJsonPost<{
+        chainParameter?: Array<{ key?: string; value?: number }>;
+      }>('/wallet/getchainparameters', {});
+      const energyPrice =
+        (params.chainParameter ?? []).find((entry) => entry.key === 'getEnergyFee')?.value ?? null;
+      const price =
+        typeof energyPrice === 'number' && energyPrice > 0
+          ? BigInt(Math.round(energyPrice))
+          : TRON_DEFAULT_ENERGY_PRICE_SUN;
+      const trigger = await this.getJsonPost<{
+        result?: { result?: boolean };
+        energy_used?: number;
+      }>('/wallet/triggerconstantcontract', {
+        owner_address: ownerHex,
+        contract_address: TRON_USDT_CONTRACT,
+        function_selector: 'transfer(address,uint256)',
+        parameter: this.encodeTrc20TransferParameter(request.to, request.amountRaw),
+        visible: false,
+      });
+      const energy = BigInt(Math.max(0, Math.trunc(trigger.energy_used ?? 0)));
+      const energyBurn = energy * price;
+      const bandwidthBurn = TRON_TRANSFER_BYTES * TRON_BANDWIDTH_PRICE_SUN;
+      return {
+        feeEstimateSun: (energyBurn + bandwidthBurn).toString(),
+        feeLimitSun: TRON_FEE_LIMIT_SUN.toString(),
+        feeKind: 'energy',
+      };
+    } catch {
+      // Estimation is advisory: never block a transfer because the estimator failed.
+      return {
+        feeEstimateSun: '0',
+        feeLimitSun: request.assetId === 'native' ? '0' : TRON_FEE_LIMIT_SUN.toString(),
+        feeKind: request.assetId === 'native' ? 'bandwidth' : 'energy',
+      };
+    }
+  }
+
+  /** ABI parameter for transfer(address,uint256): 32-byte padded address then amount. */
+  encodeTrc20TransferParameter(to: string, amountRaw: string): string {
+    const hex = this.tronWeb().address.toHex(to).replace(/^0x/, '');
+    const addressWord = hex.replace(/^41/, '000000000000000000000000');
+    const amountWord = BigInt(amountRaw).toString(16).padStart(64, '0');
+    return `${addressWord.padStart(64, '0')}${amountWord}`;
+  }
+
   /** Build the unsigned transfer the client will sign inside the vault. */
   async estimate(request: {
     address: string;
     to: string;
     assetId: string;
     amountRaw: string;
-  }): Promise<{ transaction: TronUnsignedTransaction; feeLimitSun: string; network: string }> {
+  }): Promise<{
+    transaction: TronUnsignedTransaction;
+    feeLimitSun: string;
+    feeEstimateSun: string;
+    feeKind: 'bandwidth' | 'energy';
+    network: string;
+  }> {
     if (!isTronAddress(request.address) || !isTronAddress(request.to)) {
       throw new TronError('invalid_request');
     }
@@ -358,9 +463,12 @@ export class TronService {
       if (!transaction.txID || !transaction.raw_data_hex) {
         throw new TronError('invalid_transaction');
       }
+      const fee = await this.estimateFeeSun(request);
       return {
         transaction,
-        feeLimitSun: request.assetId === 'native' ? '0' : TRON_FEE_LIMIT_SUN.toString(),
+        feeLimitSun: fee.feeLimitSun,
+        feeEstimateSun: fee.feeEstimateSun,
+        feeKind: fee.feeKind,
         network: this.config.network,
       };
     } catch (error) {
