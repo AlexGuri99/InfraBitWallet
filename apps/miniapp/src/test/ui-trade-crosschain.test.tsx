@@ -416,7 +416,9 @@ describe('cross-chain quote error copy', () => {
     await renderWithQuoteError(new CrossSwapApiError('pair_unavailable'));
     await quote();
     expect(
-      await screen.findByText('This cross-chain pair is temporarily unavailable.'),
+      await screen.findByText(
+        'This route is currently paused by the liquidity provider. Try swapping via USDT.',
+      ),
     ).toBeInTheDocument();
   });
 

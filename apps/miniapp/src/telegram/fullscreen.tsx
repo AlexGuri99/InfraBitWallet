@@ -199,9 +199,12 @@ export function applySafeAreaVars(
   root.style.setProperty('--tg-safe-area-inset-right', `${String(safe.right)}px`);
   root.style.setProperty('--tg-content-safe-area-inset-top', `${String(contentTop)}px`);
   root.style.setProperty('--tg-content-safe-area-inset-bottom', `${String(contentBottom)}px`);
+  // Short aliases used by the header offset (`SAFE_AREA_TOP_PADDING`).
+  root.style.setProperty('--tg-safe-top', safeTop);
+  root.style.setProperty('--tg-content-safe-top', `${String(contentTop)}px`);
   root.style.setProperty(
     '--app-safe-top',
-    `calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + ${String(contentTop)}px)`,
+    'calc(var(--tg-safe-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-top, 0px))',
   );
   root.style.setProperty(
     '--app-safe-bottom',
@@ -220,6 +223,8 @@ export function resetSafeAreaVars(): void {
     '--tg-safe-area-inset-right',
     '--tg-content-safe-area-inset-top',
     '--tg-content-safe-area-inset-bottom',
+    '--tg-safe-top',
+    '--tg-content-safe-top',
   ]) {
     root.style.removeProperty(name);
   }

@@ -41,6 +41,8 @@ const en = {
   'passcode.label': 'PIN',
   'passcode.confirm': 'Confirm PIN',
   'passcode.mismatch': 'The passcodes do not match',
+  'settings.biometrics.denied':
+    'Face ID / Touch ID permission was denied. Enable it for Telegram in iOS Settings to use biometric unlock.',
   'passcode.deviceSecret':
     'This device protects the vault with a device secret stored by Telegram.',
   'passcode.noDeviceSecret':

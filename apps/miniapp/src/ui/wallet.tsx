@@ -379,7 +379,9 @@ export function SettingsTab({
     if (enable) {
       const grant = await biometry.requestAccess('Protect your wallet');
       if (!grant) {
-        setError(t('settings.error'));
+        // Permission was denied (or the device has no enrolment): say so and point at Settings.
+        setError(t('settings.biometrics.denied'));
+        biometry.openSettings();
         return;
       }
       const enabled = await manager.enableBiometric(passcode);

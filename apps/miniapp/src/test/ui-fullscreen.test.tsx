@@ -3,7 +3,7 @@
  * unsupported-environment case (button hidden).
  */
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
 import type { TonPortfolio } from '@onezerowallet/chain-ton';
@@ -224,10 +224,10 @@ describe('fullscreen toggle', () => {
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: true });
       });
-      const exit = await screen.findByRole('button', { name: 'Exit fullscreen' });
-      expect(exit).toHaveAttribute('aria-pressed', 'true');
-      await user.click(exit);
-      expect(harness.exit).toHaveBeenCalledTimes(1);
+      // In Telegram fullscreen the native chevron replaces the in-app toggle.
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      });
 
       act(() => {
         harness.emit('fullscreenChanged', false);
@@ -251,7 +251,7 @@ describe('fullscreen toggle', () => {
         'max(24px, env(safe-area-inset-top, 0px))',
       );
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('0px');
-      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 0px');
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('0px');
 
       // The frame never pads its top: the header owns the band so it starts flush at top: 0.
       expect(screen.getByTestId('phone-frame').style.paddingTop).toBe('');
@@ -265,7 +265,7 @@ describe('fullscreen toggle', () => {
       });
       // Fullscreen floors the content band at 46px (Telegram's floating pill bar).
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('46px');
-      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 46px');
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('46px');
 
       act(() => {
         harness.setInsets({ top: 40, bottom: 0 }, { top: 52, bottom: 0 });
@@ -414,19 +414,22 @@ describe('fullscreen toggle', () => {
       const enter = await screen.findByRole('button', { name: 'Enter fullscreen' });
       await user.click(enter);
       expect(bridge.postEvent).toHaveBeenCalledWith('web_app_request_fullscreen');
-      // Optimistic until Telegram confirms.
-      expect(screen.getByRole('button', { name: 'Exit fullscreen' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      // Optimistic fullscreen already hides the duplicate toggle.
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      });
 
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: true });
       });
-      const exit = await screen.findByRole('button', { name: 'Exit fullscreen' });
-      await user.click(exit);
+      expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      // Exiting is Telegram's native chevron; the app only reacts to the event.
+      act(() => {
+        harness.emit('fullscreenChanged', { isFullscreen: false });
+      });
+      expect(await screen.findByRole('button', { name: 'Enter fullscreen' })).toBeInTheDocument();
       const posted = (bridge.postEvent.mock.calls as unknown[][]).map((call) => call[0]);
-      expect(posted).toContain('web_app_exit_fullscreen');
+      expect(posted).toContain('web_app_request_fullscreen');
     } finally {
       bridge.restore();
       harness.restore();
@@ -457,7 +460,7 @@ describe('fullscreen toggle', () => {
     }
   });
 
-  it('iOS native fullscreen_changed confirms the request, clears the timer and flips the icon', async () => {
+  it('iOS native fullscreen_changed confirms the request, clears the timer and hides the toggle', async () => {
     const harness = installFullscreenMock();
     const bridge = installBridgeMock();
     const tg = webAppRecord();
@@ -476,10 +479,10 @@ describe('fullscreen toggle', () => {
       act(() => {
         receiveNative('fullscreen_changed', { is_fullscreen: true });
       });
-      const exit = await screen.findByRole('button', { name: 'Exit fullscreen' });
-      expect(exit).toHaveAttribute('aria-pressed', 'true');
-      // Fullscreen → inward collapse arrows.
-      expect(iconPath(exit)).toBe('M4 9h5V4');
+      // Telegram renders the native collapse chevron, so the duplicate control is gone.
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      });
 
       // The optimistic 1.5s timer must have been cleared: no false "unavailable" toast.
       await new Promise<void>((resolve) => {
@@ -488,7 +491,7 @@ describe('fullscreen toggle', () => {
       expect(
         screen.queryByText("Fullscreen isn't available on this device"),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
     } finally {
       bridge.restore();
       harness.restore();
@@ -504,11 +507,13 @@ describe('fullscreen toggle', () => {
       Reflect.deleteProperty(tg, 'exitFullscreen');
       await renderHome();
 
-      // Object payload (iOS passes a decoded object).
+      // Object payload (iOS passes a decoded object): fullscreen hides the duplicate toggle.
       act(() => {
         receiveNative('fullscreen_changed', { is_fullscreen: true });
       });
-      expect(await screen.findByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      });
 
       // JSON-encoded string payload (some clients stringify eventData).
       act(() => {
@@ -534,8 +539,11 @@ describe('fullscreen toggle', () => {
       });
 
       await renderHome();
-      // The queued event was flushed on subscribe: collapse icon and content clearance applied.
-      expect(await screen.findByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
+      // The queued event was flushed on subscribe: fullscreen state applied (toggle hidden in
+      // Telegram chrome) and the content clearance is set.
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+      });
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
       ).toBe('46px');
@@ -573,7 +581,7 @@ describe('fullscreen toggle', () => {
       );
       expect(root.getPropertyValue('--tg-safe-area-inset-bottom')).toBe('34px');
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('52px');
-      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 52px');
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('52px');
 
       act(() => {
         receiveNative('fullscreen_changed', { is_fullscreen: false });
@@ -581,7 +589,7 @@ describe('fullscreen toggle', () => {
       // Back to normal sheet mode: no extra content clearance.
       expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('0px');
       expect(root.getPropertyValue('--tg-content-safe-area-inset-bottom')).toBe('0px');
-      expect(root.getPropertyValue('--app-safe-top')).toContain('+ 0px');
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('0px');
     } finally {
       bridge.restore();
       harness.restore();

@@ -31,8 +31,51 @@ export interface BiometryApi {
   openSettings(): void;
 }
 
+/** The raw Bot API `BiometricManager` injected by Telegram (before the SDK wrapper). */
+interface RawBiometricManager {
+  init?: ((callback?: () => void) => void) | undefined;
+  isInited?: boolean | undefined;
+  isBiometricAvailable?: boolean | undefined;
+}
+
+/**
+ * Bot API 7.2 `BiometricManager.init(callback)` is ASYNC: `isBiometricAvailable` is only
+ * meaningful after the callback fires. Reading it synchronously reports "unavailable" on iOS,
+ * which is why biometrics showed as Unavailable. This resolves once init completes (or after a
+ * short timeout on clients that never call back) and reports the post-init availability.
+ */
+export async function initTelegramBiometrics(
+  manager: RawBiometricManager | null | undefined,
+  timeoutMs = 1500,
+): Promise<boolean> {
+  const init = manager?.init;
+  if (!manager || typeof init !== 'function') return false;
+  if (manager.isInited !== true) {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = (): void => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      try {
+        init(done);
+      } catch {
+        done();
+      }
+      setTimeout(done, timeoutMs);
+    });
+  }
+  return manager.isBiometricAvailable === true;
+}
+
 async function ensureMounted(): Promise<boolean> {
   try {
+    const raw = (
+      window as unknown as { Telegram?: { WebApp?: { BiometricManager?: RawBiometricManager } } }
+    ).Telegram?.WebApp?.BiometricManager;
+    const rawAvailable = await initTelegramBiometrics(raw);
+    if (rawAvailable) return true;
     if (!isBiometryMounted() && mountBiometry.isAvailable()) await mountBiometry(undefined);
     return isBiometryAvailable();
   } catch {

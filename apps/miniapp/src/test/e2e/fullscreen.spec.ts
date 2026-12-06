@@ -382,8 +382,8 @@ test.describe('fullscreen control', () => {
         JSON.stringify({ is_fullscreen: true }),
       );
     });
-    const exit = page.getByTestId('fullscreen-toggle');
-    await expect(exit).toHaveAttribute('aria-label', 'Exit fullscreen');
+    // In Telegram fullscreen the native chevron replaces our toggle: it is removed.
+    await expect(page.getByTestId('fullscreen-toggle')).toHaveCount(0);
 
     // No false "unavailable" toast once the native confirmation arrives.
     await page.waitForTimeout(1700);
@@ -424,10 +424,10 @@ test.describe('fullscreen control', () => {
     // Zero overlap between the header and the first card (the hero / "You sell" card).
     expect(fullscreen.heroTop).toBeGreaterThanOrEqual(fullscreen.headerBottom);
 
-    await exit.click();
+    // Exiting is Telegram's native chevron; the app only reacts to the event.
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { __tgPosts: string[] }).__tgPosts))
-      .toContain('web_app_exit_fullscreen');
+      .toContain('web_app_request_fullscreen');
 
     // Leaving fullscreen removes the extra content clearance.
     await page.evaluate(() => {

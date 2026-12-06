@@ -31,6 +31,7 @@ import {
 } from './asset';
 import { usePreferences } from './preferences';
 import { useFullscreenControl } from '../telegram/fullscreen';
+import { useTelegram } from '../telegram/TelegramProvider';
 import { useToast } from './toast';
 import { QrCode } from './qr';
 import {
@@ -296,6 +297,11 @@ export function WalletHome({
 }: WalletHomeProps) {
   const { theme, toggleTheme, masked, toggleMasked, guard } = usePreferences();
   const fullscreen = useFullscreenControl();
+  // Telegram draws its own collapse chevron in fullscreen, so the in-app toggle would be a
+  // duplicate control (and the only way out is Telegram's native chrome).
+  const isTelegramClient = useTelegram().webApp !== null;
+  const showFullscreenToggle =
+    fullscreen.isSupported && !(fullscreen.isFullscreen && isTelegramClient);
   const toast = useToast();
   const [currency, setCurrency] = useState<'USD' | 'GRAM'>('USD');
   const [sheet, setSheet] = useState<'qr' | null>(null);
@@ -411,7 +417,7 @@ export function WalletHome({
           >
             <EyeIcon hidden={masked} size={18} />
           </button>
-          {fullscreen.isSupported ? (
+          {showFullscreenToggle ? (
             <button
               type="button"
               data-testid="fullscreen-toggle"

@@ -112,7 +112,12 @@ function describeSwapError(error: unknown, fromSymbol: string): SwapErrorCopy {
       };
     }
     if (error.code === 'pair_unavailable') {
-      return { text: 'This cross-chain pair is temporarily unavailable.', minAmount: null };
+      return {
+        // A paused route is different from a bad amount: min/max bounds get their own copy and
+        // the "Use min" chip, so point the user at a route that works today.
+        text: 'This route is currently paused by the liquidity provider. Try swapping via USDT.',
+        minAmount: null,
+      };
     }
     if (error.code === 'swap_unavailable') {
       return {

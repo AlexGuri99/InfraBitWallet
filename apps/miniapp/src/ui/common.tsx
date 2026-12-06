@@ -33,7 +33,7 @@ export function StepIndicator({ current, total }: { current: number; total: numb
  * a header apply it to their own top padding.
  */
 export const SAFE_AREA_TOP_PADDING =
-  'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))';
+  'calc(var(--tg-safe-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-top, 0px))';
 
 /**
  * Centred mobile viewport frame.

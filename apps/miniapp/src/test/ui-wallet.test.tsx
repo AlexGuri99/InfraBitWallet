@@ -1,15 +1,17 @@
 /**
  * Unlock errors, backoff notice, settings re-auth reveal, test backup and wipe.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MNEMONIC_12_HARDHAT, PASS } from './fixtures';
-import { makeVault, renderApp } from './ui-helpers';
+import { makeBiometry, makeVault, renderApp } from './ui-helpers';
 import { secretHolder } from '../vault/secret-holder';
 
-async function seededVault(): Promise<ReturnType<typeof makeVault>> {
-  const vault = makeVault();
+async function seededVault(
+  options: Parameters<typeof makeVault>[0] = {},
+): Promise<ReturnType<typeof makeVault>> {
+  const vault = makeVault(options);
   const imported = await vault.manager.importWallet(MNEMONIC_12_HARDHAT, PASS);
   expect(imported.ok).toBe(true);
   return vault;
@@ -122,6 +124,36 @@ describe('Unlock and settings', () => {
     expect(screen.queryByRole('heading', { name: /Biometric unlock/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Biometrics/ }));
     expect(await screen.findByText(/unavailable on this device/i)).toBeInTheDocument();
+  });
+
+  it('shows Biometrics as available after init and explains a denied permission', async () => {
+    const user = userEvent.setup();
+    const openSettingsSpy = vi.fn();
+    const vault = await seededVault({
+      biometry: makeBiometry({
+        // `available()` resolves true only after the async BiometricManager.init callback.
+        available: () => Promise.resolve(true),
+        requestAccess: () => Promise.resolve(false),
+        openSettings: openSettingsSpy,
+      }),
+    });
+    renderApp(vault);
+    await unlockUi(user);
+    await openSettings(user);
+    const row = await screen.findByRole('button', { name: /Biometrics/ });
+    // Available + disabled reads "Off", not "Unavailable".
+    await waitFor(() => {
+      expect(row).toHaveTextContent('Off');
+    });
+    expect(row).not.toHaveTextContent('Unavailable');
+
+    await user.click(row);
+    await user.type(screen.getByLabelText('Enter your passcode to continue'), PASS);
+    await user.click(screen.getByRole('button', { name: 'Enable' }));
+    expect(
+      await screen.findByText(/Face ID \/ Touch ID permission was denied/),
+    ).toBeInTheDocument();
+    expect(openSettingsSpy).toHaveBeenCalled();
   });
 
   it('wipes the wallet after typed confirmation', async () => {
