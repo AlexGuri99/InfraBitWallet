@@ -7,6 +7,7 @@
  * - Amounts are integer strings in the smallest unit (sun / TRC-20 units). No floats.
  */
 import { TronWeb } from 'tronweb';
+import { base58 } from '@scure/base';
 import { getUsdPrices } from '../price.js';
 import type { TonActivityItem } from '@onezerowallet/chain-ton';
 import {
@@ -127,6 +128,15 @@ export class TronService {
     this.tronWebCache = options.tronWeb ?? null;
   }
 
+  /**
+   * Base58Check `T…` → 21-byte hex (`41` + account id), without constructing a TronWeb client
+   * (the converter must work in any runtime, including a browser bundle or a test DOM).
+   */
+  private addressToHex(address: string): string {
+    const bytes = base58.decode(address);
+    return Buffer.from(bytes.slice(0, 21)).toString('hex');
+  }
+
   private tronWeb(): TronWeb {
     if (!this.tronWebCache) {
       this.tronWebCache = new TronWeb({
@@ -234,18 +244,18 @@ export class TronService {
     if (!isTronAddress(address)) throw new TronError('invalid_request');
     const capped = Math.max(1, Math.min(limit, 50));
     const [native, trc20] = await Promise.all([
-      this.getJson<{ data?: Array<Record<string, unknown>> }>(
+      this.getActivityJson(
         `/v1/accounts/${address}/transactions?limit=${String(capped)}&only_confirmed=true`,
       ),
-      this.getJson<{ data?: Array<Record<string, unknown>> }>(
+      this.getActivityJson(
         `/v1/accounts/${address}/transactions/trc20?limit=${String(capped)}&only_confirmed=true&contract_address=${TRON_USDT_CONTRACT}`,
       ),
     ]);
-    const accountHex = this.tronWeb().address.toHex(address).toLowerCase();
+    const accountHex = this.addressToHex(address);
     const seen = new Set<string>();
     const items: TonActivityItem[] = [];
 
-    for (const tx of native.data ?? []) {
+    for (const tx of native.data) {
       const txId = typeof tx['txID'] === 'string' ? tx['txID'] : '';
       if (txId === '' || seen.has(txId)) continue;
       const rawData = tx['raw_data'] as Record<string, unknown> | undefined;
@@ -291,7 +301,7 @@ export class TronService {
       });
     }
 
-    for (const tx of trc20.data ?? []) {
+    for (const tx of trc20.data) {
       const txId = typeof tx['transaction_id'] === 'string' ? tx['transaction_id'] : '';
       if (txId === '' || seen.has(txId)) continue;
       const from = typeof tx['from'] === 'string' ? tx['from'] : null;
@@ -325,6 +335,38 @@ export class TronService {
     return items.sort((a, b) => b.timestamp - a.timestamp).slice(0, capped);
   }
 
+  /**
+   * Activity feed read.
+   *
+   * An address that has never transacted has no history endpoint: TronGrid answers 404 (or 400, or
+   * a `{ success: false }` body) instead of `{ data: [] }`. That is a valid "no activity yet"
+   * answer, not an outage — it returns an empty list. Genuine 5xx / network failures still throw.
+   */
+  private async getActivityJson(path: string): Promise<{ data: Array<Record<string, unknown>> }> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.config.baseUrl}${path}`, {
+        headers: tronHeaders(this.config),
+      });
+    } catch {
+      throw new TronError('tron_unavailable');
+    }
+    if (response.status === 404 || response.status === 400) return { data: [] };
+    if (!response.ok) throw new TronError('tron_unavailable');
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      // Empty / non-JSON body for an account without history.
+      return { data: [] };
+    }
+    if (typeof body !== 'object' || body === null) return { data: [] };
+    const record = body as Record<string, unknown>;
+    if (record['success'] === false) return { data: [] };
+    const data = record['data'];
+    return { data: Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [] };
+  }
+
   private async getJsonPost<T>(path: string, body: unknown): Promise<T> {
     let response: Response;
     try {
@@ -353,9 +395,8 @@ export class TronService {
     assetId: string;
     amountRaw: string;
   }): Promise<{ feeEstimateSun: string; feeLimitSun: string; feeKind: 'bandwidth' | 'energy' }> {
-    const tw = this.tronWeb();
     try {
-      const ownerHex = tw.address.toHex(request.address);
+      const ownerHex = this.addressToHex(request.address);
       if (request.assetId === 'native') {
         const resource = await this.getJsonPost<{
           freeNetLimit?: number;
@@ -413,7 +454,7 @@ export class TronService {
 
   /** ABI parameter for transfer(address,uint256): 32-byte padded address then amount. */
   encodeTrc20TransferParameter(to: string, amountRaw: string): string {
-    const hex = this.tronWeb().address.toHex(to).replace(/^0x/, '');
+    const hex = this.addressToHex(to).replace(/^0x/, '');
     const addressWord = hex.replace(/^41/, '000000000000000000000000');
     const amountWord = BigInt(amountRaw).toString(16).padStart(64, '0');
     return `${addressWord.padStart(64, '0')}${amountWord}`;

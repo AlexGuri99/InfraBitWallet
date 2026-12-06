@@ -225,6 +225,26 @@ describe('TRON routes', () => {
     expect(body.assets.map((asset) => asset.symbol)).toEqual(['TRX', 'USDT']);
   });
 
+  it('returns 200 with an empty list for an unactivated TRON address', async () => {
+    // TronGrid answers 404 (native) / 400 (TRC-20) for an address with no history yet.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(url.includes('/transactions/trc20') ? json({}, 404) : json({}, 400)),
+      ),
+    );
+    const { state, res } = makeResponse();
+    await chainHandler(
+      {
+        method: 'GET',
+        query: { chain: 'tron', route: 'activity', address: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' },
+      },
+      res,
+    );
+    expect(state.statusCode).toBe(200);
+    expect(JSON.parse(state.body)).toEqual({ items: [] });
+  });
+
   it('rejects an invalid TRON address before any upstream call', async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);

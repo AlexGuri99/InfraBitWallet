@@ -4,6 +4,7 @@
  * boundary; transaction building uses an injected TronWeb stand-in (no network, no keys).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { base58 } from '@scure/base';
 import { clearCache } from '../ton/cache.js';
 import type { TronWeb } from 'tronweb';
 import {
@@ -127,6 +128,29 @@ describe('TRON portfolio and activity', () => {
     expect(portfolio.totalUsd).toBeCloseTo(8.25, 6);
   });
 
+  it('returns no activity for an unactivated address (TronGrid answers 404/400)', async () => {
+    const unactivated = vi.fn((input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/transactions/trc20')) return Promise.resolve(json({}, 404));
+      return Promise.resolve(json({ success: false }, 400));
+    });
+    const items = await service(unactivated).activity(ADDRESS, 10);
+    expect(items).toEqual([]);
+    expect(unactivated).toHaveBeenCalledTimes(2);
+  });
+
+  it('still maps a genuine upstream failure to tron_unavailable', async () => {
+    const failing = vi.fn(() => Promise.resolve(json({}, 503)));
+    await expect(service(failing).activity(ADDRESS, 10)).rejects.toMatchObject({
+      code: 'tron_unavailable',
+    });
+  });
+
+  it('treats an empty response body as no activity', async () => {
+    const empty = vi.fn(() => Promise.resolve(new Response('', { status: 200 })));
+    await expect(service(empty).activity(ADDRESS, 10)).resolves.toEqual([]);
+  });
+
   it('rejects an invalid address before any request', async () => {
     const fetchImpl = vi.fn();
     await expect(service(fetchImpl).portfolio('0xabc')).rejects.toBeInstanceOf(TronError);
@@ -134,7 +158,8 @@ describe('TRON portfolio and activity', () => {
   });
 
   it('maps inbound and outbound TRX plus inbound and outbound TRC-20 rows', async () => {
-    const accountHex = '410000000000000000000000000000000000000000';
+    // The service decodes the Base58 address; mirror that here instead of guessing the hex.
+    const accountHex = Buffer.from(base58.decode(ADDRESS).slice(0, 21)).toString('hex');
     const otherHex = '41' + '12'.repeat(20);
     const transfer = (txID: string, owner: string, to: string, amount: number) => ({
       txID,
