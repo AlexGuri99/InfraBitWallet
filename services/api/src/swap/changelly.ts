@@ -2,17 +2,19 @@
  * Changelly v2 adapter — fallback #2 in the cross-chain provider cascade.
  *
  * Endpoints (Changelly Exchange API v2): `POST /float/get-exchange-amount` for a rate and
- * `POST /float/create-transaction` for an order. Authentication is the public `X-Api-Key` header
- * plus an HMAC-SHA256 signature of the raw request body (`X-Api-Signature`) made with the private
- * key. Only attempted when both `CHANGELLY_API_KEY` and `CHANGELLY_PRIVATE_KEY` are configured.
+ * `POST /float/create-transaction` for an order. Authentication is the `X-Api-Key` header (the
+ * Base64 SHA-256 of the DER public key, supplied as `CHANGELLY_API_KEY`) plus `X-Api-Signature`,
+ * an **RSA-SHA256** signature of the serialized request body made with the PEM
+ * `CHANGELLY_PRIVATE_KEY` (`crypto.sign('sha256', body, privateKey)` → Base64). Only attempted when
+ * both keys are configured.
  *
  * Docs: https://docs.changelly.com/api/ (v2). Response field names are read tolerantly because
  * deployments differ between `result`/`amount` and `id`/`transactionId`.
  *
- * NOTE: the exact signing digest is only exercised against a live key. It is disabled by default
- * (no keys) and the cascade skips it gracefully; see docs/DECISIONS.md.
+ * NOTE: the signing digest is covered by a unit test with a generated RSA keypair; a live-key
+ * exchange is still untested. The adapter is disabled by default (no keys); see docs/DECISIONS.md.
  */
-import { createHmac } from 'node:crypto';
+import { sign as signRsa } from 'node:crypto';
 import { formatUnits, parseUnits } from '@onezerowallet/chain-evm';
 import { fetchJson, ProviderError } from '../ton/http.js';
 import type { SwapAssetConfig } from './assets.js';
@@ -55,11 +57,30 @@ function ticker(asset: SwapAssetConfig): string {
     : `${asset.providerCurrency}${asset.providerNetwork}`;
 }
 
+/**
+ * Vercel environment variables commonly store the PEM with literal `\n` sequences instead of real
+ * newlines. `crypto.sign` requires a real PEM, so restore them. A PEM that already has newlines is
+ * returned unchanged.
+ */
+export function normalizePem(pem: string): string {
+  return pem.includes('\\n') ? pem.replace(/\\n/g, '\n') : pem;
+}
+
 function signedHeaders(config: ChangellyConfig, body: string): Record<string, string> {
+  let signature: string;
+  try {
+    signature = signRsa(
+      'sha256',
+      Buffer.from(body, 'utf8'),
+      normalizePem(config.privateKey),
+    ).toString('base64');
+  } catch {
+    throw new CrossSwapError('swap_unavailable', 'invalid_private_key');
+  }
   return {
     'content-type': 'application/json',
     'x-api-key': config.apiKey,
-    'x-api-signature': createHmac('sha256', config.privateKey).update(body).digest('hex'),
+    'x-api-signature': signature,
   };
 }
 

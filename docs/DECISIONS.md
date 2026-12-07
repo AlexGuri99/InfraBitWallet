@@ -1407,8 +1407,10 @@ recipientActive?)` keeps the explicit UQ/EQ/kQ/0Q flags and treats a raw `0:…`
   Changelly), rolling over on `pair_unavailable`. If every direct provider pauses `A → B` and
   neither side is USDT, it returns a unified `routeType: 'two_leg'` quote via USDT and creates both
   provider orders (leg 1 pays USDT to the user's own bridge-chain address; leg 2 spends it). The
-  intermediate funds stay with the user — no custody. Changelly v2 signing is implemented from the
-  documented method paths and is only attempted with both keys; it is untested against a live key.
+  intermediate funds stay with the user — no custody. Changelly v2 signing uses **RSA-SHA256**
+  (`crypto.sign('sha256', body, PEM)` → Base64 `X-Api-Signature`) with escaped-newline PEM
+  normalization for Vercel env vars; it is covered by a generated-keypair unit test but untested
+  against a live key.
   **Open item:** the SimpleSwap/Changelly token tickers are derived from the reviewed ChangeNOW
   network table (native coins use their bare ticker). They must be verified against each live
   provider catalogue before those keys are enabled; an unset key skips the provider entirely.
