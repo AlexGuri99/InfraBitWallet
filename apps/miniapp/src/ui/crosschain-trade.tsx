@@ -133,6 +133,12 @@ function describeSwapError(error: unknown, fromSymbol: string): SwapErrorCopy {
   return { text: 'Could not complete the swap transfer. Nothing was sent.', minAmount: null };
 }
 
+const PROVIDER_LABEL: Record<CrossSwapQuoteApi['provider'], string> = {
+  changenow: 'ChangeNOW',
+  simpleswap: 'SimpleSwap',
+  changelly: 'Changelly',
+};
+
 const CHAIN_BADGE: Record<string, string | undefined> = {
   ton: undefined,
   ethereum: 'ETH',
@@ -222,6 +228,20 @@ export function CrossChainTradeScreen({
   }, [quote, to?.symbol, onQuoteChange]);
   const sameChainTon = from?.chain === 'ton' && to?.chain === 'ton';
   const sameChain = from !== undefined && to !== undefined && from.chain === to.chain;
+
+  /**
+   * The user's own USDT address on the 2-leg bridge chain. Leg 1 delivers USDT there and it is the
+   * source of leg 2, so the provider can never custody the intermediate funds.
+   */
+  const bridgeAddressFor = (quoted: CrossSwapQuoteApi): string | undefined => {
+    if (quoted.routeType !== 'two_leg') return undefined;
+    const bridgeAssetId = quoted.legs?.[0]?.toAsset.id ?? '';
+    if (bridgeAssetId.startsWith('ton:')) return activeTonAddress(info.ton, network);
+    if (bridgeAssetId.startsWith('tron:')) return info.tron?.address;
+    if (bridgeAssetId.startsWith('sol:')) return info.sol?.address;
+    if (bridgeAssetId.startsWith('evm:')) return info.evm?.address;
+    return undefined;
+  };
 
   const clearError = (): void => {
     setError(null);
@@ -483,11 +503,20 @@ export function CrossChainTradeScreen({
     setBusy(true);
     clearError();
     try {
+      const twoLeg = quote.routeType === 'two_leg';
+      const bridgeAddress = bridgeAddressFor(quote);
+      if (twoLeg && !bridgeAddress) {
+        setError('No USDT address is available for the 2-step route on this account.');
+        return;
+      }
       const created = await swapApi.create({
         fromAsset: from.swapId,
         toAsset: to.swapId,
         fromAmountRaw: quote.fromAmountRaw,
         payoutAddress: to.address,
+        provider: quote.provider,
+        routeType: quote.routeType ?? 'direct',
+        ...(bridgeAddress !== undefined ? { bridgeAddress } : {}),
       });
       // Fail closed on a provider deposit address that does not match the source chain, or an
       // order amount that differs from the quote we reviewed.
@@ -603,6 +632,12 @@ export function CrossChainTradeScreen({
             Send exactly {sendAmount} {from.symbol} to this address from the wallet paying for the
             swap. Any other amount or asset can be lost.
           </Notice>
+          {order.routeType === 'two_leg' ? (
+            <Notice tone="info">
+              2-step route via USDT: this deposit completes step 1. The USDT is delivered to your
+              own wallet, then step 2 continues to {to.symbol}.
+            </Notice>
+          ) : null}
           {error ? <ErrorText>{error}</ErrorText> : null}
           <div className={`flex flex-col gap-2.5 pt-2 ${embedded ? '' : 'mt-auto'}`}>
             <Button
@@ -695,8 +730,19 @@ export function CrossChainTradeScreen({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-ink-2">Provider</span>
-              <span className="font-semibold text-ink">ChangeNOW</span>
+              <span className="font-semibold text-ink">{PROVIDER_LABEL[quote.provider]}</span>
             </div>
+            {quote.routeType === 'two_leg' ? (
+              <div className="flex items-center justify-between">
+                <span className="text-ink-2">Route</span>
+                <span
+                  data-testid="two-leg-badge"
+                  className="rounded-full bg-swap-bg px-2 py-0.5 text-[11px] font-semibold text-swap"
+                >
+                  2-step route via USDT
+                </span>
+              </div>
+            ) : null}
             <div className="flex items-center justify-between">
               <span className="text-ink-2">Estimated time</span>
               <span className="text-ink">{formatDuration(quote.estimatedTimeSeconds)}</span>

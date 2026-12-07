@@ -156,6 +156,62 @@ describe('Unlock and settings', () => {
     expect(openSettingsSpy).toHaveBeenCalled();
   });
 
+  it('requests access, prompts Face ID, then stores the biometric token', async () => {
+    const user = userEvent.setup();
+    const calls: string[] = [];
+    const vault = await seededVault({
+      biometry: makeBiometry({
+        available: () => Promise.resolve(true),
+        requestAccess: (reason) => {
+          calls.push(`request:${reason}`);
+          return Promise.resolve(true);
+        },
+        authenticate: (reason) => {
+          calls.push(`auth:${reason}`);
+          // No token is stored yet, so Telegram has nothing to return on the first prompt.
+          return Promise.resolve(undefined);
+        },
+        updateToken: (token) => {
+          calls.push(token === null ? 'token:null' : 'token:set');
+          return Promise.resolve(true);
+        },
+      }),
+    });
+    renderApp(vault);
+    await unlockUi(user);
+    await openSettings(user);
+
+    await user.click(await screen.findByRole('button', { name: /Biometrics/ }));
+    await user.type(screen.getByLabelText('Enter your passcode to continue'), PASS);
+    await user.click(screen.getByRole('button', { name: 'Enable' }));
+
+    await waitFor(async () => {
+      expect(await vault.manager.hasBiometric()).toBe(true);
+    });
+    expect(calls).toEqual([
+      'request:Enable Face ID for InfraBitWallet',
+      'auth:Confirm Face ID to unlock wallet',
+      'token:set',
+    ]);
+  });
+
+  it('reports why biometrics is unavailable instead of a silent no-op', async () => {
+    const user = userEvent.setup();
+    const vault = await seededVault({
+      biometry: makeBiometry({ available: () => Promise.resolve(false) }),
+    });
+    renderApp(vault);
+    await unlockUi(user);
+    await openSettings(user);
+
+    const row = await screen.findByRole('button', { name: /Biometrics/ });
+    expect(row).toHaveTextContent('Unavailable');
+    await user.click(row);
+    expect(
+      await screen.findByText(/Biometric unlock is unavailable on this device/),
+    ).toBeInTheDocument();
+  });
+
   it('wipes the wallet after typed confirmation', async () => {
     const user = userEvent.setup();
     const vault = await seededVault();

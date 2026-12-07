@@ -752,3 +752,16 @@ provider traffic stays server-side.
 | All-chain sell/buy selectors with cutout chain badges; quote, min, time and network fee    | DONE   | `ui/crosschain-trade.tsx`, `src/swap/assets.ts`                                               |
 | Order creation uses `payinAddress`/`payinExtraId`; source transfer via the chain adapter   | DONE   | `ui/crosschain-trade.tsx`                                                                     |
 | Tests: staking fallback, swap service, router routes, Trade routing, E2E Chromium + WebKit | DONE   | `staking.test.ts`, `swap/*.test.ts`, `ui-trade-crosschain.test.tsx`, `e2e/crosschain.spec.ts` |
+
+---
+
+### P18: iOS safe-area re-sync, biometrics enable flow, multi-provider swaps (2026-12-07)
+
+| Area                                                                                      | Status | Evidence                                                                              |
+| ----------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- |
+| Safe-area re-sync on foreground/`activated`/fullscreen events + 44px fullscreen floor     | DONE   | `telegram/fullscreen.tsx`, `ui-fullscreen.test.tsx`                                   |
+| Safe-area re-sync immediately on vault unlock (100ms/400ms follow-ups)                    | DONE   | `App.tsx`, `fullscreen.tsx`                                                           |
+| Settings biometrics: init → requestAccess → openSettings fallback → authenticate → token  | DONE   | `ui/wallet.tsx`, `ui-wallet.test.tsx`                                                 |
+| Provider cascade ChangeNOW → SimpleSwap → Changelly (skip when unset, roll over on pause) | DONE   | `services/api/src/swap/{crosschain,changenow,simpleswap,changelly}.ts`, cascade tests |
+| Automated 2-leg `A → USDT → B` quote + composite order creation                           | DONE   | `crosschain.ts`, `provider-cascade.test.ts`                                           |
+| `2-step route via USDT` badge on the Trade review card                                    | DONE   | `ui/crosschain-trade.tsx`                                                             |

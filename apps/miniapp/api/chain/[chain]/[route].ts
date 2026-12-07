@@ -629,12 +629,33 @@ async function swapHandler(route: string, req: ApiRequest, res: ApiResponse): Pr
       send(res, 400, { error: 'invalid_request' });
       return;
     }
+    const provider = body?.['provider'];
+    const bridgeAddress = body?.['bridgeAddress'];
+    const routeType = body?.['routeType'];
+    if (routeType !== undefined && routeType !== 'direct' && routeType !== 'two_leg') {
+      send(res, 400, { error: 'invalid_request', reason: 'invalid_route_type' });
+      return;
+    }
+    if (bridgeAddress !== undefined && typeof bridgeAddress !== 'string') {
+      send(res, 400, { error: 'invalid_request', reason: 'invalid_bridge_address' });
+      return;
+    }
+    const providerId =
+      provider === 'changenow' || provider === 'simpleswap' || provider === 'changelly'
+        ? provider
+        : undefined;
     try {
       send(
         res,
         200,
         await createCrossSwapOrder(
-          { ...assets, payoutAddress },
+          {
+            ...assets,
+            payoutAddress,
+            ...(providerId !== undefined ? { provider: providerId } : {}),
+            ...(routeType !== undefined ? { routeType } : {}),
+            ...(typeof bridgeAddress === 'string' ? { bridgeAddress } : {}),
+          },
           { config: loadCrossSwapConfig(process.env) },
         ),
       );

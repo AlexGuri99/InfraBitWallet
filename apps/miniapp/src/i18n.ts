@@ -43,6 +43,8 @@ const en = {
   'passcode.mismatch': 'The passcodes do not match',
   'settings.biometrics.denied':
     'Face ID / Touch ID permission was denied. Enable it for Telegram in iOS Settings to use biometric unlock.',
+  'settings.biometrics.unavailable':
+    'Biometric unlock is unavailable on this device. Set up Face ID / Touch ID and allow it for Telegram in your device settings, then try again.',
   'passcode.deviceSecret':
     'This device protects the vault with a device secret stored by Telegram.',
   'passcode.noDeviceSecret':
@@ -259,6 +261,7 @@ const en = {
   'common.cancel': 'Cancel',
   'common.done': 'Done',
   'common.working': 'Working…',
+  'common.retry': 'Try again',
   'error.storage': 'Secure storage is unavailable, so the wallet cannot start on this device.',
 } as const;
 

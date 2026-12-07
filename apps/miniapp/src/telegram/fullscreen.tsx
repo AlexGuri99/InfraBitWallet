@@ -86,10 +86,11 @@ export const SAFE_AREA_BRIDGE_EVENTS = {
 
 /**
  * Minimum top clearance while fullscreen is on. Telegram's floating `X InfraBitWallet` / `v` pill
- * bar occupies ~46px, and iOS fires `fullscreenChanged` before it refreshes
- * `contentSafeAreaInset`, so the band is always at least this tall even when the client reports 0.
+ * bar occupies ~44px, and iOS fires `fullscreenChanged` before it refreshes
+ * `contentSafeAreaInset` (and can reset it entirely across a background/unlock transition), so the
+ * band is always at least this tall even when the client reports 0.
  */
-export const FULLSCREEN_CONTENT_TOP_FALLBACK = 46;
+export const FULLSCREEN_CONTENT_TOP_FALLBACK = 44;
 
 /**
  * Bridge fallback support: a WebView proxy exists AND the client advertises Bot API 8.0+ (older
@@ -232,6 +233,61 @@ export function resetSafeAreaVars(): void {
   root.style.setProperty('--app-safe-bottom', 'env(safe-area-inset-bottom)');
 }
 
+/**
+ * Re-apply Telegram's safe-area insets from the live WebApp object.
+ *
+ * iOS drops (or zeroes) `safeAreaInset` / `contentSafeAreaInset` while the app is backgrounded or
+ * when the lock screen is shown, and only refreshes them a few milliseconds *after* the app is
+ * activated again. If we do not re-read, the header slides up behind Telegram's native
+ * `X Close` / `v` pills after a background → foreground or lock → unlock transition.
+ *
+ * Called on `visibilitychange` (visible), on Telegram `activated`, and immediately after a vault
+ * unlock. Follow-up reads at 100ms and 400ms cover the delayed iOS inset update. When fullscreen
+ * is active, `requestFullscreen()` is re-applied to re-assert the native chrome/inset protocol.
+ */
+export function resyncTelegramSafeArea(
+  webApp?: FullscreenCapable | null,
+  followUpMs: readonly number[] = [100, 400],
+): void {
+  if (typeof document === 'undefined') return;
+  const tg =
+    webApp ??
+    (typeof window === 'undefined'
+      ? null
+      : ((window as unknown as { Telegram?: { WebApp?: FullscreenCapable } }).Telegram?.WebApp ??
+        null));
+  if (!tg) return;
+
+  const apply = (): void => {
+    const insets = readSafeInsets(tg);
+    applySafeAreaVars(insets.safe, insets.content, tg.isFullscreen === true);
+  };
+  const reassertFullscreen = (): void => {
+    if (tg.isFullscreen !== true) return;
+    try {
+      tg.requestFullscreen?.();
+    } catch {
+      // Older clients reject a duplicate request; the bridge request below still applies.
+    }
+  };
+
+  apply();
+  reassertFullscreen();
+  requestBridgeSafeArea('safe');
+  requestBridgeSafeArea('content');
+
+  for (const ms of followUpMs) {
+    const id = setTimeout(() => {
+      apply();
+      reassertFullscreen();
+    }, ms);
+    // Node timers carry unref; browser timers do not. Nothing to clean up if the page unloads.
+    if (typeof (id as { unref?: () => void }).unref === 'function') {
+      (id as { unref: () => void }).unref();
+    }
+  }
+}
+
 function boolFromPayload(payload: unknown): boolean {
   if (typeof payload === 'boolean') return payload;
   if (payload !== null && typeof payload === 'object' && 'isFullscreen' in payload) {
@@ -345,6 +401,38 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
     applyInsets();
   }, [tg, applyInsets]);
 
+  /**
+   * Re-assert native fullscreen after a foreground/unlock transition. iOS can leave the app in
+   * fullscreen state while reporting zeroed insets; re-issuing the request re-triggers the native
+   * inset protocol (the floating `X`/`v` pills re-anchor above the content band).
+   */
+  const reassertFullscreen = useCallback(() => {
+    if (tg?.isFullscreen !== true) return;
+    try {
+      tg.requestFullscreen?.();
+    } catch {
+      // Ignored: re-asserting is best-effort and must never surface a toast on every foreground.
+    }
+  }, [tg]);
+
+  const followUpTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearFollowUps = useCallback(() => {
+    for (const id of followUpTimers.current) clearTimeout(id);
+    followUpTimers.current = [];
+  }, []);
+  /** iOS delivers refreshed insets 100–400ms after the transition; re-read on both ticks. */
+  const scheduleFollowUps = useCallback(() => {
+    clearFollowUps();
+    followUpTimers.current = [100, 400].map((ms) =>
+      setTimeout(() => {
+        if (tg) insetsRef.current = readSafeInsets(tg);
+        applyInsets();
+        if (isFullscreenRef.current) reassertFullscreen();
+      }, ms),
+    );
+  }, [clearFollowUps, tg, applyInsets, reassertFullscreen]);
+  useEffect(() => clearFollowUps, [clearFollowUps]);
+
   const applyBridgeInset = useCallback(
     (kind: 'safe' | 'content', inset: Partial<SafeAreaInset>) => {
       const normalized: SafeAreaInset = {
@@ -375,9 +463,11 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
         // iOS can re-enable vertical swipes across a fullscreen transition; re-assert the lock.
         lockVerticalSwipes(tg);
         if (event.isFullscreen) {
-          // Replace the 48px fallback with the exact iOS insets as soon as possible.
+          // Replace the 44px fallback with the exact iOS insets as soon as possible; the client
+          // often sends them one tick later, so re-read again shortly after.
           requestBridgeSafeArea('safe');
           requestBridgeSafeArea('content');
+          scheduleFollowUps();
         }
         return;
       }
@@ -388,7 +478,15 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
       }
       applyBridgeInset(event.type === 'safe_area_changed' ? 'safe' : 'content', event.inset);
     });
-  }, [applyBridgeInset, clearConfirmTimer, notifyUnavailable, setFullscreen, syncInsets, tg]);
+  }, [
+    applyBridgeInset,
+    clearConfirmTimer,
+    notifyUnavailable,
+    scheduleFollowUps,
+    setFullscreen,
+    syncInsets,
+    tg,
+  ]);
 
   // Telegram events: fullscreen state, failures and safe-area changes. The bridge path needs the
   // fullscreenChanged event even when the high-level methods are missing.
@@ -405,11 +503,22 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
     };
     const onSafeArea = (): void => {
       syncInsets();
+      scheduleFollowUps();
+    };
+    // `activated` fires when the Mini App returns to the foreground (after a lock screen, an app
+    // switch or Telegram's own backgrounding). iOS resets the insets in that window.
+    const onActivated = (): void => {
+      syncInsets();
+      requestBridgeSafeArea('safe');
+      requestBridgeSafeArea('content');
+      reassertFullscreen();
+      scheduleFollowUps();
     };
     tg.onEvent?.('fullscreenChanged', onFullscreenChanged);
     tg.onEvent?.('fullscreenFailed', onFailed);
     tg.onEvent?.('safeAreaChanged', onSafeArea);
     tg.onEvent?.('contentSafeAreaChanged', onSafeArea);
+    tg.onEvent?.('activated', onActivated);
     syncInsets();
 
     return () => {
@@ -417,6 +526,7 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
       tg.offEvent?.('fullscreenFailed', onFailed);
       tg.offEvent?.('safeAreaChanged', onSafeArea);
       tg.offEvent?.('contentSafeAreaChanged', onSafeArea);
+      tg.offEvent?.('activated', onActivated);
       resetSafeAreaVars();
     };
   }, [
@@ -427,7 +537,29 @@ export function FullscreenProvider({ children }: { children: ReactNode }) {
     notifyUnavailable,
     clearConfirmTimer,
     setFullscreen,
+    scheduleFollowUps,
+    reassertFullscreen,
   ]);
+
+  // Foreground re-sync: iOS zeroes the insets while backgrounded and only refreshes them shortly
+  // after `visibilitychange`. Re-read immediately and again at 100ms/400ms.
+  useEffect(() => {
+    const onVisible = (): void => {
+      if (document.hidden) return;
+      if (tg) insetsRef.current = readSafeInsets(tg);
+      applyInsets();
+      reassertFullscreen();
+      requestBridgeSafeArea('safe');
+      requestBridgeSafeArea('content');
+      scheduleFollowUps();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [tg, applyInsets, reassertFullscreen, scheduleFollowUps]);
 
   // Browser fallback: mirror the standard event.
   useEffect(() => {

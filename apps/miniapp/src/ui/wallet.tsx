@@ -5,7 +5,7 @@
  * exists in the module holder and is written into the DOM on demand. Settings actions that touch
  * secrets require a fresh passcode re-authentication.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PIN_LENGTH, setInactivityTimeout } from '@onezerowallet/crypto-vault';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import { formatUsd } from '@onezerowallet/chain-ton';
@@ -285,12 +285,37 @@ export function SettingsTab({
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 300_000;
   });
 
-  useEffect(() => {
-    void (async () => {
-      setBioAvailable(await biometry.available());
-      setBioEnabled(await manager.hasBiometric());
-    })();
+  /**
+   * Telegram's `BiometricManager.init()` is asynchronous: `isBiometricAvailable` reads `false`
+   * until its callback fires on iOS. Keep re-reading for a short window so the row updates from
+   * "Unavailable" to "Off/On" when init resolves, instead of freezing the pre-init value.
+   */
+  const refreshBiometrics = useCallback(async (): Promise<boolean> => {
+    const [available, enabled] = await Promise.all([biometry.available(), manager.hasBiometric()]);
+    setBioAvailable(available);
+    setBioEnabled(enabled);
+    return available;
   }, [biometry, manager]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const read = (): void => {
+      void refreshBiometrics().then((available) => {
+        if (cancelled) return;
+        if (!available && tries < 10) {
+          tries += 1;
+          timer = setTimeout(read, 200);
+        }
+      });
+    };
+    read();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [refreshBiometrics]);
 
   const closeSheet = (): void => {
     setSheet(null);
@@ -376,14 +401,25 @@ export function SettingsTab({
     const passcode = bioPassRef.current?.value ?? '';
     if (bioPassRef.current) bioPassRef.current.value = '';
     setError(null);
+    setMessage(null);
     if (enable) {
-      const grant = await biometry.requestAccess('Protect your wallet');
+      // 1. Await the async BiometricManager.init(); a pre-init `false` is not authoritative.
+      const available = await refreshBiometrics();
+      if (!available) {
+        setError(t('settings.biometrics.unavailable'));
+        return;
+      }
+      // 2. Ask for Face ID / Touch ID permission. If it is still denied, point at device Settings.
+      const grant = await biometry.requestAccess('Enable Face ID for InfraBitWallet');
       if (!grant) {
-        // Permission was denied (or the device has no enrolment): say so and point at Settings.
         setError(t('settings.biometrics.denied'));
         biometry.openSettings();
         return;
       }
+      // 3. Prompt immediately so the user sees Face ID right away, then persist the token that
+      //    wraps the vault key. Losing the prompt is non-fatal (Telegram returns no token before
+      //    one is saved); the passcode still authorizes the enable below.
+      await biometry.authenticate('Confirm Face ID to unlock wallet');
       const enabled = await manager.enableBiometric(passcode);
       if (!enabled.ok) {
         setError(t('unlock.wrong'));
@@ -531,6 +567,7 @@ export function SettingsTab({
             title="Biometrics"
             value={bioAvailable ? (bioEnabled ? 'On' : 'Off') : 'Unavailable'}
             onClick={() => {
+              void refreshBiometrics();
               setSheet('biometrics');
             }}
           />
@@ -715,7 +752,18 @@ export function SettingsTab({
               )}
             </>
           ) : (
-            <Notice tone="warning">Biometric unlock is unavailable on this device.</Notice>
+            <>
+              <Notice tone="warning">{t('settings.biometrics.unavailable')}</Notice>
+              {error ? <ErrorText>{error}</ErrorText> : null}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  void refreshBiometrics();
+                }}
+              >
+                {t('common.retry')}
+              </Button>
+            </>
           )}
         </Sheet>
       ) : null}

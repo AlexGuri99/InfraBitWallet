@@ -1,8 +1,25 @@
 /** Same-origin client for the cross-chain swap proxy (`/api/chain/swap/*`). */
 import { getTelegramInitData } from '../telegram/init-data';
 
+export type CrossSwapProviderId = 'changenow' | 'simpleswap' | 'changelly';
+
 export interface CrossSwapQuoteApi {
-  provider: 'changenow';
+  provider: CrossSwapProviderId;
+  /** `direct` = one provider hop; `two_leg` = A -> USDT -> B. */
+  routeType?: 'direct' | 'two_leg' | undefined;
+  bridgeAsset?: 'USDT' | undefined;
+  /** Both legs for a 2-leg route. */
+  legs?:
+    | {
+        provider: CrossSwapProviderId;
+        fromAsset: { id: string; symbol: string; decimals: number };
+        toAsset: { id: string; symbol: string; decimals: number };
+        fromAmountRaw: string;
+        toAmountRaw: string;
+        toAmount: string;
+        minAmountRaw: string | null;
+      }[]
+    | undefined;
   fromAsset: { id: string; symbol: string; decimals: number };
   toAsset: { id: string; symbol: string; decimals: number };
   fromAmountRaw: string;
@@ -16,7 +33,9 @@ export interface CrossSwapQuoteApi {
 }
 
 export interface CrossSwapOrderApi {
-  provider: 'changenow';
+  provider: CrossSwapProviderId;
+  routeType?: 'direct' | 'two_leg' | undefined;
+  bridgeAsset?: 'USDT' | undefined;
   id: string;
   fromAsset: { id: string; symbol: string; decimals: number };
   toAsset: { id: string; symbol: string; decimals: number };
@@ -26,6 +45,19 @@ export interface CrossSwapOrderApi {
   payoutAddress: string;
   status: string;
   createdAt: number;
+  /** Both provider orders for a 2-leg route. */
+  legs?:
+    | {
+        provider: CrossSwapProviderId;
+        id: string;
+        fromAsset: { id: string; symbol: string; decimals: number };
+        toAsset: { id: string; symbol: string; decimals: number };
+        fromAmountRaw: string;
+        payinAddress: string;
+        payinExtraId: string | null;
+        status: string;
+      }[]
+    | undefined;
 }
 
 export type CrossSwapApiErrorCode =
@@ -80,6 +112,9 @@ export interface CrossSwapApi {
       toAsset: string;
       fromAmountRaw: string;
       payoutAddress: string;
+      provider?: CrossSwapProviderId | undefined;
+      routeType?: 'direct' | 'two_leg' | undefined;
+      bridgeAddress?: string | undefined;
     },
     signal?: AbortSignal,
   ): Promise<CrossSwapOrderApi>;

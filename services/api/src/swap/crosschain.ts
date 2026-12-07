@@ -1,69 +1,70 @@
 /**
- * Non-custodial cross-chain swap adapter (ChangeNOW v2 / LetsExchange-compatible REST).
+ * Cross-chain swap orchestrator.
+ *
+ * Providers are tried in a fixed order — ChangeNOW → SimpleSwap → Changelly — so a paused pair at
+ * one provider rolls over to the next configured provider for a direct 1-hop quote. If every
+ * direct provider reports `pair_unavailable` for `A → B` (and neither side is USDT), the
+ * orchestrator computes a 2-leg bridge route `A → USDT → B`, combining both legs into one quote
+ * (`routeType: 'two_leg'`, `bridgeAsset: 'USDT'`).
  *
  * The wallet never holds user funds: the provider returns a deposit address (`payinAddress`) and
  * optional memo/tag (`payinExtraId`); the client signs and broadcasts the source-chain transfer
- * through its own ChainAdapter. Quotes and orders are created server-side so the provider key and
- * RPC traffic never reach the browser.
+ * through its own ChainAdapter. Quotes and orders are created server-side so provider keys and RPC
+ * traffic never reach the browser.
  */
 import { z } from 'zod';
 import { formatUnits, parseUnits } from '@onezerowallet/chain-evm';
 import { cached, TTL } from '../ton/cache.js';
-import { ProviderError, fetchJson, type FetchLike } from '../ton/http.js';
 import { findSwapAsset, type SwapAssetConfig } from './assets.js';
 import { isValidAddressForChain } from './address.js';
+import {
+  changeNowCreate,
+  changeNowQuote,
+  DEFAULT_CHANGENOW_API_BASE,
+  MIN_AMOUNT_TIMEOUT_MS,
+} from './changenow.js';
+import { changellyCreate, changellyQuote, DEFAULT_CHANGELLY_API_BASE } from './changelly.js';
+import { DEFAULT_SIMPLESWAP_API_BASE, simpleSwapCreate, simpleSwapQuote } from './simpleswap.js';
+import {
+  classifySwapRejection,
+  CrossSwapError,
+  isCrossSwapClientError,
+  readProviderMinAmount,
+  type CrossSwapErrorCode,
+  type CrossSwapErrorDetails,
+} from './swap-error.js';
+import {
+  PROVIDER_ORDER,
+  type CrossSwapProviderId,
+  type ProviderCreateInput,
+  type ProviderOrder,
+  type ProviderQuote,
+  type ProviderQuoteInput,
+} from './provider-types.js';
+import type { FetchLike } from '../ton/http.js';
 
-export type CrossSwapErrorCode =
-  | 'invalid_request'
-  | 'swap_unavailable'
-  | 'amount_too_small'
-  | 'amount_too_large'
-  | 'pair_unavailable';
+export { CrossSwapError, isCrossSwapClientError, classifySwapRejection, readProviderMinAmount };
+export type { CrossSwapErrorCode, CrossSwapErrorDetails };
+export { MIN_AMOUNT_TIMEOUT_MS };
 
-/** Actionable, non-sensitive details for a rejected quote/order (major units as the provider sent). */
-export interface CrossSwapErrorDetails {
-  minAmount?: string;
-  maxAmount?: string;
-  message?: string;
-}
-
-export class CrossSwapError extends Error {
-  readonly code: CrossSwapErrorCode;
-  readonly reason: string;
-  readonly details: CrossSwapErrorDetails;
-
-  constructor(
-    code: CrossSwapErrorCode,
-    reason: string = code,
-    details: CrossSwapErrorDetails = {},
-  ) {
-    super(code);
-    this.name = 'CrossSwapError';
-    this.code = code;
-    this.reason = reason;
-    this.details = details;
-  }
-}
-
-/** Codes that describe a user-fixable request rather than an outage (HTTP 400, never 503). */
-export function isCrossSwapClientError(code: CrossSwapErrorCode): boolean {
-  return (
-    code === 'invalid_request' ||
-    code === 'amount_too_small' ||
-    code === 'amount_too_large' ||
-    code === 'pair_unavailable'
-  );
-}
+export const DEFAULT_CROSS_SWAP_API_BASE = DEFAULT_CHANGENOW_API_BASE;
 
 export interface CrossSwapConfig {
-  /** Provider API base, e.g. https://api.changenow.io */
+  /** ChangeNOW API base, e.g. https://api.changenow.io */
   apiBase: string;
-  /** Optional integrator key. Unset means cross-chain swaps are unavailable (fail closed). */
+  /** ChangeNOW integrator key. Unset means ChangeNOW is skipped (fail closed per provider). */
   apiKey?: string | undefined;
   priceApiBase?: string | undefined;
+  /** SimpleSwap v3 base. Defaults to the public API when a key is present. */
+  simpleSwapBase?: string | undefined;
+  /** SimpleSwap key. Unset means SimpleSwap is skipped gracefully. */
+  simpleSwapApiKey?: string | undefined;
+  /** Changelly v2 base. */
+  changellyBase?: string | undefined;
+  /** Changelly public key (paired with `changellyPrivateKey`); either missing skips Changelly. */
+  changellyApiKey?: string | undefined;
+  changellyPrivateKey?: string | undefined;
 }
-
-export const DEFAULT_CROSS_SWAP_API_BASE = 'https://api.changenow.io';
 
 function optionalUrl(raw: string | undefined): string | undefined {
   const value = raw?.trim();
@@ -81,9 +82,22 @@ export function loadCrossSwapConfig(
 ): CrossSwapConfig {
   const config: CrossSwapConfig = {
     apiBase: (optionalUrl(env['SWAP_API_BASE']) ?? DEFAULT_CROSS_SWAP_API_BASE).replace(/\/+$/, ''),
+    simpleSwapBase: (
+      optionalUrl(env['SIMPLESWAP_API_BASE']) ?? DEFAULT_SIMPLESWAP_API_BASE
+    ).replace(/\/+$/, ''),
+    changellyBase: (optionalUrl(env['CHANGELLY_API_BASE']) ?? DEFAULT_CHANGELLY_API_BASE).replace(
+      /\/+$/,
+      '',
+    ),
   };
   const apiKey = optionalSecret(env['SWAP_API_KEY']);
   if (apiKey) config.apiKey = apiKey;
+  const simpleSwapApiKey = optionalSecret(env['SIMPLESWAP_API_KEY']);
+  if (simpleSwapApiKey) config.simpleSwapApiKey = simpleSwapApiKey;
+  const changellyApiKey = optionalSecret(env['CHANGELLY_API_KEY']);
+  const changellyPrivateKey = optionalSecret(env['CHANGELLY_PRIVATE_KEY']);
+  if (changellyApiKey) config.changellyApiKey = changellyApiKey;
+  if (changellyPrivateKey) config.changellyPrivateKey = changellyPrivateKey;
   return config;
 }
 
@@ -94,8 +108,26 @@ export interface CrossSwapQuoteRequest {
   fromAmountRaw: string;
 }
 
+/** One leg of a (possibly 2-leg) route. */
+export interface CrossSwapQuoteLeg {
+  provider: CrossSwapProviderId;
+  fromAsset: SwapAssetConfig;
+  toAsset: SwapAssetConfig;
+  fromAmountRaw: string;
+  toAmountRaw: string;
+  toAmount: string;
+  minAmountRaw: string | null;
+  networkFeeRaw: string | null;
+  estimatedTimeSeconds: number | null;
+}
+
 export interface CrossSwapQuote {
-  provider: 'changenow';
+  /** Provider that completes the final delivery (leg 2 for a 2-leg route). */
+  provider: CrossSwapProviderId;
+  /** `direct` = one provider hop; `two_leg` = A → USDT → B. */
+  routeType: 'direct' | 'two_leg';
+  /** Present only for 2-leg routes. */
+  bridgeAsset?: 'USDT' | undefined;
   fromAsset: SwapAssetConfig;
   toAsset: SwapAssetConfig;
   fromAmountRaw: string;
@@ -107,18 +139,40 @@ export interface CrossSwapQuote {
   /** Output per input unit (major units). */
   rate: number;
   estimatedTimeSeconds: number | null;
-  /** Provider-reported network fee in source smallest units, when supplied. */
+  /** Provider-reported network fee in source smallest units, when supplied (sum of both legs). */
   networkFeeRaw: string | null;
   updatedAt: number;
+  /** Both legs for a 2-leg route (absent for direct routes). */
+  legs?: CrossSwapQuoteLeg[] | undefined;
 }
 
 export interface CrossSwapCreateRequest extends CrossSwapQuoteRequest {
   payoutAddress: string;
   refundAddress?: string | undefined;
+  /** Preferred provider for a direct order (e.g. the one the quote came from). */
+  provider?: CrossSwapProviderId | undefined;
+  /** Force/allow a 2-leg route. Omitted = automatic. */
+  routeType?: 'direct' | 'two_leg' | undefined;
+  /** User's own USDT address on the bridge chain (leg-1 payout, leg-2 source). */
+  bridgeAddress?: string | undefined;
+}
+
+export interface CrossSwapOrderLeg {
+  provider: CrossSwapProviderId;
+  id: string;
+  fromAsset: SwapAssetConfig;
+  toAsset: SwapAssetConfig;
+  fromAmountRaw: string;
+  payinAddress: string;
+  payinExtraId: string | null;
+  status: string;
 }
 
 export interface CrossSwapOrder {
-  provider: 'changenow';
+  provider: CrossSwapProviderId;
+  routeType: 'direct' | 'two_leg';
+  bridgeAsset?: 'USDT' | undefined;
+  /** Composite id for 2-leg routes (`leg1Id+leg2Id`); the leg-1 id for direct routes. */
   id: string;
   fromAsset: SwapAssetConfig;
   toAsset: SwapAssetConfig;
@@ -128,6 +182,8 @@ export interface CrossSwapOrder {
   payoutAddress: string;
   status: string;
   createdAt: number;
+  /** Both orders for a 2-leg route (absent for direct routes). */
+  legs?: CrossSwapOrderLeg[] | undefined;
 }
 
 export interface CrossSwapOptions {
@@ -136,8 +192,6 @@ export interface CrossSwapOptions {
   now?: (() => number) | undefined;
   signal?: AbortSignal | undefined;
 }
-
-const PROVIDER_PREFIX = '/v2/exchange';
 
 function requireAsset(id: string, role: 'from' | 'to'): SwapAssetConfig {
   const asset = findSwapAsset(id);
@@ -152,301 +206,434 @@ function majorAmount(raw: string, asset: SwapAssetConfig): string {
   return formatUnits(BigInt(raw), asset.decimals);
 }
 
-function query(params: Record<string, string | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) search.set(key, value);
-  }
-  return search.toString();
+function isUsdt(asset: SwapAssetConfig): boolean {
+  return asset.symbol.toUpperCase() === 'USDT';
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+function isPaused(error: unknown): error is CrossSwapError {
+  return error instanceof CrossSwapError && error.code === 'pair_unavailable';
 }
 
-function numberField(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
-    return Number(value);
-  }
-  return null;
+// ------------------------------------------------------------------ provider selection
+
+interface ProviderHandle {
+  id: CrossSwapProviderId;
+  quote: (input: ProviderQuoteInput, options: CrossSwapOptions) => Promise<ProviderQuote>;
+  create: (input: ProviderCreateInput, options: CrossSwapOptions) => Promise<ProviderOrder>;
 }
 
-function stringField(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+function providerConfigured(config: CrossSwapConfig, id: CrossSwapProviderId): boolean {
+  if (id === 'changenow') return typeof config.apiKey === 'string' && config.apiKey !== '';
+  if (id === 'simpleswap') {
+    return typeof config.simpleSwapApiKey === 'string' && config.simpleSwapApiKey !== '';
+  }
+  return (
+    typeof config.changellyApiKey === 'string' &&
+    config.changellyApiKey !== '' &&
+    typeof config.changellyPrivateKey === 'string' &&
+    config.changellyPrivateKey !== ''
+  );
 }
 
-function ensureConfigured(options: CrossSwapOptions): string {
-  const key = options.config.apiKey;
-  if (!key) throw new CrossSwapError('swap_unavailable', 'not_configured');
-  return key;
-}
-
-/**
- * Classify an upstream 4xx rejection into an actionable error.
- *
- * ChangeNOW (and LetsExchange-shaped providers) answer a bad quote with a JSON body such as
- * `{ "error": "deposit_too_small", "minAmount": "0.001" }`, `{ "error": "out_of_range" }` or
- * `{ "error": "currency_is_not_available" }`. Only the fields below are read — never headers,
- * keys or arbitrary upstream text — and the raw message is dropped unless it is a short string.
- */
-export function classifySwapRejection(payload: unknown): CrossSwapError | null {
-  const body = record(payload);
-  if (!body) return null;
-  const codeText = (stringField(body['error']) ?? '').toLowerCase();
-  const messageText = stringField(body['message']) ?? stringField(body['error_description']);
-  const minAmount = stringField(body['minAmount']) ?? stringField(body['min']);
-  const maxAmount = stringField(body['maxAmount']) ?? stringField(body['max']);
-  const message = messageText !== null && messageText.length <= 200 ? messageText : undefined;
-
-  if (maxAmount !== null) {
-    return new CrossSwapError('amount_too_large', 'amount_too_large', {
-      maxAmount,
-      ...(message !== undefined ? { message } : {}),
-    });
+function providerHandle(config: CrossSwapConfig, id: CrossSwapProviderId): ProviderHandle {
+  if (id === 'changenow') {
+    return {
+      id,
+      quote: (input, options) =>
+        changeNowQuote(
+          input,
+          { base: config.apiBase, apiKey: config.apiKey ?? '' },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
+      create: (input, options) =>
+        changeNowCreate(
+          input,
+          { base: config.apiBase, apiKey: config.apiKey ?? '' },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
+    };
   }
-  if (minAmount !== null) {
-    return new CrossSwapError('amount_too_small', 'amount_too_small', {
-      minAmount,
-      ...(message !== undefined ? { message } : {}),
-    });
+  if (id === 'simpleswap') {
+    return {
+      id,
+      quote: (input, options) =>
+        simpleSwapQuote(
+          input,
+          {
+            base: config.simpleSwapBase ?? DEFAULT_SIMPLESWAP_API_BASE,
+            apiKey: config.simpleSwapApiKey ?? '',
+          },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
+      create: (input, options) =>
+        simpleSwapCreate(
+          input,
+          {
+            base: config.simpleSwapBase ?? DEFAULT_SIMPLESWAP_API_BASE,
+            apiKey: config.simpleSwapApiKey ?? '',
+          },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
+    };
   }
-  if (/too_small|toosmall|out_of_range|outofrange|below|minimum|min_amount/.test(codeText)) {
-    return new CrossSwapError('amount_too_small', 'amount_too_small', {
-      ...(message !== undefined ? { message } : {}),
-    });
-  }
-  if (/too_large|toolarge|exceed|maximum|max_amount/.test(codeText)) {
-    return new CrossSwapError('amount_too_large', 'amount_too_large', {
-      ...(message !== undefined ? { message } : {}),
-    });
-  }
-  if (
-    /pair|currency|unsupported|not_available|notavailable|unavailable|maintenance|disabled|not_supported/.test(
-      codeText,
-    )
-  ) {
-    return new CrossSwapError('pair_unavailable', 'pair_unavailable', {
-      ...(message !== undefined ? { message } : {}),
-    });
-  }
-  return null;
-}
-
-/** Short, best-effort lookup used to populate `minAmount` when a rejection omitted it. */
-/** Timeout for the provider-minimum fallbacks (min-amount is sometimes slow, not down). */
-export const MIN_AMOUNT_TIMEOUT_MS = 5_000;
-
-/**
- * Read a provider minimum from any of the shapes ChangeNOW uses: a numeric field, a numeric
- * string, or a nested object. Returns null when no usable positive number is present.
- */
-export function readProviderMinAmount(payload: unknown): string | null {
-  const body = record(payload);
-  if (!body) return null;
-  // `/v2/exchange/range` nests the bounds: { from: { minAmount, maxAmount } }.
-  const fromRange = record(body['from']);
-  for (const candidate of [
-    body['minAmount'],
-    body['min'],
-    body['minimum'],
-    fromRange?.['minAmount'],
-    fromRange?.['min'],
-  ]) {
-    const text = stringField(candidate);
-    if (text !== null && /^\d+(?:\.\d+)?$/.test(text) && Number(text) > 0) return text;
-    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
-      return String(candidate);
-    }
-  }
-  return null;
-}
-
-/** Provider query shared by estimated-amount, min-amount and range so they never diverge. */
-function pairParams(from: SwapAssetConfig, to: SwapAssetConfig): Record<string, string> {
   return {
-    fromCurrency: from.providerCurrency,
-    toCurrency: to.providerCurrency,
-    fromNetwork: from.providerNetwork,
-    toNetwork: to.providerNetwork,
+    id,
+    quote: (input, options) =>
+      changellyQuote(
+        input,
+        {
+          base: config.changellyBase ?? DEFAULT_CHANGELLY_API_BASE,
+          apiKey: config.changellyApiKey ?? '',
+          privateKey: config.changellyPrivateKey ?? '',
+        },
+        { fetchImpl: options.fetchImpl, signal: options.signal },
+      ),
+    create: (input, options) =>
+      changellyCreate(
+        input,
+        {
+          base: config.changellyBase ?? DEFAULT_CHANGELLY_API_BASE,
+          apiKey: config.changellyApiKey ?? '',
+          privateKey: config.changellyPrivateKey ?? '',
+        },
+        { fetchImpl: options.fetchImpl, signal: options.signal },
+      ),
   };
 }
 
-/**
- * Best-effort provider minimum for a pair.
- *
- * `/v2/exchange/min-amount` is tried first with a 5s budget; if it fails or returns an
- * unparseable body, `/v2/exchange/range` is tried with the same budget. Both use the exact
- * `(fromCurrency, toCurrency, fromNetwork, toNetwork)` identifiers as the quote request, so a
- * mapping bug in one call is a mapping bug in all of them (covered by a test).
- */
-export async function fetchProviderMinAmount(
-  from: SwapAssetConfig,
-  to: SwapAssetConfig,
-  options: CrossSwapOptions,
-): Promise<string | null> {
-  const apiKey = options.config.apiKey;
-  if (!apiKey) return null;
-  const params = query({ ...pairParams(from, to), flow: 'standard', api_key: apiKey });
-  for (const path of ['/min-amount', '/range']) {
-    try {
-      const json = await fetchJson<unknown>(
-        'swap',
-        `${options.config.apiBase}${PROVIDER_PREFIX}${path}?${params}`,
-        {
-          fetchImpl: options.fetchImpl,
-          signal: options.signal,
-          timeoutMs: MIN_AMOUNT_TIMEOUT_MS,
-        },
-      );
-      const minAmount = readProviderMinAmount(json);
-      if (minAmount !== null) return minAmount;
-    } catch {
-      // Try the next endpoint; both failing falls back to the generic copy.
-    }
-  }
-  return null;
+/** Configured providers in cascade order, optionally with a preferred provider first. */
+function configuredProviders(
+  config: CrossSwapConfig,
+  preferred?: CrossSwapProviderId,
+): ProviderHandle[] {
+  const order = preferred
+    ? [preferred, ...PROVIDER_ORDER.filter((id) => id !== preferred)]
+    : [...PROVIDER_ORDER];
+  return order
+    .filter((id) => providerConfigured(config, id))
+    .map((id) => providerHandle(config, id));
 }
 
-function quoteParams(
+function ensureAnyConfigured(config: CrossSwapConfig): void {
+  if (!PROVIDER_ORDER.some((id) => providerConfigured(config, id))) {
+    throw new CrossSwapError('swap_unavailable', 'not_configured');
+  }
+}
+
+// ------------------------------------------------------------------ quote
+
+function computeRate(
+  fromAmountRaw: string,
+  from: SwapAssetConfig,
+  toAmountRaw: string,
+  to: SwapAssetConfig,
+): number {
+  const fromMajor = Number(formatUnits(BigInt(fromAmountRaw), from.decimals));
+  const toMajor = Number(formatUnits(BigInt(toAmountRaw), to.decimals));
+  return fromMajor > 0 ? toMajor / fromMajor : 0;
+}
+
+/**
+ * Direct 1-hop quote, cascading across configured providers. A `pair_unavailable` (or an outage)
+ * at one provider moves to the next; actionable amount errors stop immediately.
+ */
+async function directQuote(
   from: SwapAssetConfig,
   to: SwapAssetConfig,
-  amount: string,
-  apiKey: string,
-): string {
-  return query({
-    ...pairParams(from, to),
-    fromAmount: amount,
-    flow: 'standard',
-    type: 'direct',
-    api_key: apiKey,
-  });
+  fromAmountRaw: string,
+  options: CrossSwapOptions,
+  preferred?: CrossSwapProviderId,
+): Promise<CrossSwapQuote> {
+  const handles = configuredProviders(options.config, preferred);
+  let lastError: CrossSwapError | null = null;
+  for (const handle of handles) {
+    try {
+      const quote = await handle.quote({ from, to, fromAmountRaw }, options);
+      return {
+        provider: quote.provider,
+        routeType: 'direct',
+        fromAsset: from,
+        toAsset: to,
+        fromAmountRaw,
+        toAmountRaw: quote.toAmountRaw,
+        toAmount: quote.toAmount,
+        minAmountRaw: quote.minAmountRaw,
+        rate: computeRate(fromAmountRaw, from, quote.toAmountRaw, to),
+        estimatedTimeSeconds: quote.estimatedTimeSeconds,
+        networkFeeRaw: quote.networkFeeRaw,
+        updatedAt: (options.now ?? Date.now)(),
+      };
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        // Continue on a paused pair or a provider outage; stop on actionable amount errors.
+        if (error.code === 'pair_unavailable' || error.code === 'swap_unavailable') {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+      throw error;
+    }
+  }
+  throw lastError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+}
+
+/** USDT bridge candidates, optimal network first (native/low-fee chains preferred). */
+const BRIDGE_CANDIDATE_IDS = [
+  'ton:usdt',
+  'tron:usdt',
+  'sol:es9vmfrzacermjfrf4h2fyd4kconky11mccce8benwnyb',
+  'evm:0xdac17f958d2ee523a2206206994597c13d831ec7',
+  'evm:0x55d398326f99059ff775485246999027b3197955',
+] as const;
+
+/** Add a leg's provider fee (already in source units) into a running total. */
+function addRaw(a: bigint | null, b: bigint | null): bigint | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return a + b;
+}
+
+/**
+ * Compute `A → USDT → B` when every direct provider is paused.
+ *
+ * The unified quote reports the final leg's output, the first leg's minimum (in source units), and
+ * a summed fee estimate. Each leg is quoted through the same provider cascade.
+ */
+async function twoLegQuote(
+  from: SwapAssetConfig,
+  to: SwapAssetConfig,
+  fromAmountRaw: string,
+  options: CrossSwapOptions,
+  directError: CrossSwapError | null,
+): Promise<CrossSwapQuote> {
+  if (isUsdt(from) || isUsdt(to)) {
+    throw directError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+  }
+  let lastError = directError;
+  for (const bridgeId of BRIDGE_CANDIDATE_IDS) {
+    const bridge = findSwapAsset(bridgeId);
+    if (!bridge || bridge.id === from.id || bridge.id === to.id) continue;
+    try {
+      const leg1 = await directQuote(from, bridge, fromAmountRaw, options);
+      const leg2 = await directQuote(bridge, to, leg1.toAmountRaw, options);
+      const leg1Fee = leg1.networkFeeRaw !== null ? BigInt(leg1.networkFeeRaw) : null;
+      // Convert the leg-2 fee (USDT units) back into source units through leg 1's rate.
+      const leg2Fee =
+        leg2.networkFeeRaw !== null && leg1.rate > 0
+          ? BigInt(Math.round(Number(leg2.networkFeeRaw) / leg1.rate))
+          : null;
+      const totalFee = addRaw(leg1Fee, leg2Fee);
+      return {
+        provider: leg2.provider,
+        routeType: 'two_leg',
+        bridgeAsset: 'USDT',
+        fromAsset: from,
+        toAsset: to,
+        fromAmountRaw,
+        toAmountRaw: leg2.toAmountRaw,
+        toAmount: leg2.toAmount,
+        minAmountRaw: leg1.minAmountRaw,
+        rate: computeRate(fromAmountRaw, from, leg2.toAmountRaw, to),
+        estimatedTimeSeconds:
+          leg1.estimatedTimeSeconds !== null && leg2.estimatedTimeSeconds !== null
+            ? leg1.estimatedTimeSeconds + leg2.estimatedTimeSeconds
+            : null,
+        networkFeeRaw: totalFee === null ? null : totalFee.toString(),
+        updatedAt: (options.now ?? Date.now)(),
+        legs: [toQuoteLeg(leg1), toQuoteLeg(leg2)],
+      };
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        lastError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+}
+
+function toQuoteLeg(quote: CrossSwapQuote): CrossSwapQuoteLeg {
+  return {
+    provider: quote.provider,
+    fromAsset: quote.fromAsset,
+    toAsset: quote.toAsset,
+    fromAmountRaw: quote.fromAmountRaw,
+    toAmountRaw: quote.toAmountRaw,
+    toAmount: quote.toAmount,
+    minAmountRaw: quote.minAmountRaw,
+    networkFeeRaw: quote.networkFeeRaw,
+    estimatedTimeSeconds: quote.estimatedTimeSeconds,
+  };
 }
 
 export async function getCrossSwapQuote(
   request: CrossSwapQuoteRequest,
   options: CrossSwapOptions,
 ): Promise<CrossSwapQuote> {
-  const apiKey = ensureConfigured(options);
+  ensureAnyConfigured(options.config);
   const from = requireAsset(request.fromAsset, 'from');
   const to = requireAsset(request.toAsset, 'to');
   if (from.id === to.id) throw new CrossSwapError('invalid_request', 'same_asset');
-  const amount = majorAmount(request.fromAmountRaw, from);
+  majorAmount(request.fromAmountRaw, from);
   const now = options.now ?? Date.now;
 
-  try {
-    return await cached(
-      `swap:quote:${from.id}:${to.id}:${request.fromAmountRaw}`,
-      TTL.priceMs,
-      async () => {
-        const json = await fetchJson<unknown>(
-          'swap',
-          `${options.config.apiBase}${PROVIDER_PREFIX}/estimated-amount?${quoteParams(from, to, amount, apiKey)}`,
-          { fetchImpl: options.fetchImpl, signal: options.signal, readErrorBody: true },
-        );
-        const body = record(json);
-        const toAmountText =
-          (body && stringField(body['toAmount'])) ??
-          (body && stringField(body['estimatedAmount'])) ??
-          null;
-        const toAmountRaw = toAmountText !== null ? parseUnits(toAmountText, to.decimals) : null;
-        if (toAmountRaw === null || toAmountRaw <= 0n) {
-          throw new CrossSwapError('swap_unavailable', 'no_quote');
-        }
-        const minText =
-          (body && stringField(body['minAmount'])) ??
-          (body && stringField(body['minimum'])) ??
-          null;
-        const minRaw = minText !== null ? parseUnits(minText, from.decimals) : null;
-        const feeText = body ? stringField(body['networkFee']) : null;
-        const feeRaw = feeText !== null ? parseUnits(feeText, from.decimals) : null;
-        const fromMajor = Number(formatUnits(BigInt(request.fromAmountRaw), from.decimals));
-        const toMajor = Number(formatUnits(toAmountRaw, to.decimals));
-        const rate = fromMajor > 0 ? toMajor / fromMajor : 0;
-        if (!Number.isFinite(rate) || rate <= 0) {
-          throw new CrossSwapError('swap_unavailable', 'no_quote');
-        }
-        return {
-          provider: 'changenow' as const,
-          fromAsset: from,
-          toAsset: to,
-          fromAmountRaw: request.fromAmountRaw,
-          toAmountRaw: toAmountRaw.toString(),
-          toAmount: formatUnits(toAmountRaw, to.decimals),
-          minAmountRaw: minRaw === null ? null : minRaw.toString(),
-          rate,
-          estimatedTimeSeconds:
-            numberField(body?.['estimatedTime']) ??
-            numberField(body?.['transactionSpeedForecast']) ??
-            null,
-          networkFeeRaw: feeRaw === null ? null : feeRaw.toString(),
-          updatedAt: now(),
-        };
-      },
-      now,
-    );
-  } catch (error) {
-    if (error instanceof CrossSwapError) throw error;
-    if (error instanceof ProviderError) {
-      const classified = await classifyProviderFailure(error, from, to, options, amount);
-      if (classified) throw classified;
-      throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
+  const run = async (): Promise<CrossSwapQuote> => {
+    let directError: CrossSwapError | null = null;
+    try {
+      return await directQuote(from, to, request.fromAmountRaw, options);
+    } catch (error) {
+      if (!isPaused(error)) throw error;
+      directError = error;
     }
-    throw error;
-  }
+    // Every direct provider paused the pair: try the automated 2-leg route via USDT.
+    return twoLegQuote(from, to, request.fromAmountRaw, options, directError);
+  };
+
+  // Never cache when a fetch implementation is injected (tests / deterministic callers).
+  if (options.fetchImpl !== undefined) return run();
+  return cached(`swap:quote:${from.id}:${to.id}:${request.fromAmountRaw}`, TTL.priceMs, run, now);
 }
 
-/**
- * Turn an upstream failure into a structured swap error.
- *
- * ChangeNOW answers a dust amount with a generic 400 (`pair_is_inactive`, `not_valid_params`)
- * that carries no `minAmount`, so ANY 4xx (other than an explicit too-large) is cross-checked
- * against `/v2/exchange/min-amount` for this pair:
- *
- * - minimum resolved and the requested amount is below it → `amount_too_small` + `minAmount`
- *   (the UI shows "Minimum swap amount is ~X" with the "Use min" chip).
- * - minimum resolved and the amount is not below it, or the lookup failed → the classified
- *   `amount_too_small`, or `pair_unavailable` when the provider refused the request.
- * - 5xx, timeouts and network errors → `null`, i.e. a genuine `swap_unavailable` outage (HTTP 503).
- */
-async function classifyProviderFailure(
-  error: ProviderError,
+// ------------------------------------------------------------------ order creation
+
+async function directCreate(
+  input: ProviderCreateInput,
+  options: CrossSwapOptions,
+  preferred?: CrossSwapProviderId,
+): Promise<CrossSwapOrder> {
+  const { from, to } = input;
+  const handles = configuredProviders(options.config, preferred);
+  let lastError: CrossSwapError | null = null;
+  for (const handle of handles) {
+    try {
+      const order = await handle.create(input, options);
+      // Fail closed on a deposit address that does not match the SOURCE chain.
+      if (!isValidAddressForChain(from.chain, order.payinAddress)) {
+        throw new CrossSwapError('swap_unavailable', 'invalid_payin_address');
+      }
+      return {
+        provider: order.provider,
+        routeType: 'direct',
+        id: order.id,
+        fromAsset: from,
+        toAsset: to,
+        fromAmountRaw: input.fromAmountRaw,
+        payinAddress: order.payinAddress,
+        payinExtraId: order.payinExtraId,
+        payoutAddress: input.payoutAddress,
+        status: order.status,
+        createdAt: (options.now ?? Date.now)(),
+      };
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        if (error.code === 'pair_unavailable' || error.code === 'swap_unavailable') {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+      throw error;
+    }
+  }
+  throw lastError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+}
+
+async function twoLegCreate(
+  request: CrossSwapCreateRequest,
   from: SwapAssetConfig,
   to: SwapAssetConfig,
   options: CrossSwapOptions,
-  fromAmountMajor: string,
-): Promise<CrossSwapError | null> {
-  const status = error.status;
-  if (status === null || status < 400 || status >= 500) return null;
-  const classified = classifySwapRejection(error.body);
-  if (classified?.code === 'amount_too_large') return classified;
-
-  const minAmount = await fetchProviderMinAmount(from, to, options);
-  const requested = Number(fromAmountMajor);
-  const minimum = minAmount === null ? Number.NaN : Number(minAmount);
-  if (
-    minAmount !== null &&
-    Number.isFinite(minimum) &&
-    minimum > 0 &&
-    (!Number.isFinite(requested) || requested < minimum)
-  ) {
-    return new CrossSwapError('amount_too_small', 'amount_too_small', {
-      minAmount,
-      ...(classified?.details.message !== undefined ? { message: classified.details.message } : {}),
-    });
+  directError?: CrossSwapError,
+): Promise<CrossSwapOrder> {
+  if (isUsdt(from) || isUsdt(to)) {
+    throw directError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
   }
-  return classified ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+  const bridgeAddress = request.bridgeAddress?.trim() ?? '';
+  if (bridgeAddress === '') {
+    throw new CrossSwapError('invalid_request', 'missing_bridge_address');
+  }
+  let lastError = directError ?? null;
+  for (const bridgeId of BRIDGE_CANDIDATE_IDS) {
+    const bridge = findSwapAsset(bridgeId);
+    if (!bridge || bridge.id === from.id || bridge.id === to.id) continue;
+    const payout = request.payoutAddress;
+    if (!isValidAddressForChain(bridge.chain, bridgeAddress)) {
+      throw new CrossSwapError('invalid_request', 'invalid_bridge_address');
+    }
+    try {
+      // Quote leg 1 so the leg-2 amount matches what leg 1 is expected to deliver.
+      const leg1Quote = await directQuote(from, bridge, request.fromAmountRaw, options);
+      const leg1 = await directCreate(
+        { from, to: bridge, fromAmountRaw: request.fromAmountRaw, payoutAddress: bridgeAddress },
+        options,
+      );
+      const leg2 = await directCreate(
+        {
+          from: bridge,
+          to,
+          fromAmountRaw: leg1Quote.toAmountRaw,
+          payoutAddress: payout,
+        },
+        options,
+      );
+      return {
+        provider: leg2.provider,
+        routeType: 'two_leg',
+        bridgeAsset: 'USDT',
+        id: `${leg1.id}+${leg2.id}`,
+        fromAsset: from,
+        toAsset: to,
+        fromAmountRaw: request.fromAmountRaw,
+        payinAddress: leg1.payinAddress,
+        payinExtraId: leg1.payinExtraId,
+        payoutAddress: payout,
+        status: 'new',
+        createdAt: (options.now ?? Date.now)(),
+        legs: [
+          {
+            provider: leg1.provider,
+            id: leg1.id,
+            fromAsset: from,
+            toAsset: bridge,
+            fromAmountRaw: leg1.fromAmountRaw,
+            payinAddress: leg1.payinAddress,
+            payinExtraId: leg1.payinExtraId,
+            status: leg1.status,
+          },
+          {
+            provider: leg2.provider,
+            id: leg2.id,
+            fromAsset: bridge,
+            toAsset: to,
+            fromAmountRaw: leg2.fromAmountRaw,
+            payinAddress: leg2.payinAddress,
+            payinExtraId: leg2.payinExtraId,
+            status: leg2.status,
+          },
+        ],
+      };
+    } catch (error) {
+      if (error instanceof CrossSwapError) {
+        lastError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
 }
 
 export async function createCrossSwapOrder(
   request: CrossSwapCreateRequest,
   options: CrossSwapOptions,
 ): Promise<CrossSwapOrder> {
-  const apiKey = ensureConfigured(options);
+  ensureAnyConfigured(options.config);
   const from = requireAsset(request.fromAsset, 'from');
   const to = requireAsset(request.toAsset, 'to');
   if (from.id === to.id) throw new CrossSwapError('invalid_request', 'same_asset');
-  const amount = majorAmount(request.fromAmountRaw, from);
+  majorAmount(request.fromAmountRaw, from);
   const payoutAddress = request.payoutAddress.trim();
   if (
     payoutAddress.length < 8 ||
@@ -458,62 +645,34 @@ export async function createCrossSwapOrder(
     throw new CrossSwapError('invalid_request', 'invalid_payout_address');
   }
 
-  try {
-    const json = await fetchJson<unknown>('swap', `${options.config.apiBase}${PROVIDER_PREFIX}`, {
-      method: 'POST',
-      readErrorBody: true,
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        fromCurrency: from.providerCurrency,
-        toCurrency: to.providerCurrency,
-        fromNetwork: from.providerNetwork,
-        toNetwork: to.providerNetwork,
-        fromAmount: amount,
-        address: payoutAddress,
-        ...(request.refundAddress !== undefined && request.refundAddress.trim() !== ''
-          ? { refundAddress: request.refundAddress.trim() }
-          : {}),
-        flow: 'standard',
-        type: 'direct',
-        api_key: apiKey,
-      }),
-      fetchImpl: options.fetchImpl,
-      signal: options.signal,
-    });
-    const body = record(json);
-    const id = body ? (stringField(body['id']) ?? stringField(body['orderId'])) : null;
-    const payinAddress = body
-      ? (stringField(body['payinAddress']) ?? stringField(body['depositAddress']))
-      : null;
-    if (!id || !payinAddress) throw new CrossSwapError('swap_unavailable', 'no_order');
-    const payinExtraId =
-      (body && stringField(body['payinExtraId'])) ??
-      (body && stringField(body['depositExtraId'])) ??
-      null;
-    // The provider hands us the deposit address the user's funds go to: a malformed one for the
-    // SOURCE chain is a provider fault, so fail closed instead of showing it for payment.
-    if (!isValidAddressForChain(from.chain, payinAddress)) {
-      throw new CrossSwapError('swap_unavailable', 'invalid_payin_address');
-    }
-    return {
-      provider: 'changenow',
-      id,
-      fromAsset: from,
-      toAsset: to,
-      fromAmountRaw: request.fromAmountRaw,
-      payinAddress,
-      payinExtraId,
-      payoutAddress,
-      status: (body && stringField(body['status'])) ?? 'new',
-      createdAt: (options.now ?? Date.now)(),
-    };
-  } catch (error) {
-    if (error instanceof CrossSwapError) throw error;
-    if (error instanceof ProviderError) {
-      const classified = await classifyProviderFailure(error, from, to, options, amount);
-      if (classified) throw classified;
-      throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
-    }
-    throw error;
+  if (request.routeType === 'two_leg') {
+    return twoLegCreate(request, from, to, options);
   }
+
+  try {
+    return await directCreate(
+      {
+        from,
+        to,
+        fromAmountRaw: request.fromAmountRaw,
+        payoutAddress,
+        ...(request.refundAddress !== undefined ? { refundAddress: request.refundAddress } : {}),
+      },
+      options,
+      request.provider,
+    );
+  } catch (error) {
+    if (!isPaused(error)) throw error;
+    return twoLegCreate(request, from, to, options, error);
+  }
+}
+
+/** Exposed for tests: explicit provider list resolver. */
+export function configuredSwapProviders(config: CrossSwapConfig): CrossSwapProviderId[] {
+  return PROVIDER_ORDER.filter((id) => providerConfigured(config, id));
+}
+
+// Keep the parsed-provider-minimum helper reachable from the orchestrator for callers that need it.
+export function parseProviderMinRaw(minMajor: string, asset: SwapAssetConfig): string | null {
+  return parseUnits(minMajor, asset.decimals)?.toString() ?? null;
 }

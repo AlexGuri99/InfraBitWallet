@@ -17,6 +17,7 @@ import {
   installTelegramNativeEventBridge,
   resetTelegramNativeEvents,
 } from '../telegram/native-events';
+import { resyncTelegramSafeArea } from '../telegram/fullscreen';
 
 const FAST = { argon2TimeCost: 2, argon2MemoryCost: 19456, argon2Parallelism: 1 };
 
@@ -263,9 +264,9 @@ describe('fullscreen toggle', () => {
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: true });
       });
-      // Fullscreen floors the content band at 46px (Telegram's floating pill bar).
-      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('46px');
-      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('46px');
+      // Fullscreen floors the content band at 44px (Telegram's floating pill bar).
+      expect(root.getPropertyValue('--tg-content-safe-area-inset-top')).toBe('44px');
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('44px');
 
       act(() => {
         harness.setInsets({ top: 40, bottom: 0 }, { top: 52, bottom: 0 });
@@ -279,7 +280,7 @@ describe('fullscreen toggle', () => {
     }
   });
 
-  it('uses a 46px content clearance in fullscreen when Telegram reports none yet', async () => {
+  it('uses a 44px content clearance in fullscreen when Telegram reports none yet', async () => {
     const harness = installFullscreenMock();
     try {
       await renderHome();
@@ -291,7 +292,7 @@ describe('fullscreen toggle', () => {
       });
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
-      ).toBe('46px');
+      ).toBe('44px');
 
       act(() => {
         harness.emit('fullscreenChanged', { isFullscreen: false });
@@ -546,7 +547,7 @@ describe('fullscreen toggle', () => {
       });
       expect(
         document.documentElement.style.getPropertyValue('--tg-content-safe-area-inset-top'),
-      ).toBe('46px');
+      ).toBe('44px');
 
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 1700);
@@ -622,5 +623,63 @@ describe('fullscreen toggle', () => {
 
     await renderHome();
     expect(screen.queryByRole('button', { name: /fullscreen/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('safe-area re-sync after background / unlock', () => {
+  it('re-reads insets, re-applies fullscreen and floors content at 44px', () => {
+    const harness = installFullscreenMock();
+    try {
+      const tg = webAppRecord();
+      tg.isFullscreen = true;
+      tg.safeAreaInset = { top: 59, bottom: 34, left: 0, right: 0 };
+      tg.contentSafeAreaInset = { top: 52, bottom: 0, left: 0, right: 0 };
+
+      // No follow-up ticks: this asserts the immediate re-sync (the unlock path also schedules
+      // 100ms/400ms reads, covered by the provider's foreground test below).
+      resyncTelegramSafeArea(tg as never, []);
+      const root = document.documentElement.style;
+      expect(root.getPropertyValue('--tg-safe-top')).toBe(
+        'max(59px, env(safe-area-inset-top, 0px))',
+      );
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('52px');
+      expect(harness.request).toHaveBeenCalled();
+
+      // iOS can reset the content inset to 0 across a background cycle; the fullscreen floor
+      // must still clear Telegram's native pill bar.
+      tg.contentSafeAreaInset = { top: 0, bottom: 0, left: 0, right: 0 };
+      resyncTelegramSafeArea(tg as never, []);
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('44px');
+    } finally {
+      harness.restore();
+    }
+  });
+
+  it('the provider re-syncs when the app returns to the foreground', async () => {
+    const harness = installFullscreenMock();
+    try {
+      await renderHome();
+      act(() => {
+        harness.emit('fullscreenChanged', { isFullscreen: true });
+      });
+      const root = document.documentElement.style;
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('44px');
+
+      // Backgrounding zeroed Telegram's insets on iOS.
+      const tg = webAppRecord();
+      tg.isFullscreen = true;
+      tg.safeAreaInset = { top: 0, bottom: 0, left: 0, right: 0 };
+      tg.contentSafeAreaInset = { top: 0, bottom: 0, left: 0, right: 0 };
+      const requestsBefore = harness.request.mock.calls.length;
+
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      // The 44px floor survives the zeroed re-read and fullscreen was re-requested.
+      expect(root.getPropertyValue('--tg-content-safe-top')).toBe('44px');
+      expect(harness.request.mock.calls.length).toBeGreaterThan(requestsBefore);
+    } finally {
+      harness.restore();
+    }
   });
 });

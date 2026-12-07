@@ -16,6 +16,7 @@ import {
   type AccountType,
 } from '@onezerowallet/crypto-vault';
 import { useTelegram } from './telegram';
+import { resyncTelegramSafeArea } from './telegram/fullscreen';
 import { installTelegramLifecycleHooks } from './adapters/telegram-lifecycle';
 import { useVault } from './vault/context';
 import { secretHolder } from './vault/secret-holder';
@@ -203,6 +204,14 @@ export function App() {
     setScreen('unlock');
   }, [manager]);
 
+  /**
+   * iOS resets Telegram's safe-area insets across a lock-screen / background cycle. Re-sync the
+   * header clearance immediately on unlock, with delayed re-reads for the client's late update.
+   */
+  const syncSafeAreaAfterUnlock = useCallback(() => {
+    resyncTelegramSafeArea(webApp);
+  }, [webApp]);
+
   const startCreate = useCallback(() => {
     if (!secretHolder.has()) secretHolder.set(generateMnemonicPhrase(24));
     setScreen('create-phrase');
@@ -225,6 +234,7 @@ export function App() {
       setScreen('unlock');
       return null;
     }
+    syncSafeAreaAfterUnlock();
     setTab('wallet');
     setScreen('home');
     return null;
@@ -264,6 +274,7 @@ export function App() {
       setScreen('unlock');
       return null;
     }
+    syncSafeAreaAfterUnlock();
     setTab('wallet');
     setScreen('home');
     return null;
@@ -383,6 +394,7 @@ export function App() {
             manager={manager}
             biometry={biometry}
             onUnlocked={() => {
+              syncSafeAreaAfterUnlock();
               setScreen('home');
             }}
             onWiped={() => {

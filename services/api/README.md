@@ -81,12 +81,21 @@ All four chain families share `apps/miniapp/api/chain/[chain]/[route].ts` (11/12
 Routes: `GET /api/chain/{btc,xrp}/portfolio`, `GET /api/chain/{btc,xrp}/activity`,
 `POST /api/chain/{btc,xrp}/estimate-fee`, `POST /api/chain/{btc,xrp}/broadcast`.
 
-### Cross-chain swaps (2026-12-02)
+### Cross-chain swaps (2026-12-02, multi-provider 2026-12-07)
 
-| Variable              | Meaning                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| `SWAP_API_BASE`       | Provider REST base (ChangeNOW v2-compatible). Defaults to `https://api.changenow.io`.          |
-| `SWAP_API_KEY`        | Provider integrator key. Unset ⇒ `POST /api/chain/swap/*` returns 503 `swap_unavailable`.      |
-| `TONSTAKERS_API_BASE` | Optional staking-metrics base. Defaults to public `https://tonapi.io` (with keyless fallback). |
+| Variable                | Meaning                                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `SWAP_API_BASE`         | ChangeNOW v2 REST base. Defaults to `https://api.changenow.io`.                                |
+| `SWAP_API_KEY`          | ChangeNOW integrator key. Unset ⇒ ChangeNOW is skipped (other providers may still answer).     |
+| `SIMPLESWAP_API_KEY`    | SimpleSwap v3 key (`x-api-key`). Unset ⇒ SimpleSwap is skipped gracefully.                     |
+| `SIMPLESWAP_API_BASE`   | Optional SimpleSwap base. Defaults to `https://api.simpleswap.io`.                             |
+| `CHANGELLY_API_KEY`     | Changelly v2 public key. Requires the private key; either missing ⇒ Changelly is skipped.      |
+| `CHANGELLY_PRIVATE_KEY` | Changelly v2 private key used for the request signature.                                       |
+| `CHANGELLY_API_BASE`    | Optional Changelly base. Defaults to `https://api.changelly.com/v2`.                           |
+| `TONSTAKERS_API_BASE`   | Optional staking-metrics base. Defaults to public `https://tonapi.io` (with keyless fallback). |
 
-Routes: `POST /api/chain/swap/quote` and `POST /api/chain/swap/create`.
+Providers are tried in the order **ChangeNOW → SimpleSwap → Changelly**. A `pair_unavailable`
+answer rolls over to the next configured provider; if all direct providers pause `A → B` and
+neither side is USDT, the API returns a single `routeType: 'two_leg'` quote/order through USDT
+(`bridgeAsset: 'USDT'`). Routes: `POST /api/chain/swap/quote` and `POST /api/chain/swap/create`
+(the latter accepts `provider`, `routeType` and `bridgeAddress`).

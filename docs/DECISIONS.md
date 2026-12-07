@@ -1385,3 +1385,30 @@ recipientActive?)` keeps the explicit UQ/EQ/kQ/0Q flags and treats a raw `0:…`
   iOS keyboard cannot cover the bottom CTA.
 - **L3 — EVM Max reserves gas.** `Max` estimates the fee for the native asset and fills
   `balance - fee`, so the amount passes Review validation immediately.
+
+## Decision: iOS fullscreen safe-area re-sync + biometric enable flow + provider cascade (2026-12-07)
+
+**Status:** Accepted
+
+- **Safe-area re-sync.** `resyncTelegramSafeArea()` re-reads `safeAreaInset` /
+  `contentSafeAreaInset` from the live WebApp and re-applies the CSS vars immediately, then again at
+  100ms and 400ms (iOS updates them after the transition). It runs on `visibilitychange`
+  (`visible`), window `focus`, Telegram `activated`, `fullscreenChanged`, `safeAreaChanged`,
+  `contentSafeAreaChanged`, and immediately after a vault unlock. When `WebApp.isFullscreen` is
+  true it re-issues `requestFullscreen()` so the native pill bar re-anchors. The fullscreen content
+  band now floors at **44px** (`max(contentSafeAreaInset.top, 44px)`), the height of Telegram's
+  floating `X`/`v` chrome, so a zeroed inset can never slide the header behind it.
+- **Biometric enable flow.** Settings awaits the async `BiometricManager.init()` before reading
+  availability (with a short re-read window), explains unavailability instead of silently doing
+  nothing, calls `requestAccess` → `openSettings` on denial, then `authenticate` to show Face ID
+  immediately before persisting the vault-generated token with `updateBiometricToken`.
+- **Provider cascade + 2-leg routing.** `services/api/src/swap/{changenow,simpleswap,changelly}.ts`
+  implement one interface; `crosschain.ts` tries them in order (ChangeNOW → SimpleSwap →
+  Changelly), rolling over on `pair_unavailable`. If every direct provider pauses `A → B` and
+  neither side is USDT, it returns a unified `routeType: 'two_leg'` quote via USDT and creates both
+  provider orders (leg 1 pays USDT to the user's own bridge-chain address; leg 2 spends it). The
+  intermediate funds stay with the user — no custody. Changelly v2 signing is implemented from the
+  documented method paths and is only attempted with both keys; it is untested against a live key.
+  **Open item:** the SimpleSwap/Changelly token tickers are derived from the reviewed ChangeNOW
+  network table (native coins use their bare ticker). They must be verified against each live
+  provider catalogue before those keys are enabled; an unset key skips the provider entirely.
