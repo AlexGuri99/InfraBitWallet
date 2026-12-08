@@ -75,6 +75,10 @@ export interface CrossChainTradeProps {
   onBack: () => void;
 }
 
+/** Actionable copy when a pair yields no quote and no exact minimum is available. */
+export const NO_QUOTE_COPY =
+  "Amount is too small for this network's fees, or the pair is temporarily paused. Try a larger amount.";
+
 interface SwapErrorCopy {
   text: string;
   /** Source amount (major units) the user can apply with the "Use min" chip. */
@@ -117,19 +121,16 @@ function describeSwapError(error: unknown, fromSymbol: string): SwapErrorCopy {
       };
     }
     if (error.code === 'pair_unavailable') {
-      return {
-        // A paused route is different from a bad amount: min/max bounds get their own copy and
-        // the "Use min" chip, so point the user at a route that works today.
-        text: 'This route is currently paused by the liquidity provider. Try swapping via USDT.',
-        minAmount: null,
-      };
+      // An exact minimum (when the provider publishes one) gets the "Use min" chip above; with
+      // no bound to show, give actionable guidance instead of a dead end.
+      return { text: NO_QUOTE_COPY, minAmount: null };
     }
     if (error.code === 'swap_unavailable') {
       return {
         text:
           error.reason === 'not_configured'
             ? 'Cross-chain swaps are not configured on this deployment.'
-            : 'The swap provider has no quote right now. Try again.',
+            : NO_QUOTE_COPY,
         minAmount: null,
       };
     }

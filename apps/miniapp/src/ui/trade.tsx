@@ -713,13 +713,10 @@ export function StonTradeScreen({
           }}
         />
 
-        {hideCards ? (
-          <p
-            data-testid={quote.kind === 'error' ? 'trade-quote-error' : undefined}
-            className={`px-1 text-[12px] ${quote.kind === 'error' ? 'font-semibold text-negative' : 'text-ink-muted'}`}
-          >
-            {quote.kind === 'error' ? quote.message : 'Quoted by STON.fi DEX v2.'}
-          </p>
+        {hideCards && quote.kind !== 'error' ? (
+          // Embedded in the unified Trade screen: a failed quote is reported ONCE by the parent
+          // (above Slippage tolerance), so only the neutral caption renders here.
+          <p className="px-1 text-[12px] text-ink-muted">Quoted by STON.fi DEX v2.</p>
         ) : null}
 
         {quoteValue ? (

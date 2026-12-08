@@ -13,7 +13,7 @@ import { CrossSwapApiError, type CrossSwapApi } from '../swap/api';
 import type { SwapAssetOption } from '../swap/assets';
 import type { EvmApi } from '../evm/api';
 import type { TonReadApi, TonStakeApi, TonSwapApi, TonWriteApi } from '../ton/api';
-import { CrossChainTradeScreen } from '../ui/crosschain-trade';
+import { CrossChainTradeScreen, NO_QUOTE_COPY } from '../ui/crosschain-trade';
 import { badgeFor } from '../ui/trade-router';
 import { renderWithProviders } from './ui-helpers';
 import { MNEMONIC_12_HARDHAT, PASS } from './fixtures';
@@ -413,22 +413,19 @@ describe('cross-chain quote error copy', () => {
     expect(screen.queryByRole('button', { name: 'Use min' })).not.toBeInTheDocument();
   });
 
-  it('explains an unavailable pair', async () => {
+  it('gives actionable guidance when a pair has no quote and no exact minimum', async () => {
     await renderWithQuoteError(new CrossSwapApiError('pair_unavailable'));
     await quote();
+    expect(await screen.findByText(NO_QUOTE_COPY)).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        'This route is currently paused by the liquidity provider. Try swapping via USDT.',
-      ),
-    ).toBeInTheDocument();
+      screen.queryByText('The swap provider has no quote right now. Try again.'),
+    ).not.toBeInTheDocument();
   });
 
-  it('keeps the outage copy for a genuine provider 503', async () => {
+  it('uses the same actionable copy for a provider failure without a bound', async () => {
     await renderWithQuoteError(new CrossSwapApiError('swap_unavailable', 'provider_unavailable'));
     await quote();
-    expect(
-      await screen.findByText('The swap provider has no quote right now. Try again.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(NO_QUOTE_COPY)).toBeInTheDocument();
   });
 });
 

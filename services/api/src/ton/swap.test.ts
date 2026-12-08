@@ -1,5 +1,6 @@
 /** STON.fi swap proxy tests with a mocked upstream (no network, no keys). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Address } from '@ton/core';
 import { assertReferralFeeBps, minReceivedRaw, SWAP_FEE_BPS } from '@onezerowallet/swap-ton';
 import { clearCache } from './cache.js';
 import { normalizeTonAddress } from './validation.js';
@@ -723,5 +724,62 @@ describe('USD₮ · ton -> TON quote', () => {
     await expect(
       new SwapService({ config: CONFIG, fetchImpl: outage.fetchImpl }).quote(QUOTE_REQUEST),
     ).rejects.toMatchObject({ code: 'swap_unavailable' });
+  });
+});
+
+describe('router allowlist address forms', () => {
+  const ROUTER_FRIENDLY = Address.parse(ROUTER).toString({ bounceable: true });
+
+  function mainnetWith(routers: string[]) {
+    const upstream = mock(() => ({ ok: true, status: 200, body: simulated() }));
+    return {
+      service: new SwapService({
+        config: { ...MAINNET, stonAllowedRouters: routers },
+        fetchImpl: upstream.fetchImpl,
+      }),
+      upstream,
+    };
+  }
+
+  it('matches an allowlist entry pasted as a user-friendly EQ… address', async () => {
+    expect(ROUTER_FRIENDLY.startsWith('EQ')).toBe(true);
+    const { service } = mainnetWith([ROUTER_FRIENDLY]);
+    await expect(service.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).resolves.toMatchObject({
+      network: 'mainnet',
+    });
+  });
+
+  it('matches a raw 0:… allowlist entry against a user-friendly router in the response', async () => {
+    const upstream = mock(() => ({
+      ok: true,
+      status: 200,
+      body: simulated({
+        router_address: ROUTER_FRIENDLY,
+        router: { ...(simulated()['router'] as object), address: ROUTER_FRIENDLY },
+      }),
+    }));
+    const service = new SwapService({
+      config: { ...MAINNET, stonAllowedRouters: [ROUTER] },
+      fetchImpl: upstream.fetchImpl,
+    });
+    await expect(service.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).resolves.toMatchObject({
+      network: 'mainnet',
+    });
+  });
+
+  it('ignores malformed allowlist entries instead of rejecting every valid router', async () => {
+    const { service } = mainnetWith(['not-a-ton-address', ROUTER]);
+    await expect(service.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).resolves.toMatchObject({
+      network: 'mainnet',
+    });
+  });
+
+  it('reports the rejected router canonical EQ… address so it can be pinned', async () => {
+    const { service } = mainnetWith([USER]);
+    await expect(service.quote({ ...QUOTE_REQUEST, network: 'mainnet' })).rejects.toMatchObject({
+      code: 'unsupported_dex',
+      detail: 'ROUTER_NOT_ALLOWLISTED',
+      routerAddress: ROUTER_FRIENDLY,
+    });
   });
 });

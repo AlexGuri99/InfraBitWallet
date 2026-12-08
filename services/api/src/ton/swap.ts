@@ -12,6 +12,7 @@
  *
  * Fees are BASIS POINTS: `referral_fee_bps: 35` = 0.35%. Never pips.
  */
+import { Address } from '@ton/core';
 import {
   SWAP_FEE_BPS,
   assertReferralFeeBps,
@@ -41,7 +42,25 @@ import { normalizeTonAddress } from './validation.js';
  */
 export const DEFAULT_STON_MAINNET_ROUTERS: readonly string[] = [];
 
-/** Resolve the effective allowlist: explicit env first, then the reviewed default (may be empty). */
+/**
+ * Parse a TON address in ANY form (user-friendly `EQ…`/`UQ…`/`kQ…`, or raw `0:<hex>`) into both
+ * canonical forms. `Address.parse(...).toRawString()` is the single source of truth for identity;
+ * malformed entries return null and are skipped rather than poisoning the allowlist.
+ */
+export function parseTonRouterAddress(input: string): { raw: string; friendly: string } | null {
+  try {
+    const address = Address.parse(input.trim());
+    return { raw: address.toRawString(), friendly: address.toString({ bounceable: true }) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the effective allowlist: explicit env first, then the reviewed default (may be empty).
+ * Every entry (and the router reported by `/v1/swap/simulate`) is normalized to the raw
+ * `0:<hex>` form, so an operator can paste either `EQ…` or `0:…` and still match.
+ */
 export function resolveRouterAllowlist(config: {
   stonAllowedRouters?: string[] | undefined;
 }): string[] {
@@ -49,9 +68,12 @@ export function resolveRouterAllowlist(config: {
     config.stonAllowedRouters !== undefined && config.stonAllowedRouters.length > 0
       ? config.stonAllowedRouters
       : DEFAULT_STON_MAINNET_ROUTERS;
-  return source
-    .map((entry) => normalizeTonAddress(entry))
-    .filter((entry): entry is string => entry !== null);
+  const normalized: string[] = [];
+  for (const entry of source) {
+    const parsed = parseTonRouterAddress(entry);
+    if (parsed !== null && !normalized.includes(parsed.raw)) normalized.push(parsed.raw);
+  }
+  return normalized;
 }
 
 export const NATIVE_TON_ADDRESS = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
@@ -69,12 +91,22 @@ export class SwapError extends Error {
   readonly code: SwapErrorCode;
   /** Sanitized provider reason (a short code/label, never an address or key) for the UI. */
   readonly detail: string | null;
+  /**
+   * Canonical `EQ…` address of the router that was rejected by the allowlist, when applicable,
+   * so the operator can see exactly which contract needs to be pinned in `STON_ALLOWED_ROUTERS`.
+   */
+  readonly routerAddress: string | null;
 
-  constructor(code: SwapErrorCode, detail?: string) {
+  constructor(
+    code: SwapErrorCode,
+    detail?: string,
+    options: { routerAddress?: string | null } = {},
+  ) {
     super(code);
     this.name = 'SwapError';
     this.code = code;
     this.detail = detail ?? null;
+    this.routerAddress = options.routerAddress ?? null;
   }
 }
 
@@ -382,12 +414,17 @@ export class SwapService {
     }
     const allowlist = resolveRouterAllowlist(this.config);
     // Mainnet fails closed: with no reviewed allowlist the router chosen by the API response is
-    // never trusted, so swaps are refused rather than routed to an unvetted contract.
+    // never trusted, so swaps are refused rather than routed to an unvetted contract. The
+    // canonical EQ… form is attached so the operator can pin exactly that contract.
     if (allowlist.length === 0 && this.config.network === 'mainnet') {
-      throw new SwapError('unsupported_dex', 'ROUTER_NOT_ALLOWLISTED');
+      throw new SwapError('unsupported_dex', 'ROUTER_NOT_ALLOWLISTED', {
+        routerAddress: parseTonRouterAddress(routerAddress)?.friendly ?? null,
+      });
     }
     if (allowlist.length > 0 && !allowlist.includes(routerAddress)) {
-      throw new SwapError('unsupported_dex', 'ROUTER_NOT_ALLOWLISTED');
+      throw new SwapError('unsupported_dex', 'ROUTER_NOT_ALLOWLISTED', {
+        routerAddress: parseTonRouterAddress(routerAddress)?.friendly ?? null,
+      });
     }
 
     const askUnits = readDigits(record['ask_units']);

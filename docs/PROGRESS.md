@@ -783,3 +783,16 @@ comparison now normalizes it to `USDT`, so TON USDT is recognized as the cross-c
 | Trade UI surfaces the quote error next to a 0.0 "You buy" (Review never silently disabled)  | DONE   | `ui/trade.tsx`, `ui/trade-router.tsx`, `ui-trade.test.tsx`                          |
 | Trade picker grouped by coin, ranked by market volume, branded `@web3icons/react` marks     | DONE   | `ui/trade-asset-{groups,picker}.tsx`, `ui/coin-icons.tsx`, `trade-grouping.test.ts` |
 | Branded network marks replace letter discs in `TokenAvatar` cutout badges                   | DONE   | `components/TokenAvatar.tsx`, `coin-icons.test.tsx`                                 |
+
+---
+
+### P20: Swap stabilization — router allowlist, proactive minimums, USDT hubs (2026-12-08)
+
+| Area                                                                                    | Status | Evidence                                                                           |
+| --------------------------------------------------------------------------------------- | ------ | ---------------------------------------------------------------------------------- |
+| `STON_ALLOWED_ROUTERS` normalized via `Address.parse().toRawString()` (EQ…/UQ…/0:…)     | DONE   | `services/api/src/ton/swap.ts`, `swap.test.ts`                                     |
+| Rejected router's canonical `EQ…` returned in the structured error (`router`)           | DONE   | `ton/swap.ts`, `api/ton/swap/quote.ts`, `swap.test.ts`                             |
+| Proactive provider minimum when a pair returns no_quote/no bound (0.804 TON → USDT·eth) | DONE   | `swap/crosschain.ts`, `swap/{changenow,simpleswap}.ts`, `provider-cascade.test.ts` |
+| Universal USDT hub fallback via `USDT · tron` then `USDT · bsc` (BEP-20 id fixed)       | DONE   | `swap/crosschain.ts`, `provider-cascade.test.ts`                                   |
+| Actionable no-quote copy ("Amount is too small for this network's fees…")               | DONE   | `ui/crosschain-trade.tsx`, `ui-trade-crosschain.test.tsx`                          |
+| STON router warning rendered once on the unified Trade view                             | DONE   | `ui/trade.tsx`, `ui/trade-router.tsx`, `ui-trade.test.tsx`                         |

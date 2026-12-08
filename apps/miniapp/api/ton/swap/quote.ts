@@ -113,6 +113,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       send(res, status, {
         error: error.code,
         ...(error.detail !== null ? { reason: error.detail } : {}),
+        // Only when a router was rejected: the canonical `EQ…` contract to pin in
+        // `STON_ALLOWED_ROUTERS`. Never any other address.
+        ...(error.routerAddress !== null ? { router: error.routerAddress } : {}),
       });
       return;
     }

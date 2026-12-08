@@ -20,12 +20,18 @@ import { findSwapAsset, type SwapAssetConfig } from './assets.js';
 import { isValidAddressForChain } from './address.js';
 import {
   changeNowCreate,
+  changeNowMinAmount,
   changeNowQuote,
   DEFAULT_CHANGENOW_API_BASE,
   MIN_AMOUNT_TIMEOUT_MS,
 } from './changenow.js';
 import { changellyCreate, changellyQuote, DEFAULT_CHANGELLY_API_BASE } from './changelly.js';
-import { DEFAULT_SIMPLESWAP_API_BASE, simpleSwapCreate, simpleSwapQuote } from './simpleswap.js';
+import {
+  DEFAULT_SIMPLESWAP_API_BASE,
+  simpleSwapCreate,
+  simpleSwapMinAmount,
+  simpleSwapQuote,
+} from './simpleswap.js';
 import {
   classifySwapRejection,
   CrossSwapError,
@@ -220,12 +226,27 @@ function isPaused(error: unknown): error is CrossSwapError {
   return error instanceof CrossSwapError && error.code === 'pair_unavailable';
 }
 
+/**
+ * A quote that produced no route rather than an outage: a paused pair, a provider answering with
+ * an empty amount (`no_quote`), or an amount-too-small rejection with no bound to show. These are
+ * the cases where the USDT hub and the provider-minimum lookup can still help.
+ */
+function isNoQuote(error: unknown): error is CrossSwapError {
+  if (!(error instanceof CrossSwapError)) return false;
+  if (error.code === 'pair_unavailable') return true;
+  if (error.code === 'amount_too_small') return error.details.minAmount === undefined;
+  return error.code === 'swap_unavailable' && error.reason === 'no_quote';
+}
+
 // ------------------------------------------------------------------ provider selection
 
 interface ProviderHandle {
   id: CrossSwapProviderId;
   quote: (input: ProviderQuoteInput, options: CrossSwapOptions) => Promise<ProviderQuote>;
   create: (input: ProviderCreateInput, options: CrossSwapOptions) => Promise<ProviderOrder>;
+  /** Best-effort provider minimum for the pair, in SOURCE major units (null when unavailable). */
+  minAmount?:
+    ((input: ProviderQuoteInput, options: CrossSwapOptions) => Promise<string | null>) | undefined;
 }
 
 function providerConfigured(config: CrossSwapConfig, id: CrossSwapProviderId): boolean {
@@ -245,6 +266,13 @@ function providerHandle(config: CrossSwapConfig, id: CrossSwapProviderId): Provi
   if (id === 'changenow') {
     return {
       id,
+      minAmount: (input, options) =>
+        changeNowMinAmount(
+          input.from,
+          input.to,
+          { base: config.apiBase, apiKey: config.apiKey ?? '' },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
       quote: (input, options) =>
         changeNowQuote(
           input,
@@ -262,6 +290,15 @@ function providerHandle(config: CrossSwapConfig, id: CrossSwapProviderId): Provi
   if (id === 'simpleswap') {
     return {
       id,
+      minAmount: (input, options) =>
+        simpleSwapMinAmount(
+          input.from,
+          {
+            base: config.simpleSwapBase ?? DEFAULT_SIMPLESWAP_API_BASE,
+            apiKey: config.simpleSwapApiKey ?? '',
+          },
+          { fetchImpl: options.fetchImpl, signal: options.signal },
+        ),
       quote: (input, options) =>
         simpleSwapQuote(
           input,
@@ -384,14 +421,36 @@ async function directQuote(
   throw lastError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
 }
 
-/** USDT bridge candidates, optimal network first (native/low-fee chains preferred). */
-const BRIDGE_CANDIDATE_IDS = [
-  'ton:usdt',
+/**
+ * Universal USDT hubs: TRC-20 and BEP-20 Tether carry the deepest cross-chain liquidity and the
+ * lowest provider minimums, so they are the default bridge for every non-TON source.
+ */
+const USDT_HUB_IDS = [
   'tron:usdt',
+  // BEP-20 Tether lives under `evm:bsc:<address>` in the registry (the bare `evm:<address>`
+  // form is Ethereum); the wrong prefix silently skipped this hub before.
+  'evm:bsc:0x55d398326f99059ff775485246999027b3197955',
+] as const;
+
+/** Remaining USDT networks, used after the hubs (the sell chain's own USDT first for TON). */
+const OTHER_USDT_IDS = [
+  'ton:usdt',
   'sol:es9vmfrzacermjfrf4h2fyd4kconky11mccce8benwnyb',
   'evm:0xdac17f958d2ee523a2206206994597c13d831ec7',
-  'evm:0x55d398326f99059ff775485246999027b3197955',
 ] as const;
+
+/**
+ * Bridge candidates for a source asset, best first.
+ *
+ * A TON source keeps its own cheapest `TON → USDT` hop first (unchanged behaviour); every other
+ * source starts with the universal TRON/BSC hubs. Candidates equal to the sell asset are skipped
+ * by the caller (the redundant `USDT → USDT` leg).
+ */
+function bridgeCandidatesFor(from: SwapAssetConfig): readonly string[] {
+  return from.chain === 'ton'
+    ? ['ton:usdt', ...USDT_HUB_IDS, ...OTHER_USDT_IDS]
+    : [...USDT_HUB_IDS, ...OTHER_USDT_IDS];
+}
 
 /** Add a leg's provider fee (already in source units) into a running total. */
 function addRaw(a: bigint | null, b: bigint | null): bigint | null {
@@ -420,7 +479,7 @@ async function twoLegQuote(
     throw directError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
   }
   let lastError = directError;
-  for (const bridgeId of BRIDGE_CANDIDATE_IDS) {
+  for (const bridgeId of bridgeCandidatesFor(from)) {
     const bridge = findSwapAsset(bridgeId);
     // `bridge.id === from.id` is the redundant USDT → USDT leg 1: skip it, never quote a hop
     // to the very asset being sold.
@@ -479,6 +538,46 @@ function toQuoteLeg(quote: CrossSwapQuote): CrossSwapQuoteLeg {
   };
 }
 
+/**
+ * Turn a paused/no-quote pair into an actionable `amount_too_small` when the providers publish a
+ * minimum above the requested amount.
+ *
+ * A dust-sized request (e.g. `0.804 TON -> USDT · ethereum`) is often rejected as
+ * `pair_is_inactive` with no `minAmount`. Asking `/min-amount` (ChangeNOW) and the SimpleSwap
+ * currency limits gives the exact bound, which the Trade UI renders with a "Use min" chip.
+ * When the amount is already above the resolved minimum the pair is genuinely paused, so the
+ * original error is kept (the UI then shows the paused/too-small guidance).
+ */
+async function withResolvedMinimum(
+  from: SwapAssetConfig,
+  to: SwapAssetConfig,
+  fromAmountRaw: string,
+  options: CrossSwapOptions,
+  error: CrossSwapError | null,
+): Promise<CrossSwapError> {
+  const fallback = error ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
+  if (!isNoQuote(fallback)) return fallback;
+  const requested = Number(majorAmount(fromAmountRaw, from));
+  for (const handle of configuredProviders(options.config)) {
+    if (!handle.minAmount) continue;
+    let minimum: string | null;
+    try {
+      minimum = await handle.minAmount({ from, to, fromAmountRaw }, options);
+    } catch {
+      continue;
+    }
+    if (minimum === null) continue;
+    const minimumValue = Number(minimum);
+    if (!Number.isFinite(minimumValue) || minimumValue <= 0) continue;
+    if (!Number.isFinite(requested) || requested < minimumValue) {
+      return new CrossSwapError('amount_too_small', 'amount_too_small', { minAmount: minimum });
+    }
+    // Above this provider's minimum: the pair itself is unavailable.
+    return new CrossSwapError('pair_unavailable', 'pair_unavailable');
+  }
+  return fallback;
+}
+
 export async function getCrossSwapQuote(
   request: CrossSwapQuoteRequest,
   options: CrossSwapOptions,
@@ -495,11 +594,19 @@ export async function getCrossSwapQuote(
     try {
       return await directQuote(from, to, request.fromAmountRaw, options);
     } catch (error) {
-      if (!isPaused(error)) throw error;
+      if (!isNoQuote(error)) throw error;
       directError = error;
     }
-    // Every direct provider paused the pair: try the automated 2-leg route via USDT.
-    return twoLegQuote(from, to, request.fromAmountRaw, options, directError);
+    // Every direct provider produced no route: try the automated 2-leg route via the USDT hubs.
+    try {
+      return await twoLegQuote(from, to, request.fromAmountRaw, options, directError);
+    } catch (error) {
+      if (!isNoQuote(error)) throw error;
+      directError = error;
+    }
+    // Still nothing: ask the providers for this pair's minimum so the UI can say exactly how
+    // much is required ("Minimum swap amount is ~X") instead of a vague "no quote".
+    throw await withResolvedMinimum(from, to, request.fromAmountRaw, options, directError);
   };
 
   // Never cache when a fetch implementation is injected (tests / deterministic callers).
@@ -568,7 +675,7 @@ async function twoLegCreate(
     throw new CrossSwapError('invalid_request', 'missing_bridge_address');
   }
   let lastError = directError ?? null;
-  for (const bridgeId of BRIDGE_CANDIDATE_IDS) {
+  for (const bridgeId of bridgeCandidatesFor(from)) {
     const bridge = findSwapAsset(bridgeId);
     if (!bridge || bridge.id === from.id || bridge.id === to.id) continue;
     const payout = request.payoutAddress;

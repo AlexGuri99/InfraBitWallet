@@ -1446,3 +1446,29 @@ POL`); unranked coins are appended alphabetically, never dropped. Chains inside 
 - **Icons.** `@web3icons/react` (MIT, `sideEffects: false`) named subpath imports render the
   `branded` variant as inline SVG, tree-shaken per brand; `react-web3-icons` is removed. Network
   cards for L2/token badges use the same set.
+
+## Decision: swap stabilization — router allowlist, minimums, USDT hubs (2026-12-08)
+
+**Status:** Accepted
+
+- **Router identity is always raw.** `STON_ALLOWED_ROUTERS` entries and the `router_address` from
+  `/v1/swap/simulate` both go through `@ton/core` `Address.parse(...).toRawString()`, so an
+  operator can pin either the user-friendly `EQ…`/`UQ…` form or the raw `0:<hex>` form; malformed
+  entries are ignored. When the allowlist rejects a router (or mainnet has no allowlist at all),
+  the API error carries the rejected contract's canonical **`EQ…`** address under `router`, so the
+  exact value to pin is visible in the response.
+- **A missing minimum is resolved, not guessed.** When every direct provider yields no route —
+  including a 200 with an empty amount (`no_quote`) — the orchestrator asks the configured
+  providers for this pair's minimum (ChangeNOW `/v2/exchange/min-amount`, then `/range`;
+  SimpleSwap's per-currency limits endpoint) before answering. If the requested amount is below
+  the resolved minimum the API returns `amount_too_small` + the exact `minAmount` (the UI shows
+  "Minimum swap amount is ~X" with a `Use min` chip); otherwise the pair is reported as paused.
+  Genuine outages (`provider_unavailable`, timeouts) are never converted into amount errors.
+- **Universal USDT hub.** A `Source -> Destination` pair with no direct route automatically tries
+  a 2-leg route through **`USDT · tron`** and then **`USDT · bsc`** (deepest liquidity, lowest
+  minimums) before giving up. A TON source keeps its own `TON → USDT` hop first. The BEP-20 hub id
+  is `evm:bsc:<address>` — the earlier bare `evm:<address>` spelling silently never matched.
+- **No dead ends.** Without an exact bound, the Trade UI now says "Amount is too small for this
+  network's fees, or the pair is temporarily paused. Try a larger amount." instead of a generic
+  outage line. The STON router configuration warning renders once, above Slippage tolerance; the
+  embedded STON view no longer repeats it.

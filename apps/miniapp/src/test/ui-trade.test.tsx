@@ -238,6 +238,24 @@ describe('Trade (live swap)', () => {
     expect(screen.getByRole('button', { name: 'Review swap' })).toBeDisabled();
   });
 
+  it('shows the STON router configuration warning exactly once', async () => {
+    const user = userEvent.setup();
+    const manager = await unlockedManager();
+    const api = apiWith();
+    api.getSwapQuote = () =>
+      Promise.reject(new TonApiError('unsupported_dex', 'ROUTER_NOT_ALLOWLISTED'));
+    renderShell({ ...makeVault(), manager }, api);
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
+    });
+    await user.click(screen.getByRole('button', { name: 'Trade' }));
+    await user.type(await screen.findByTestId('trade-amount'), '1');
+    // One banner above Slippage tolerance; the embedded STON view must not repeat it.
+    const warnings = await screen.findAllByText(/reviewed STON\.fi router/);
+    expect(warnings).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Review swap' })).toBeDisabled();
+  });
+
   it('disables the swap when the network has no quote endpoint', async () => {
     const user = userEvent.setup();
     const manager = await unlockedManager();

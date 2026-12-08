@@ -247,3 +247,120 @@ describe('USD₮ · ton as the sell asset', () => {
     expect(seen).not.toContain('usdt/ton/usdt/ton');
   });
 });
+
+describe('proactive minimum + universal USDT hub fallback', () => {
+  const CONFIG = { apiBase: 'https://cn.test', apiKey: 'cn-key' };
+  const USDT_ETH = 'evm:0xdac17f958d2ee523a2206206994597c13d831ec7';
+  const USDT_BSC = 'evm:bsc:0x55d398326f99059ff775485246999027b3197955';
+
+  function pairKey(url: URL): string {
+    return [
+      url.searchParams.get('fromCurrency'),
+      url.searchParams.get('fromNetwork'),
+      url.searchParams.get('toCurrency'),
+      url.searchParams.get('toNetwork'),
+    ].join('/');
+  }
+
+  it('resolves the provider minimum when a small pair returns no_quote (0.804 TON -> USDT·eth)', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/estimated-amount')) {
+        // A real 200 with no output, then a paused error for the 2-leg probe.
+        return Promise.resolve(response({ toAmount: '0' }));
+      }
+      if (parsed.pathname.endsWith('/min-amount')) {
+        return Promise.resolve(response({ minAmount: '1.2' }));
+      }
+      if (parsed.pathname.endsWith('/range')) return Promise.resolve(response({}, 500));
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'ton:native', toAsset: USDT_ETH, fromAmountRaw: '804000000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({
+      code: 'amount_too_small',
+      reason: 'amount_too_small',
+      details: { minAmount: '1.2' },
+    });
+    expect(
+      (fetchImpl.mock.calls as unknown[][]).some(([url]) => String(url).includes('/min-amount')),
+    ).toBe(true);
+  });
+
+  it('keeps pair_unavailable when the amount is above the resolved minimum', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/estimated-amount')) {
+        return Promise.resolve(response({ toAmount: '0' }));
+      }
+      if (parsed.pathname.endsWith('/min-amount')) {
+        return Promise.resolve(response({ minAmount: '0.5' }));
+      }
+      if (parsed.pathname.endsWith('/range')) return Promise.resolve(response({}, 500));
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+    await expect(
+      getCrossSwapQuote(
+        { fromAsset: 'ton:native', toAsset: USDT_ETH, fromAmountRaw: '804000000' },
+        { config: CONFIG, fetchImpl },
+      ),
+    ).rejects.toMatchObject({ code: 'pair_unavailable' });
+  });
+
+  it('bridges through USDT · tron when a direct pair has no provider route', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/estimated-amount')) {
+        const key = pairKey(parsed);
+        if (key === 'xrp/xrp/usdt/trx') return Promise.resolve(response({ toAmount: '100' }));
+        if (key === 'usdt/trx/sol/sol') return Promise.resolve(response({ toAmount: '2.5' }));
+        if (key === 'xrp/xrp/sol/sol') {
+          return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+        }
+      }
+      if (parsed.pathname.endsWith('/min-amount') || parsed.pathname.endsWith('/range')) {
+        return Promise.resolve(response({}, 500));
+      }
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+
+    const quote = await getCrossSwapQuote(
+      { fromAsset: 'xrp:native', toAsset: 'sol:native', fromAmountRaw: '10000000' },
+      { config: CONFIG, fetchImpl },
+    );
+    expect(quote.routeType).toBe('two_leg');
+    expect(quote.legs?.[0]?.toAsset.id).toBe('tron:usdt');
+    expect(quote.legs?.[1]?.fromAsset.id).toBe('tron:usdt');
+    expect(quote.toAmount).toBe('2.5');
+  });
+
+  it('falls back to USDT · bsc when the TRON hub leg is unavailable', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/estimated-amount')) {
+        const key = pairKey(parsed);
+        if (key === 'xrp/xrp/usdt/bsc') return Promise.resolve(response({ toAmount: '100' }));
+        if (key === 'usdt/bsc/sol/sol') return Promise.resolve(response({ toAmount: '2' }));
+        if (key === 'xrp/xrp/sol/sol') {
+          return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+        }
+      }
+      if (parsed.pathname.endsWith('/min-amount') || parsed.pathname.endsWith('/range')) {
+        return Promise.resolve(response({}, 500));
+      }
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+
+    const quote = await getCrossSwapQuote(
+      { fromAsset: 'xrp:native', toAsset: 'sol:native', fromAmountRaw: '10000000' },
+      { config: CONFIG, fetchImpl },
+    );
+    expect(quote.routeType).toBe('two_leg');
+    expect(quote.legs?.[0]?.toAsset.id).toBe(USDT_BSC);
+    expect(quote.legs?.[1]?.fromAsset.id).toBe(USDT_BSC);
+  });
+});

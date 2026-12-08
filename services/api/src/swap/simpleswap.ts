@@ -30,6 +30,9 @@ import type {
 
 export const DEFAULT_SIMPLESWAP_API_BASE = 'https://api.simpleswap.io';
 
+/** Budget for the best-effort minimum lookup (slow is not the same as down). */
+const MIN_AMOUNT_TIMEOUT_MS = 5_000;
+
 export interface SimpleSwapConfig {
   base: string;
   apiKey: string;
@@ -67,6 +70,36 @@ function mapError(error: unknown): never {
     throw new CrossSwapError('swap_unavailable', 'provider_unavailable');
   }
   throw error;
+}
+
+/**
+ * Best-effort SimpleSwap minimum for the source currency, in major units.
+ *
+ * SimpleSwap v3 has no dedicated pair-minimum call, so the per-currency limits endpoint is queried
+ * and any `min`-shaped field is accepted (`readProviderMinAmount` understands the documented
+ * spellings). Any failure returns null and the caller keeps its generic copy — the lookup is an
+ * improvement, never a dependency.
+ */
+export async function simpleSwapMinAmount(
+  from: SwapAssetConfig,
+  config: SimpleSwapConfig,
+  options: ProviderCallOptions,
+): Promise<string | null> {
+  try {
+    const json = await fetchJson<unknown>(
+      'swap',
+      `${config.base}/v3/currencies/${encodeURIComponent(assetTicker(from))}?fixed=false`,
+      {
+        headers: { 'x-api-key': config.apiKey },
+        fetchImpl: options.fetchImpl,
+        signal: options.signal,
+        timeoutMs: MIN_AMOUNT_TIMEOUT_MS,
+      },
+    );
+    return readProviderMinAmount(json);
+  } catch {
+    return null;
+  }
 }
 
 export async function simpleSwapQuote(

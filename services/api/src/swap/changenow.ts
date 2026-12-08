@@ -86,7 +86,7 @@ function quoteParams(
  * `/v2/exchange/min-amount` is tried first with a 5s budget; if it fails or returns an
  * unparseable body, `/v2/exchange/range` is tried with the same budget.
  */
-async function fetchProviderMinAmount(
+export async function changeNowMinAmount(
   from: SwapAssetConfig,
   to: SwapAssetConfig,
   config: ChangeNowConfig,
@@ -133,7 +133,7 @@ async function classifyProviderFailure(
   const classified = classifySwapRejection(error.body);
   if (classified?.code === 'amount_too_large') return classified;
 
-  const minAmount = await fetchProviderMinAmount(from, to, config, options);
+  const minAmount = await changeNowMinAmount(from, to, config, options);
   const requested = Number(fromAmountMajor);
   const minimum = minAmount === null ? Number.NaN : Number(minAmount);
   if (
