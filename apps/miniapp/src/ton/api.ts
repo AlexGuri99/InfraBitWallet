@@ -11,16 +11,23 @@ export type TonApiErrorCode =
   | 'bad_response'
   /** No pool/route for this pair — a normal answer, not an outage. */
   | 'no_route'
+  /** The provider chose a router this build will not sign for (operator allowlist). */
+  | 'unsupported_dex'
+  /** The pair/amount failed server-side validation (e.g. an unsupported asset pair). */
+  | 'invalid_request'
   /** Provider or simulation unavailable. */
   | 'swap_unavailable';
 
 export class TonApiError extends Error {
   readonly code: TonApiErrorCode;
+  /** Short, sanitized server-side reason (e.g. `NO_LIQUIDITY`), safe to show the user. */
+  readonly reason: string | null;
 
-  constructor(code: TonApiErrorCode) {
+  constructor(code: TonApiErrorCode, reason: string | null = null) {
     super(code);
     this.name = 'TonApiError';
     this.code = code;
+    this.reason = reason;
   }
 }
 
@@ -191,15 +198,23 @@ async function readJson(url: string, fetchImpl: FetchLike, signal?: AbortSignal)
   }
 }
 
-/** Reads the server's non-secret `error` code from a failed JSON response, if present. */
-async function responseErrorCode(response: Response): Promise<string | null> {
+/**
+ * Reads the server's non-secret `error` code and short `reason` from a failed JSON response.
+ * Both are enum-ish server values (never provider payloads, addresses or keys).
+ */
+async function responseError(
+  response: Response,
+): Promise<{ code: string | null; reason: string | null }> {
   try {
     const body: unknown = await response.json();
-    if (typeof body !== 'object' || body === null) return null;
-    const code = (body as { error?: unknown }).error;
-    return typeof code === 'string' ? code : null;
+    if (typeof body !== 'object' || body === null) return { code: null, reason: null };
+    const record = body as { error?: unknown; reason?: unknown };
+    return {
+      code: typeof record.error === 'string' ? record.error : null,
+      reason: typeof record.reason === 'string' ? record.reason : null,
+    };
   } catch {
-    return null;
+    return { code: null, reason: null };
   }
 }
 
@@ -221,8 +236,15 @@ async function postJson(
     throw new TonApiError('offline');
   }
   if (!response.ok) {
-    const code = await responseErrorCode(response);
-    if (code === 'no_route' || code === 'swap_unavailable') throw new TonApiError(code);
+    const { code, reason } = await responseError(response);
+    if (
+      code === 'no_route' ||
+      code === 'unsupported_dex' ||
+      code === 'swap_unavailable' ||
+      code === 'invalid_request'
+    ) {
+      throw new TonApiError(code, reason);
+    }
     throw new TonApiError('offline');
   }
   try {

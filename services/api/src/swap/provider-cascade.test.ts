@@ -177,3 +177,73 @@ describe('automated 2-leg routing via USDT', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(0);
   });
 });
+
+describe('USD₮ · ton as the sell asset', () => {
+  const CONFIG_2LEG = { apiBase: 'https://cn.test', apiKey: 'cn-key' };
+  const USDT_BSC = 'evm:bsc:0x55d398326f99059ff775485246999027b3197955';
+
+  it('quotes TON USDT -> USDT on BSC as a direct cross-chain hop', async () => {
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      expect(parsed.pathname).toBe('/v2/exchange/estimated-amount');
+      expect(parsed.searchParams.get('fromCurrency')).toBe('usdt');
+      expect(parsed.searchParams.get('fromNetwork')).toBe('ton');
+      expect(parsed.searchParams.get('toCurrency')).toBe('usdt');
+      expect(parsed.searchParams.get('toNetwork')).toBe('bsc');
+      return Promise.resolve(response({ toAmount: '2.5' }));
+    });
+    const quote = await getCrossSwapQuote(
+      { fromAsset: 'ton:usdt', toAsset: USDT_BSC, fromAmountRaw: '1000000' },
+      { config: CONFIG_2LEG, fetchImpl },
+    );
+    expect(quote.routeType).toBe('direct');
+    expect(quote.fromAsset.id).toBe('ton:usdt');
+    expect(quote.toAsset.id).toBe(USDT_BSC);
+    // 6 decimals in, 18 decimals out — never a float.
+    expect(quote.toAmountRaw).toBe('2500000000000000000');
+    expect(quote.toAmount).toBe('2.5');
+  });
+
+  it('skips the redundant USDT -> USDT leg 1 and bridges through another USDT network', async () => {
+    const seen: string[] = [];
+    const fetchImpl = vi.fn((url: string) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/estimated-amount')) {
+        const key = [
+          parsed.searchParams.get('fromCurrency'),
+          parsed.searchParams.get('fromNetwork'),
+          parsed.searchParams.get('toCurrency'),
+          parsed.searchParams.get('toNetwork'),
+        ].join('/');
+        seen.push(key);
+        if (key === 'usdt/ton/usdt/trx') return Promise.resolve(response({ toAmount: '2' }));
+        if (key === 'usdt/trx/btc/btc') return Promise.resolve(response({ toAmount: '0.0002' }));
+        if (key === 'usdt/ton/btc/btc') {
+          return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+        }
+      }
+      if (parsed.pathname.includes('/min-amount') || parsed.pathname.includes('/range')) {
+        return Promise.resolve(response({}, 500));
+      }
+      return Promise.resolve(response({ error: 'pair_is_inactive' }, 400));
+    });
+
+    const quote = await getCrossSwapQuote(
+      { fromAsset: 'ton:usdt', toAsset: 'btc:native', fromAmountRaw: '1000000' },
+      { config: CONFIG_2LEG, fetchImpl },
+    );
+    expect(quote.routeType).toBe('two_leg');
+    expect(quote.bridgeAsset).toBe('USDT');
+    expect(quote.legs).toHaveLength(2);
+    expect(quote.legs?.[0]).toMatchObject({
+      fromAsset: { id: 'ton:usdt' },
+      toAsset: { id: 'tron:usdt' },
+    });
+    expect(quote.legs?.[1]).toMatchObject({
+      fromAsset: { id: 'tron:usdt' },
+      toAsset: { id: 'btc:native' },
+    });
+    // The TON USDT sell asset is never swapped for itself: no `usdt/ton -> usdt/ton` request.
+    expect(seen).not.toContain('usdt/ton/usdt/ton');
+  });
+});

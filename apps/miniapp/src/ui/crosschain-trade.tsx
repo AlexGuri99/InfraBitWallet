@@ -7,7 +7,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
 import type { ChainSigner } from '@onezerowallet/core';
 import type { TonNetwork } from '@onezerowallet/chain-ton';
-import { addressRequiresBounce, buildTonTransfer } from '@onezerowallet/chain-ton';
+import {
+  addressRequiresBounce,
+  buildJettonTransfer,
+  buildTonTransfer,
+  tonAddressEquals,
+} from '@onezerowallet/chain-ton';
 import {
   EvmChainAdapter,
   formatUnits,
@@ -311,6 +316,20 @@ export function CrossChainTradeScreen({
     }
   };
 
+  /**
+   * The user's own TON jetton wallet for `master`, read from the (cached) portfolio. The TEP-74
+   * transfer must be addressed to that wallet contract, not to the jetton master.
+   */
+  const jettonWalletForTransfer = async (owner: string, master: string): Promise<string> => {
+    const portfolio = await tonApi.getPortfolio(owner, network);
+    const asset = portfolio.assets.find(
+      (entry) => entry.standard !== 'native' && tonAddressEquals(entry.id, master),
+    );
+    const wallet = asset?.jettonWalletAddress;
+    if (!wallet) throw new Error('JETTON_WALLET_UNAVAILABLE');
+    return wallet;
+  };
+
   const executeSourceTransfer = async (
     source: SwapAssetOption,
     amountRaw: string,
@@ -323,6 +342,31 @@ export function CrossChainTradeScreen({
         const address = activeTonAddress(info.ton, network);
         const state = await tonApi.getWalletState(address, network);
         if (state.status === 'active' && state.seqno === 0) throw new Error('SEQNO_UNAVAILABLE');
+        const sign = (digest: Uint8Array): Promise<Uint8Array> => {
+          const signed = session.signDigest('ton', 0, digest);
+          if (!signed.ok) return Promise.reject(new Error(signed.error));
+          return Promise.resolve(signed.signature);
+        };
+        if (source.assetId !== 'native') {
+          // Selling a TON jetton (e.g. `USD₮ · ton`) needs a TEP-74 transfer signed by the
+          // user's OWN jetton wallet; a plain TON transfer to the provider would send nothing.
+          const jettonWallet = await jettonWalletForTransfer(address, source.assetId);
+          const built = await buildJettonTransfer(
+            {
+              publicKeyHex: info.ton.publicKeyHex,
+              network,
+              seqno: state.seqno,
+              jettonWallet,
+              destination: swapOrder.payinAddress,
+              amountRaw: BigInt(amountRaw),
+              ...(swapOrder.payinExtraId !== null ? { comment: swapOrder.payinExtraId } : {}),
+              deploy: state.status === 'uninit',
+            },
+            sign,
+          );
+          const result = await tonApi.broadcast(built.boc, network);
+          return result.messageHash.hex;
+        }
         const built = await buildTonTransfer(
           {
             publicKeyHex: info.ton.publicKeyHex,
@@ -334,11 +378,7 @@ export function CrossChainTradeScreen({
             ...(swapOrder.payinExtraId !== null ? { comment: swapOrder.payinExtraId } : {}),
             deploy: state.status === 'uninit',
           },
-          (digest) => {
-            const signed = session.signDigest('ton', 0, digest);
-            if (!signed.ok) return Promise.reject(new Error(signed.error));
-            return Promise.resolve(signed.signature);
-          },
+          sign,
         );
         const result = await tonApi.broadcast(built.boc, network);
         return result.messageHash.hex;

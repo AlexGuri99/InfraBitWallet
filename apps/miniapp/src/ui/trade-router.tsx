@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PublicAccountInfo, VaultManager } from '@onezerowallet/crypto-vault';
-import type { TonNetwork, TonPortfolio } from '@onezerowallet/chain-ton';
+import { normalizeTokenSymbol, type TonNetwork, type TonPortfolio } from '@onezerowallet/chain-ton';
 import { formatUnits } from '@onezerowallet/chain-evm';
 import type { SwapAssetOption } from '../swap/assets';
 import type { CrossSwapApi } from '../swap/api';
@@ -16,10 +16,12 @@ import type { EvmApi } from '../evm/api';
 import type { SolApi } from '../sol/api';
 import type { BtcApi } from '../btc/api';
 import type { XrpApi } from '../xrp/api';
-import { Notice, ScreenHeader, TokenAvatar } from './common';
+import { Notice, ScreenHeader } from './common';
 import { StonTradeScreen } from './trade';
 import { CrossChainTradeScreen } from './crosschain-trade';
 import { sanitizeDecimal } from './amount-input';
+import { orderedTradeAssets } from './trade-asset-groups';
+import { TradeAssetPicker } from './trade-asset-picker';
 
 export interface TradeScreenProps {
   signingDisabled: boolean;
@@ -74,10 +76,13 @@ function swapKeyForPrefill(
 }
 
 function defaultBuyKey(assets: SwapAssetOption[], fromKey: string): string {
-  // Prefer USD₮ on TON so web and mobile open with the same default pair.
+  // Prefer USD₮ on TON so web and mobile open with the same default pair. STON.fi labels Tether
+  // `USD₮`, so compare the normalized symbol rather than the raw provider string.
   const usdt = assets.find(
     (asset) =>
-      asset.key !== fromKey && asset.chain === 'ton' && asset.symbol.toUpperCase() === 'USDT',
+      asset.key !== fromKey &&
+      asset.chain === 'ton' &&
+      normalizeTokenSymbol(asset.symbol) === 'USDT',
   );
   return usdt?.key ?? assets.find((asset) => asset.key !== fromKey)?.key ?? '';
 }
@@ -92,12 +97,16 @@ function maxAmountFor(asset: SwapAssetOption | undefined): string {
 }
 
 export function TradeScreen(props: TradeScreenProps) {
-  const assets = props.swapAssets;
+  // Grouped by canonical coin and ranked by market volume (TON ecosystem first), so the first
+  // row is native TON and every multi-chain coin reads top-to-bottom in one block.
+  const assets = useMemo(() => orderedTradeAssets(props.swapAssets), [props.swapAssets]);
   const initialFrom = swapKeyForPrefill(assets, props.prefillOfferId) ?? assets[0]?.key ?? '';
   const [fromKey, setFromKey] = useState(initialFrom);
   const [toKey, setToKey] = useState(defaultBuyKey(assets, initialFrom));
   const [amount, setAmount] = useState('');
   const [buyOutput, setBuyOutput] = useState<{ toAmount: string; symbol: string } | null>(null);
+  /** Why the TON quote failed, so a 0.0 "You buy" is never silently disabled. */
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   const from = useMemo(() => assets.find((asset) => asset.key === fromKey), [assets, fromKey]);
   const to = useMemo(() => assets.find((asset) => asset.key === toKey), [assets, toKey]);
@@ -128,6 +137,10 @@ export function TradeScreen(props: TradeScreenProps) {
     from.crossChain &&
     to.crossChain;
 
+  const handleQuoteError = useCallback((message: string | null) => {
+    setQuoteError(message);
+  }, []);
+
   const handleQuote = useCallback((out: { toAmount: string; symbol: string } | null) => {
     setBuyOutput((current) => {
       if (out === null) return current === null ? current : null;
@@ -153,25 +166,18 @@ export function TradeScreen(props: TradeScreenProps) {
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold text-ink-2">You sell</span>
               <div className="flex items-center gap-2">
-                <TokenAvatar symbol={from?.symbol ?? 'TON'} chainBadge={badgeFor(from)} size={24} />
-                <select
-                  id="trade-from"
-                  data-testid="trade-from"
-                  aria-label="You sell asset"
-                  className="max-w-[180px] bg-transparent text-right text-[13px] font-semibold text-ink focus:outline-none"
+                <TradeAssetPicker
+                  testId="trade-from"
+                  label="You sell asset"
                   value={fromKey}
-                  onChange={(event) => {
-                    setFromKey(event.target.value);
+                  assets={assets}
+                  badgeFor={badgeFor}
+                  onChange={(key) => {
+                    setFromKey(key);
                     setAmount('');
                     setBuyOutput(null);
                   }}
-                >
-                  {assets.map((asset) => (
-                    <option key={asset.key} value={asset.key}>
-                      {asset.symbol} · {asset.chain}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </div>
             <div className="mt-3 flex items-center gap-2">
@@ -223,24 +229,17 @@ export function TradeScreen(props: TradeScreenProps) {
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12.5px] font-semibold text-ink-2">You buy</span>
               <div className="flex items-center gap-2">
-                <TokenAvatar symbol={to?.symbol ?? 'ETH'} chainBadge={badgeFor(to)} size={24} />
-                <select
-                  id="trade-to"
-                  data-testid="trade-to"
-                  aria-label="You buy asset"
-                  className="max-w-[180px] bg-transparent text-right text-[13px] font-semibold text-ink focus:outline-none"
+                <TradeAssetPicker
+                  testId="trade-to"
+                  label="You buy asset"
                   value={toKey}
-                  onChange={(event) => {
-                    setToKey(event.target.value);
+                  assets={assets}
+                  badgeFor={badgeFor}
+                  onChange={(key) => {
+                    setToKey(key);
                     setBuyOutput(null);
                   }}
-                >
-                  {assets.map((asset) => (
-                    <option key={asset.key} value={asset.key}>
-                      {asset.symbol} · {asset.chain}
-                    </option>
-                  ))}
-                </select>
+                />
               </div>
             </div>
             <p
@@ -255,6 +254,17 @@ export function TradeScreen(props: TradeScreenProps) {
 
           {from && to && from.key === to.key ? (
             <Notice tone="warning">Choose two different assets.</Notice>
+          ) : null}
+
+          {bothTon &&
+          quoteError !== null &&
+          (buyOutput === null || !(Number.parseFloat(buyOutput.toAmount) > 0)) ? (
+            <p
+              data-testid="trade-quote-error"
+              className="px-1 text-[12px] font-semibold text-negative"
+            >
+              {quoteError}
+            </p>
           ) : null}
 
           {bothTon ? (
@@ -272,6 +282,7 @@ export function TradeScreen(props: TradeScreenProps) {
               hideCards
               amountOverride={amount}
               onQuoteChange={handleQuote}
+              onQuoteError={handleQuoteError}
               offerIdOverride={from.assetId}
               askIdOverride={to.assetId}
             />

@@ -380,9 +380,12 @@ test.describe('design system', () => {
     await createWallet(page);
 
     await expect(page.locator('[data-testid="asset-TON"] svg')).toHaveCount(1);
-    await expect(page.locator('[data-testid="asset-USDT"] svg')).toHaveCount(1);
+    // A TON jetton row renders two inline marks: the branded token and its network badge.
+    await expect(page.locator('[data-testid="asset-USDT"] svg')).toHaveCount(2);
     await expect(page.locator('[data-testid="asset-FOO-2"]')).toContainText('FO');
-    await expect(page.locator('[data-testid="asset-FOO-2"] svg')).toHaveCount(0);
+    // No branded token mark for an unknown jetton (the monogram is text); the only SVG on the
+    // row is the branded network badge beside it.
+    await expect(page.locator('[data-testid="asset-FOO-2"] svg')).toHaveCount(1);
     const origin = new URL(page.url()).origin;
     expect(
       imageRequests.filter((url) => {

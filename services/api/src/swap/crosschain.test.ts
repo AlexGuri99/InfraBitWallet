@@ -49,6 +49,15 @@ describe('cross-chain asset registry', () => {
       providerCurrency: 'usdt',
       providerNetwork: 'trx',
     });
+    // Tether on TON: 6 decimals, `usdt` on the `ton` network (ChangeNOW `usdt`+`ton`,
+    // SimpleSwap `usdt-ton`, Changelly `usdtton`).
+    expect(findSwapAsset('ton:usdt')).toMatchObject({
+      chain: 'ton',
+      symbol: 'USDT',
+      decimals: 6,
+      providerCurrency: 'usdt',
+      providerNetwork: 'ton',
+    });
     expect(findSwapAsset('unknown:native')).toBeUndefined();
   });
 });

@@ -1,11 +1,12 @@
 /**
- * Token avatar with a MyTonWallet-style cutout chain badge.
+ * Token avatar with a cutout chain badge.
  *
- * The token mark is an inline SVG from `ui/coin-icons` (no remote images, CSP unchanged). The
- * badge is a 16px self-authored disc with a 2px ring matching the card surface, shown only where
- * the network is not implied by the token itself (tokens and L2 native ETH).
+ * The token mark is a branded inline SVG from `ui/coin-icons` (no remote images, CSP unchanged).
+ * The badge is a 16px disc with a 2px ring matching the card surface, carrying the branded
+ * network mark, and is shown only where the network is not implied by the token itself (tokens
+ * and L2 native ETH).
  */
-import { CoinIcon } from '../ui/coin-icons';
+import { CoinIcon, NetworkIcon, networkBrand } from '../ui/coin-icons';
 
 interface ChainBadgeStyle {
   background: string;
@@ -22,6 +23,7 @@ const CHAIN_BADGES: Record<string, ChainBadgeStyle> = {
   SOL: { background: '#9945FF', label: 'S' },
   BTC: { background: '#F7931A', label: '₿' },
   XRP: { background: '#23292F', label: 'X' },
+  TRON: { background: '#FF060A', label: 'T' },
 };
 
 export interface TokenAvatarProps {
@@ -45,6 +47,7 @@ export function TokenAvatar({
   chainLabel,
 }: TokenAvatarProps) {
   const badge = chainBadge ? CHAIN_BADGES[chainBadge.toUpperCase()] : undefined;
+  const branded = chainBadge !== undefined && networkBrand(chainBadge) !== null;
   return (
     <span className={`relative inline-flex shrink-0 ${className}`}>
       <CoinIcon symbol={symbol} address={address} size={size} />
@@ -52,18 +55,22 @@ export function TokenAvatar({
         <span
           data-testid={`chain-badge-${chainBadge.toUpperCase()}`}
           aria-label={chainLabel ?? `${chainBadge} network`}
-          className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center rounded-full font-bold leading-none text-white"
+          className="absolute -bottom-0.5 -right-0.5 flex items-center justify-center overflow-hidden rounded-full font-bold leading-none text-white"
           style={{
             width: 16,
             height: 16,
-            background: badge?.background ?? '#52665B',
+            background: branded ? 'var(--bg-surface)' : (badge?.background ?? '#52665B'),
             borderWidth: 2,
             borderStyle: 'solid',
             borderColor: 'var(--bg-surface)',
             fontSize: 8,
           }}
         >
-          {badge?.label ?? chainBadge.slice(0, 1).toUpperCase()}
+          {branded ? (
+            <NetworkIcon chain={chainBadge} size={12} />
+          ) : (
+            (badge?.label ?? chainBadge.slice(0, 1).toUpperCase())
+          )}
         </span>
       ) : null}
     </span>

@@ -659,3 +659,69 @@ describe('jetton price lookup', () => {
     expect(calls.some((call) => call.url.includes('/v1/assets/0%3A'))).toBe(true);
   });
 });
+
+describe('USD₮ · ton -> TON quote', () => {
+  // The Mini App selects the jetton by its user-friendly master (STON.fi's asset id).
+  const USDT_FRIENDLY = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+  const USDT_RAW = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe';
+  const TON_FRIENDLY = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
+
+  function jettonToTon(): Record<string, unknown> {
+    return simulated({
+      offer_address: USDT_RAW,
+      ask_address: NATIVE,
+      offer_jetton_wallet: JETTON_WALLET,
+      ask_jetton_wallet: PTON_WALLET,
+      offer_units: '1000000',
+      ask_units: '1307498506',
+      min_ask_units: '1294423520',
+      price_impact: 0.000000529,
+      swap_rate: 1.307498506,
+    });
+  }
+
+  it('resolves a USDT jetton -> TON quote instead of failing', async () => {
+    const { fetchImpl, calls } = mock(() => ({ ok: true, status: 200, body: jettonToTon() }));
+    const quote = await new SwapService({
+      config: { ...MAINNET, stonAllowedRouters: [ROUTER] },
+      fetchImpl,
+    }).quote({
+      network: 'mainnet',
+      offerAsset: USDT_FRIENDLY,
+      askAsset: TON_FRIENDLY,
+      offerKind: 'jetton',
+      askKind: 'native',
+      offerUnits: '1000000',
+      slippageBps: 100,
+      userAddress: USER,
+      offerJettonWallet: JETTON_WALLET,
+    });
+    expect(quote.direction).toBe('jetton->ton');
+    expect(quote.ask.units).toBe('1307498506');
+    expect(quote.minReceivedRaw).toBe('1294423520');
+
+    // The jetton master is sent to STON.fi in the raw `0:<hex>` form, never the mutable label.
+    const simulate = calls.find((call) => call.url.includes('/v1/swap/simulate'));
+    expect(simulate?.url).toContain(`offer_address=${encodeURIComponent(USDT_RAW)}`);
+    // The native side resolves to the all-zero account address.
+    expect(simulate?.url).toContain(
+      `ask_address=${encodeURIComponent('0:0000000000000000000000000000000000000000000000000000000000000000')}`,
+    );
+  });
+
+  it('reports an upstream liquidity rejection as a structured no_route, never an opaque 503', async () => {
+    const liquidity = mock(() => ({
+      ok: false,
+      status: 500,
+      body: { error: 'MIN_ASK_UNITS_LIMIT', message: 'not enough liquidity' },
+    }));
+    await expect(
+      new SwapService({ config: CONFIG, fetchImpl: liquidity.fetchImpl }).quote(QUOTE_REQUEST),
+    ).rejects.toMatchObject({ code: 'no_route', detail: 'MIN_ASK_UNITS_LIMIT' });
+
+    const outage = mock(() => ({ ok: false, status: 502, body: {} }));
+    await expect(
+      new SwapService({ config: CONFIG, fetchImpl: outage.fetchImpl }).quote(QUOTE_REQUEST),
+    ).rejects.toMatchObject({ code: 'swap_unavailable' });
+  });
+});

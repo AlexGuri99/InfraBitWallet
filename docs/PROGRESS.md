@@ -765,3 +765,21 @@ provider traffic stays server-side.
 | Provider cascade ChangeNOW → SimpleSwap → Changelly (skip when unset, roll over on pause) | DONE   | `services/api/src/swap/{crosschain,changenow,simpleswap,changelly}.ts`, cascade tests |
 | Automated 2-leg `A → USDT → B` quote + composite order creation                           | DONE   | `crosschain.ts`, `provider-cascade.test.ts`                                           |
 | `2-step route via USDT` badge on the Trade review card                                    | DONE   | `ui/crosschain-trade.tsx`                                                             |
+
+---
+
+### P19: `USD₮` normalization, TON-USDT cross-chain swaps, grouped Trade picker (2026-12-08)
+
+Branch `fix/usdt-ton-swaps-and-picker`. STON.fi/TonAPI label Tether `USD₮` (U+20AE); every symbol
+comparison now normalizes it to `USDT`, so TON USDT is recognized as the cross-chain asset it is.
+
+| Area                                                                                        | Status | Evidence                                                                            |
+| ------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------- |
+| Shared `normalizeTokenSymbol` (built `@onezerowallet/chain-ton`, used client + API)         | DONE   | `chain-ton/src/format.ts`, `swap/crosschain.ts`, `swap/assets.ts`                   |
+| `USD₮ · ton` → any non-TON chain routes to the cross-chain quote (never "TON only")         | DONE   | `ui/trade-router.tsx`, `swap/assets.ts`, `test/swap-assets.test.ts`                 |
+| Cross-chain deposit signs a TEP-74 (`0xf8a7ea5`) jetton transfer for `USD₮ · ton`           | DONE   | `ui/crosschain-trade.tsx`, `ui-trade-crosschain.test.tsx`                           |
+| 2-leg USDT fallback skips the redundant USDT → USDT leg 1 when selling TON USDT             | DONE   | `swap/crosschain.ts`, `provider-cascade.test.ts`                                    |
+| STON.fi quote: USDT → TON resolves; 4xx/liquidity bodies are `400 no_route`, not opaque 503 | DONE   | `ton/swap.ts`, `ton/http.ts`, `api/ton/swap/quote.ts`, `ton/swap.test.ts`           |
+| Trade UI surfaces the quote error next to a 0.0 "You buy" (Review never silently disabled)  | DONE   | `ui/trade.tsx`, `ui/trade-router.tsx`, `ui-trade.test.tsx`                          |
+| Trade picker grouped by coin, ranked by market volume, branded `@web3icons/react` marks     | DONE   | `ui/trade-asset-{groups,picker}.tsx`, `ui/coin-icons.tsx`, `trade-grouping.test.ts` |
+| Branded network marks replace letter discs in `TokenAvatar` cutout badges                   | DONE   | `components/TokenAvatar.tsx`, `coin-icons.test.tsx`                                 |

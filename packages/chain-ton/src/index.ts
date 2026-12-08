@@ -31,6 +31,7 @@ export {
   tonAddressForNetwork,
   isTestnetUserFriendlyAddress,
   isProbablyTonAddress,
+  normalizeTokenSymbol,
 } from './format.js';
 
 export {

@@ -8,9 +8,10 @@ import userEvent from '@testing-library/user-event';
 import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
 import type { TonPortfolio } from '@onezerowallet/chain-ton';
 import { UI_TON_NETWORK } from '../ui/wallet-shell';
-import type {
-  StakingInfoPayload,
-  SwapQuotePayload,
+import {
+  TonApiError,
+  type StakingInfoPayload,
+  type SwapQuotePayload,
   TonReadApi,
   TonStakeApi,
   TonSwapApi,
@@ -218,6 +219,23 @@ describe('Trade (live swap)', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm & Swap' }));
     expect(await screen.findByText(/This quote is more than 30 seconds old/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Swap submitted' })).not.toBeInTheDocument();
+  });
+
+  it('explains a failed STON.fi quote instead of leaving You buy at 0.0', async () => {
+    const user = userEvent.setup();
+    const manager = await unlockedManager();
+    const api = apiWith();
+    api.getSwapQuote = () => Promise.reject(new TonApiError('no_route', 'NO_LIQUIDITY'));
+    renderShell({ ...makeVault(), manager }, api);
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-balance')).toHaveTextContent('$2.25');
+    });
+    await user.click(screen.getByRole('button', { name: 'Trade' }));
+    await user.type(await screen.findByTestId('trade-amount'), '1');
+    // The reason is visible, not just a silently disabled Review button.
+    expect(await screen.findByTestId('trade-quote-error')).toHaveTextContent(/No pool liquidity/);
+    expect(screen.getByTestId('trade-output')).toHaveTextContent('0.0');
+    expect(screen.getByRole('button', { name: 'Review swap' })).toBeDisabled();
   });
 
   it('disables the swap when the network has no quote endpoint', async () => {

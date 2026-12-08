@@ -53,7 +53,7 @@ export async function fetchJson<T>(
     timeoutMs?: number | undefined;
     fetchImpl?: FetchLike | undefined;
     signal?: AbortSignal | undefined;
-    /** Attach the parsed 4xx JSON body to ProviderError so callers can classify it. */
+    /** Attach the parsed error JSON body to ProviderError so callers can classify it. */
     readErrorBody?: boolean | undefined;
   } = {},
 ): Promise<T> {
@@ -76,7 +76,9 @@ export async function fetchJson<T>(
     const response = await doFetch(url, init);
     if (!response.ok) {
       let body: unknown;
-      if (options.readErrorBody === true && response.status >= 400 && response.status < 500) {
+      // Opted-in callers get the error body for ANY failure status: some providers (STON.fi)
+      // report a liquidity/minimum rejection with a 5xx, and only the body tells them apart.
+      if (options.readErrorBody === true) {
         try {
           body = await response.json();
         } catch {

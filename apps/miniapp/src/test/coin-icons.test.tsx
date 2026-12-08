@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
-import { CoinIcon } from '../ui/coin-icons';
+import { CoinIcon, NetworkIcon, tokenBrand } from '../ui/coin-icons';
 
 describe('CoinIcon', () => {
   it('renders branded inline SVG for supported coins and aliases', () => {
@@ -34,5 +34,26 @@ describe('CoinIcon', () => {
   it('normalizes punctuation and case before taking the monogram', () => {
     const { container } = render(<CoinIcon symbol=" fo-o " />);
     expect(container.textContent).toBe('FO');
+  });
+});
+
+describe('branded @web3icons/react marks', () => {
+  it('renders the branded USDT mark for the USD₮ label STON.fi returns', () => {
+    const { container } = render(<CoinIcon symbol="USD₮" size={40} />);
+    const svg = container.querySelector('svg.web3icons');
+    expect(svg).not.toBeNull();
+    // The branded Tether mark fills its shield with Tether teal.
+    expect(container.querySelector('path[fill="#009393"]')).not.toBeNull();
+    expect(tokenBrand('USD₮')).not.toBeNull();
+  });
+
+  it('renders branded network marks for the chain badge tickers', () => {
+    for (const chain of ['TON', 'ETH', 'BASE', 'ARB', 'BNB', 'POL', 'SOL', 'BTC', 'XRP', 'TRON']) {
+      const { container, unmount } = render(<NetworkIcon chain={chain} size={14} />);
+      expect(container.querySelector('svg.web3icons')).not.toBeNull();
+      unmount();
+    }
+    const unknown = render(<NetworkIcon chain="NOPE" />);
+    expect(unknown.container.querySelector('svg')).toBeNull();
   });
 });

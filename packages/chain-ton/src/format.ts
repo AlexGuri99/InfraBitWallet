@@ -149,3 +149,14 @@ export function isTestnetUserFriendlyAddress(address: string): boolean {
 export function isProbablyTonAddress(address: string): boolean {
   return /^(?:-?\d+:[0-9a-fA-F]{64}|[A-Za-z0-9_-]{48})$/.test(address.trim());
 }
+
+/**
+ * Canonicalize a display symbol for comparison (never for display).
+ *
+ * TON providers label Tether as `USD₮` (U+20AE: the tugrik sign), while every other chain calls
+ * the same asset `USDT`. Symbols also arrive with mixed case and stray whitespace. Compare with
+ * this helper instead of `toUpperCase()` so `USD₮`, `usdt` and ` USDT ` all identify one coin.
+ */
+export function normalizeTokenSymbol(symbol: string): string {
+  return symbol.trim().toUpperCase().replace(/₮/g, 'T');
+}

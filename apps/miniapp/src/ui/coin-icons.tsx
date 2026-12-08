@@ -1,30 +1,53 @@
 /**
- * Branded coin icons and monogram fallbacks.
+ * Branded coin and network icons plus monogram fallbacks.
  *
- * Only the coins this build actually supports are imported by name from `react-web3-icons`
- * (MIT, `sideEffects: false`), so Vite tree-shakes every other icon out of the bundle. Icons are
- * inline SVG — no remote image host, no `data:` URI, CSP stays `img-src 'self' data:`/`self`.
+ * Icons come from `@web3icons/react` (MIT, `sideEffects: false`). They are imported **explicitly
+ * by name from their own module** — never `import *` and never the `@web3icons/react/dynamic`
+ * registry — so Vite tree-shakes every unused brand out of the bundle. Every icon is an inline
+ * SVG: no remote image host, no `data:` URI, so CSP stays `img-src 'self' data:`/`self`.
  *
  * Unknown dynamic jettons never fetch a remote logo: they render a deterministic tinted monogram
  * derived only from their symbol.
  */
 import type { ComponentType } from 'react';
-import { tonAddressEquals } from '@onezerowallet/chain-ton';
-import { EthCircle, Ton, Trx, UsdtCircle } from 'react-web3-icons/coin';
+import TokenBNB from '@web3icons/react/icons/tokens/TokenBNB';
+import TokenBTC from '@web3icons/react/icons/tokens/TokenBTC';
+import TokenETH from '@web3icons/react/icons/tokens/TokenETH';
+import TokenPOL from '@web3icons/react/icons/tokens/TokenPOL';
+import TokenSOL from '@web3icons/react/icons/tokens/TokenSOL';
+import TokenTON from '@web3icons/react/icons/tokens/TokenTON';
+import TokenTRX from '@web3icons/react/icons/tokens/TokenTRX';
+import TokenUSDC from '@web3icons/react/icons/tokens/TokenUSDC';
+import TokenUSDT from '@web3icons/react/icons/tokens/TokenUSDT';
+import TokenXRP from '@web3icons/react/icons/tokens/TokenXRP';
+import NetworkArbitrumOne from '@web3icons/react/icons/networks/NetworkArbitrumOne';
+import NetworkBase from '@web3icons/react/icons/networks/NetworkBase';
+import NetworkBinanceSmartChain from '@web3icons/react/icons/networks/NetworkBinanceSmartChain';
+import NetworkBitcoin from '@web3icons/react/icons/networks/NetworkBitcoin';
+import NetworkEthereum from '@web3icons/react/icons/networks/NetworkEthereum';
+import NetworkPolygon from '@web3icons/react/icons/networks/NetworkPolygon';
+import NetworkSolana from '@web3icons/react/icons/networks/NetworkSolana';
+import NetworkTon from '@web3icons/react/icons/networks/NetworkTon';
+import NetworkTron from '@web3icons/react/icons/networks/NetworkTron';
+import NetworkXrp from '@web3icons/react/icons/networks/NetworkXrp';
+import { normalizeTokenSymbol, tonAddressEquals } from '@onezerowallet/chain-ton';
 
-type IconComponent = ComponentType<{
+interface BrandIconProps {
   size?: number | string;
   className?: string;
+  variant?: 'branded' | 'mono' | 'background';
   'aria-hidden'?: boolean | 'true' | 'false';
-}>;
+}
+
+type IconComponent = ComponentType<BrandIconProps>;
 
 /** Canonical mainnet contract addresses; identity is by address, never by a mutable symbol. */
 export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 const NATIVE_TON_ADDRESS = 'EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c';
 
-/** Small, self-authored marks (inline SVG keeps CSP `img-src 'self'`). */
+/** Small, self-authored marks for jettons the icon set does not cover (CSP-safe inline SVG). */
 function mark(bg: string, fg: string, text: string): IconComponent {
-  return function Mark({ size = 40 }: { size?: number | string }) {
+  return function Mark({ size = 40 }: BrandIconProps) {
     return (
       <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
         <circle cx="20" cy="20" r="20" fill={bg} />
@@ -49,29 +72,40 @@ const TsTon = mark('#0f766e', '#ffffff', 'ts');
 const Not = mark('#111814', '#ffffff', 'NOT');
 const Dogs = mark('#f59e0b', '#111814', 'DOG');
 const Ston = mark('#2563eb', '#ffffff', 'STON');
-const Btc = mark('#F7931A', '#ffffff', '₿');
-const Xrp = mark('#23292F', '#ffffff', 'X');
-const Sol = mark('#9945FF', '#ffffff', 'S');
-const Bnb = mark('#F3BA2F', '#111814', 'B');
-const Pol = mark('#8247E5', '#ffffff', 'P');
-const Usdc = mark('#2775CA', '#ffffff', '$');
 
-/** Every brand we ship today. Add an entry here only when the coin is supported. */
-const KNOWN_ICONS: Record<string, IconComponent> = {
-  TON: Ton,
-  USDT: UsdtCircle,
-  TRX: Trx,
-  ETH: EthCircle,
-  BTC: Btc,
-  XRP: Xrp,
-  SOL: Sol,
-  BNB: Bnb,
-  POL: Pol,
-  USDC: Usdc,
+/**
+ * Every branded token this build ships. Each entry is a static import, so the bundle only carries
+ * the brands that are actually reachable.
+ */
+const TOKEN_ICONS: Record<string, IconComponent> = {
+  TON: TokenTON,
+  USDT: TokenUSDT,
+  USDC: TokenUSDC,
+  BTC: TokenBTC,
+  ETH: TokenETH,
+  SOL: TokenSOL,
+  XRP: TokenXRP,
+  BNB: TokenBNB,
+  TRX: TokenTRX,
+  POL: TokenPOL,
   TSTON: TsTon,
   NOT: Not,
   DOGS: Dogs,
   STON: Ston,
+};
+
+/** Chain identities for the network badge (addresses never decide a brand here). */
+const NETWORK_ICONS: Record<string, IconComponent> = {
+  TON: NetworkTon,
+  ETH: NetworkEthereum,
+  BASE: NetworkBase,
+  ARB: NetworkArbitrumOne,
+  BNB: NetworkBinanceSmartChain,
+  POL: NetworkPolygon,
+  SOL: NetworkSolana,
+  BTC: NetworkBitcoin,
+  XRP: NetworkXrp,
+  TRON: NetworkTron,
 };
 
 /** Aliases that appear in the UI but resolve to a known coin brand. */
@@ -82,7 +116,6 @@ const ALIASES: Record<string, string> = {
   EVM: 'ETH',
   ETHEREUM: 'ETH',
   TETHER: 'USDT',
-  'USD₮': 'USDT',
   BITCOIN: 'BTC',
   SOLANA: 'SOL',
   POLYGON: 'POL',
@@ -100,8 +133,9 @@ const MONOGRAM_TONES = [
 ] as const;
 
 function normalize(symbol: string): string {
-  const upper = symbol.trim().toUpperCase();
-  return ALIASES[upper] ?? upper;
+  // `USD₮` (STON.fi/TonAPI) collapses to `USDT` here, so the brand actually renders.
+  const key = normalizeTokenSymbol(symbol);
+  return ALIASES[key] ?? key;
 }
 
 function monogramTone(symbol: string): string {
@@ -125,6 +159,44 @@ function addressBrand(address: string | undefined): string | null {
   return null;
 }
 
+/** Which brand, if any, a symbol/address resolves to. */
+export function tokenBrand(symbol: string, address?: string): IconComponent | null {
+  return TOKEN_ICONS[addressBrand(address) ?? normalize(symbol)] ?? null;
+}
+
+/**
+ * Branded token mark (`variant="branded"`) for a coin this build ships. Renders nothing when the
+ * token has no brand, so callers can fall back to a monogram.
+ */
+export function TokenIcon({
+  symbol,
+  address,
+  size = 40,
+}: {
+  symbol: string;
+  address?: string | undefined;
+  size?: number;
+}) {
+  const Icon = tokenBrand(symbol, address);
+  if (!Icon) return null;
+  return <Icon size={size} variant="branded" aria-hidden="true" />;
+}
+
+/** Which branded network mark a chain badge resolves to, if any. */
+export function networkBrand(chain: string): IconComponent | null {
+  return NETWORK_ICONS[chain.trim().toUpperCase()] ?? null;
+}
+
+/**
+ * Branded network mark (`variant="branded"`) for a chain badge ticker (`ETH`, `BASE`, `ARB`,
+ * `BNB`, `POL`, `SOL`, `BTC`, `XRP`, `TRON`, `TON`). Renders nothing for an unknown chain.
+ */
+export function NetworkIcon({ chain, size = 16 }: { chain: string; size?: number }) {
+  const Icon = networkBrand(chain);
+  if (!Icon) return null;
+  return <Icon size={size} variant="branded" aria-hidden="true" />;
+}
+
 export function CoinIcon({
   symbol,
   address,
@@ -137,8 +209,7 @@ export function CoinIcon({
   size?: number;
   className?: string;
 }) {
-  const key = addressBrand(address) ?? normalize(symbol);
-  const Icon = KNOWN_ICONS[key];
+  const Icon = tokenBrand(symbol, address);
 
   if (Icon) {
     return (
@@ -147,11 +218,12 @@ export function CoinIcon({
         className={`inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-hairline ${className}`}
         style={{ width: size, height: size }}
       >
-        <Icon size={size} aria-hidden="true" />
+        <Icon size={size} variant="branded" aria-hidden="true" />
       </span>
     );
   }
 
+  const key = normalize(symbol);
   return (
     <span
       aria-hidden="true"

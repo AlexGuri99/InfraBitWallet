@@ -1414,3 +1414,35 @@ recipientActive?)` keeps the explicit UQ/EQ/kQ/0Q flags and treats a raw `0:…`
   **Open item:** the SimpleSwap/Changelly token tickers are derived from the reviewed ChangeNOW
   network table (native coins use their bare ticker). They must be verified against each live
   provider catalogue before those keys are enabled; an unset key skips the provider entirely.
+
+## Decision: USD₮ symbol normalization, TON-USDT swaps, grouped Trade picker (2026-12-08)
+
+**Status:** Accepted
+
+- **`normalizeTokenSymbol` lives in `packages/chain-ton`.** The `USD₮` (U+20AE) label is a
+  TON-provider convention (STON.fi and TonAPI), and `chain-ton` is the only shared package that is
+  both built to `dist` and imported at **runtime** by the API service and the Mini App. The helper
+  trims, uppercases and maps `₮` → `T`; it is used for _comparisons only_ (display keeps the
+  provider's symbol). Because `USD₮` now normalizes to `USDT`, `buildSwapAssets` marks TON USDT
+  `crossChain: true` with the `ton:usdt` registry id, so the unified Trade screen routes
+  `USD₮ · ton → X` through the cross-chain engine instead of showing "TON swaps only".
+- **Canonical TON USDT is always offered**, even at a zero balance, so it can be bought and
+  bridged. Identity is the reviewed master address, never the mutable symbol.
+- **TEP-74 deposits.** Selling a TON jetton builds a `0xf8a7ea5` transfer from the user's own jetton
+  wallet (read from the portfolio) to the provider's deposit address. A plain TON transfer would
+  deposit zero tokens and strand the order.
+- **No redundant USDT → USDT leg.** When the sell asset already is USDT, the 2-leg bridge skips the
+  identity hop; a USDT _destination_ still refuses a USDT bridge.
+- **Structured quote errors.** STON.fi reports some liquidity/minimum rejections with a 5xx. The
+  simulate error body is now read for any failure status and classified: a 4xx (or a body naming
+  liquidity/minimum) is `no_route` → **HTTP 400** with a short `reason`; only a genuine outage is
+  `503 swap_unavailable`, and the router allowlist failure carries `ROUTER_NOT_ALLOWLISTED`. The
+  Trade UI renders that message next to a 0.0 output. Mainnet swaps still **fail closed** until
+  `STON_ALLOWED_ROUTERS` is pinned — unchanged.
+- **Picker grouping/order.** Coins are grouped with `normalizeTokenSymbol` and ordered by
+  market-volume rank with the TON ecosystem first (`TON, USDT, BTC, USDC, ETH, SOL, XRP, BNB, TRX,
+POL`); unranked coins are appended alphabetically, never dropped. Chains inside a group follow
+  depth order (ton, tron, ethereum, bsc, solana, base, arbitrum, polygon, bitcoin, xrp).
+- **Icons.** `@web3icons/react` (MIT, `sideEffects: false`) named subpath imports render the
+  `branded` variant as inline SVG, tree-shaken per brand; `react-web3-icons` is removed. Network
+  cards for L2/token badges use the same set.

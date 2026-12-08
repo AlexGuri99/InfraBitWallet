@@ -244,6 +244,9 @@ importers:
       '@telegram-apps/sdk':
         specifier: ^3.11.0
         version: 3.11.8(typescript@5.9.3)
+      '@web3icons/react':
+        specifier: 4.1.28
+        version: 4.1.28(react@19.3.1)
       qrcode-generator:
         specifier: ^2.0.4
         version: 2.0.4
@@ -253,9 +256,6 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
-      react-web3-icons:
-        specifier: ^5.1.0
-        version: 5.1.0(react@19.3.1)
       tailwindcss:
         specifier: ^3.4.0
         version: 3.4.19
@@ -1326,6 +1326,14 @@ packages:
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
 
+  '@web3icons/common@0.11.57':
+    resolution: {integrity: sha512-NfMBtchsM+W2ER/tvPl4oI5/ONB/zFgogIhPjr4d/ynkCDzGUnaDaLlrn3bqCASYBwghIFlijM49BoQnS3fF0A==}
+
+  '@web3icons/react@4.1.28':
+    resolution: {integrity: sha512-NxQin7myfDp2bsXrzALvRUaFZuocsYXojCKHUDl5LU1R8Ax2rH2oGxseFN7Dr4g/OUDCQmh/xWbiudwOozNNfw==}
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+
   abitype@1.2.3:
     resolution: {integrity: sha512-Ofer5QUnuUdTFsBRwARMoWKOH1ND5ehwYhJ3OJ/BQO+StkwQjHw0XyVh4vDttzHB7QOFhPHa/o413PJ82gU/Tg==}
     peerDependencies:
@@ -2284,11 +2292,6 @@ packages:
   react-refresh@0.17.0:
     resolution: {integrity: sha512-z6F7K9bV85EfseRCp2bzrpyQ0Gkw1uLoCel9XBVWPg/TjRj94SkJzUTGfOa4bs7iJvBWtQG0Wq7wnI0syw3EBQ==}
     engines: {node: '>=0.10.0'}
-
-  react-web3-icons@5.1.0:
-    resolution: {integrity: sha512-M7D5uPJLc2q6u8b6HK/2lxqJdENZ2irhudd4mO08XqwEFmsr6opRTx77Z+py2/Oer+QjyCfj++1Kh4XNGVewug==}
-    peerDependencies:
-      react: '>=18'
 
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
@@ -3400,6 +3403,13 @@ snapshots:
 
   '@vitest/spy@5.1.1': {}
 
+  '@web3icons/common@0.11.57': {}
+
+  '@web3icons/react@4.1.28(react@19.3.1)':
+    dependencies:
+      '@web3icons/common': 0.11.57
+      react: 19.3.1
+
   abitype@1.2.3(typescript@5.9.3)(zod@4.6.7):
     optionalDependencies:
       typescript: 5.9.3
@@ -4287,10 +4297,6 @@ snapshots:
   react-is@17.0.2: {}
 
   react-refresh@0.17.0: {}
-
-  react-web3-icons@5.1.0(react@19.3.1):
-    dependencies:
-      react: 19.3.1
 
   react@19.3.1: {}
 

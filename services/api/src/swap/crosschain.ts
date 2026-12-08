@@ -14,6 +14,7 @@
  */
 import { z } from 'zod';
 import { formatUnits, parseUnits } from '@onezerowallet/chain-evm';
+import { normalizeTokenSymbol } from '@onezerowallet/chain-ton';
 import { cached, TTL } from '../ton/cache.js';
 import { findSwapAsset, type SwapAssetConfig } from './assets.js';
 import { isValidAddressForChain } from './address.js';
@@ -206,8 +207,13 @@ function majorAmount(raw: string, asset: SwapAssetConfig): string {
   return formatUnits(BigInt(raw), asset.decimals);
 }
 
+/**
+ * True for Tether on any chain. STON.fi/TonAPI label the TON jetton `USD₮` (U+20AE), so the
+ * symbol is normalized before comparing — otherwise `USD₮ · ton` is not recognized as USDT and
+ * the 2-leg bridge never engages.
+ */
 function isUsdt(asset: SwapAssetConfig): boolean {
-  return asset.symbol.toUpperCase() === 'USDT';
+  return normalizeTokenSymbol(asset.symbol) === 'USDT';
 }
 
 function isPaused(error: unknown): error is CrossSwapError {
@@ -407,12 +413,17 @@ async function twoLegQuote(
   options: CrossSwapOptions,
   directError: CrossSwapError | null,
 ): Promise<CrossSwapQuote> {
-  if (isUsdt(from) || isUsdt(to)) {
+  // A USDT destination needs no USDT bridge. A USDT *source* is fine: the redundant
+  // `USDT → USDT` leg 1 is skipped below (a bridge equal to the sell asset is never quoted),
+  // so `USD₮ · ton → X` still bridges through a different USDT network.
+  if (isUsdt(to)) {
     throw directError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
   }
   let lastError = directError;
   for (const bridgeId of BRIDGE_CANDIDATE_IDS) {
     const bridge = findSwapAsset(bridgeId);
+    // `bridge.id === from.id` is the redundant USDT → USDT leg 1: skip it, never quote a hop
+    // to the very asset being sold.
     if (!bridge || bridge.id === from.id || bridge.id === to.id) continue;
     try {
       const leg1 = await directQuote(from, bridge, fromAmountRaw, options);
@@ -547,7 +558,9 @@ async function twoLegCreate(
   options: CrossSwapOptions,
   directError?: CrossSwapError,
 ): Promise<CrossSwapOrder> {
-  if (isUsdt(from) || isUsdt(to)) {
+  // Same rule as the quote path: a USDT sell side still routes, minus the redundant USDT → USDT
+  // leg 1; a USDT destination cannot be reached through a USDT bridge.
+  if (isUsdt(to)) {
     throw directError ?? new CrossSwapError('pair_unavailable', 'pair_unavailable');
   }
   const bridgeAddress = request.bridgeAddress?.trim() ?? '';

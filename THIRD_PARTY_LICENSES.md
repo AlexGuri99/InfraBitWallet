@@ -39,7 +39,7 @@ Last verified: 2026-11-25 (P3a) — `license-check: 145 package entries, all all
 | `qrcode-generator`                                   | MIT        | Inline SVG receive QR codes                                   |
 | `@fontsource-variable/plus-jakarta-sans`             | OFL-1.1    | Self-hosted UI sans (bundled .woff2)                          |
 | `@fontsource-variable/jetbrains-mono`                | OFL-1.1    | Self-hosted mono (addresses / amounts)                        |
-| `react-web3-icons`                                   | MIT        | Inline branded coin SVGs (TON/USDT/TRX/ETH)                   |
+| `@web3icons/react` (+ `@web3icons/common`)           | MIT        | Branded token/network inline SVGs (explicit named imports)    |
 | `@ston-fi/sdk`                                       | MIT        | STON.fi DEX v2 swap payload builder                           |
 | `@ston-fi/api`                                       | MIT        | Peer of @ston-fi/sdk (REST typings)                           |
 | `@ton/core` (staking-ton)                            | MIT        | Tonstakers cell/address encoding (re-used)                    |

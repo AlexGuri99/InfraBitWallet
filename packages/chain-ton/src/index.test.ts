@@ -16,6 +16,7 @@ import {
   tonAddressForNetwork,
   isTestnetUserFriendlyAddress,
   isProbablyTonAddress,
+  normalizeTokenSymbol,
   TON_NETWORK_GLOBAL_ID,
   tonNetworkGlobalId,
   type TonActivityItem,
@@ -160,5 +161,14 @@ describe('comment neutralization and spam filtering', () => {
     ]);
     expect(out).toHaveLength(1);
     expect(out[0]?.isBounce).toBe(true);
+  });
+});
+
+describe('symbol normalization', () => {
+  it('collapses the STON.fi/TonAPI USD₮ label onto USDT', () => {
+    expect(normalizeTokenSymbol('USD₮')).toBe('USDT');
+    expect(normalizeTokenSymbol(' usd₮ ')).toBe('USDT');
+    expect(normalizeTokenSymbol('usdt')).toBe('USDT');
+    expect(normalizeTokenSymbol('USDC')).toBe('USDC');
   });
 });

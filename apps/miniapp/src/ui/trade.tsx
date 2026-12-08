@@ -75,7 +75,41 @@ type QuoteState =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'ready'; quote: SwapQuotePayload }
-  | { kind: 'error'; reason: 'no_route' | 'unavailable' };
+  | {
+      kind: 'error';
+      reason: 'no_route' | 'unsupported' | 'unavailable';
+      /** Human-readable explanation rendered next to the (zero) output. */
+      message: string;
+    };
+
+/** Explain a failed STON.fi quote instead of leaving "You buy" at 0.0 with no reason. */
+function describeQuoteError(error: unknown): {
+  reason: 'no_route' | 'unsupported' | 'unavailable';
+  message: string;
+} {
+  if (error instanceof TonApiError) {
+    if (error.code === 'no_route') {
+      return {
+        reason: 'no_route',
+        message:
+          error.reason === 'NO_LIQUIDITY'
+            ? 'No pool liquidity for this pair right now. Try a smaller amount or another asset.'
+            : 'No route for this pair or amount.',
+      };
+    }
+    if (error.code === 'unsupported_dex') {
+      return {
+        reason: 'unsupported',
+        message:
+          'Swaps are not enabled for this network until a reviewed STON.fi router is configured.',
+      };
+    }
+    if (error.code === 'invalid_request') {
+      return { reason: 'unavailable', message: 'This pair is not supported by the swap service.' };
+    }
+  }
+  return { reason: 'unavailable', message: 'Quote unavailable right now. Try again.' };
+}
 
 type Step =
   | { kind: 'form' }
@@ -100,6 +134,20 @@ function balanceFor(portfolio: TonPortfolio, asset: SwapAssetPayload): string | 
   return match ? match.balanceRaw : null;
 }
 
+/** Find a swap asset by id, tolerating raw vs user-friendly TON address forms. */
+function findTonAsset(
+  list: SwapAssetPayload[],
+  id: string | null | undefined,
+): SwapAssetPayload | undefined {
+  if (id === null || id === undefined || id === '') return undefined;
+  const exact = list.find((asset) => asset.id === id);
+  if (exact) return exact;
+  if (id === 'native') return list.find((asset) => asset.kind === 'native');
+  return list.find(
+    (asset) => asset.kind === 'jetton' && tonAddressEquals(asset.contractAddress, id),
+  );
+}
+
 function jettonWalletFor(portfolio: TonPortfolio, asset: SwapAssetPayload): string | undefined {
   if (asset.kind !== 'jetton') return undefined;
   return portfolio.assets.find((entry) => tonAddressEquals(entry.id, asset.contractAddress))
@@ -122,6 +170,7 @@ export function StonTradeScreen({
   hideSelectors = false,
   hideCards = false,
   onQuoteChange,
+  onQuoteError,
   hideHeader = false,
   signingDisabled = false,
   onBack,
@@ -146,6 +195,8 @@ export function StonTradeScreen({
   hideCards?: boolean | undefined;
   /** Reports the live quote output for the unified “You buy” card. */
   onQuoteChange?: ((out: { toAmount: string; symbol: string } | null) => void) | undefined;
+  /** Reports why a quote failed, so the unified screen can explain a 0.0 output. */
+  onQuoteError?: ((message: string | null) => void) | undefined;
   /** Hide the form header when embedded in the unified Trade screen. */
   hideHeader?: boolean | undefined;
   onBack: () => void;
@@ -209,8 +260,11 @@ export function StonTradeScreen({
   }, [api, network, walletAddress]);
 
   const list = assets.kind === 'ready' ? assets.assets.slice(0, MAX_VISIBLE_ASSETS) : [];
-  const offer = list.find((asset) => asset.id === offerId) ?? list.find((a) => a.kind === 'native');
-  const ask = askId !== null ? list.find((asset) => asset.id === askId) : undefined;
+  // Portfolio jetton ids and STON.fi's `contract_address` may be the same jetton in different
+  // address forms (raw `0:…` vs user-friendly `EQ…`). Match by normalized address, never by raw
+  // string equality, or a USDT selection silently falls back to the wrong side of the pair.
+  const offer = findTonAsset(list, offerId) ?? list.find((a) => a.kind === 'native');
+  const ask = findTonAsset(list, askId);
 
   const offerBalanceRaw = offer ? balanceFor(portfolio, offer) : null;
   const offerBalance =
@@ -254,13 +308,7 @@ export function StonTradeScreen({
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
-          setQuote({
-            kind: 'error',
-            reason:
-              error instanceof TonApiError && error.code === 'no_route'
-                ? 'no_route'
-                : 'unavailable',
-          });
+          setQuote({ kind: 'error', ...describeQuoteError(error) });
         });
     }, QUOTE_DEBOUNCE_MS);
     return () => {
@@ -304,6 +352,10 @@ export function StonTradeScreen({
     onQuoteChange?.(quoteValueForDisplay);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote.kind, quoteValueForDisplay?.toAmount, quoteValueForDisplay?.symbol]);
+  useEffect(() => {
+    onQuoteError?.(quote.kind === 'error' ? quote.message : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quote.kind === 'error' ? quote.message : null]);
 
   const review = async (): Promise<void> => {
     if (!offer || !ask || quote.kind !== 'ready' || busy) return;
@@ -643,11 +695,7 @@ export function StonTradeScreen({
           ) : null}
           {hideCards ? null : (
             <p className="mt-1 text-[12px] text-ink-muted">
-              {quote.kind === 'error'
-                ? quote.reason === 'no_route'
-                  ? 'No route for this pair or amount.'
-                  : 'Quote unavailable right now. Try again.'
-                : 'Quoted by STON.fi DEX v2.'}
+              {quote.kind === 'error' ? quote.message : 'Quoted by STON.fi DEX v2.'}
             </p>
           )}
         </Card>
@@ -666,12 +714,11 @@ export function StonTradeScreen({
         />
 
         {hideCards ? (
-          <p className="px-1 text-[12px] text-ink-muted">
-            {quote.kind === 'error'
-              ? quote.reason === 'no_route'
-                ? 'No route for this pair or amount.'
-                : 'Quote unavailable right now. Try again.'
-              : 'Quoted by STON.fi DEX v2.'}
+          <p
+            data-testid={quote.kind === 'error' ? 'trade-quote-error' : undefined}
+            className={`px-1 text-[12px] ${quote.kind === 'error' ? 'font-semibold text-negative' : 'text-ink-muted'}`}
+          >
+            {quote.kind === 'error' ? quote.message : 'Quoted by STON.fi DEX v2.'}
           </p>
         ) : null}
 

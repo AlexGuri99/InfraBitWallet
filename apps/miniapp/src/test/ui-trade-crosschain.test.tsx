@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InMemoryStorage, VaultManager } from '@onezerowallet/crypto-vault';
+import { decodeSignedTransfer, normalizeTonAddress } from '@onezerowallet/chain-ton';
 import type { EvmFeeEstimate } from '@onezerowallet/chain-evm';
 import type { PublicAccountInfo } from '@onezerowallet/crypto-vault';
 import { CrossSwapApiError, type CrossSwapApi } from '../swap/api';
@@ -453,5 +454,173 @@ describe('unified Trade badge policy', () => {
     expect(badgeFor({ ...base, assetId: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' })).toBe(
       'ETH',
     );
+  });
+});
+
+describe('USD₮ · ton cross-chain deposit', () => {
+  const USDT_MASTER = '0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe';
+  const JETTON_WALLET = '0:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+  const BSC_USDT = 'evm:bsc:0x55d398326f99059ff775485246999027b3197955';
+
+  it('signs a TIP-3 jetton transfer to the provider deposit address', async () => {
+    const user = userEvent.setup();
+    const manager = await unlocked();
+    const info = manager.getSession()?.getPublicInfo(0);
+    if (!info) throw new Error('missing info');
+    const payin = info.ton.addressBounceable;
+    const broadcast = vi.fn(() => Promise.resolve({ messageHash: { hex: 'ab', base64: 'YWI=' } }));
+    const tonApiMock = {
+      ...tonApi(),
+      getWalletState: () =>
+        Promise.resolve({
+          address: info.ton.addressRaw,
+          network: 'testnet' as const,
+          status: 'active' as const,
+          seqno: 5,
+          balanceRaw: '1000000000',
+          source: 'toncenter' as const,
+        }),
+      getPortfolio: () =>
+        Promise.resolve({
+          address: info.ton.addressRaw,
+          network: 'testnet' as const,
+          status: 'active' as const,
+          balanceRaw: '1000000000',
+          balance: '1',
+          priceUsd: null,
+          change24h: null,
+          totalUsd: null,
+          updatedAt: 0,
+          source: 'toncenter' as const,
+          assets: [
+            {
+              id: USDT_MASTER,
+              symbol: 'USD₮',
+              name: 'Tether USD',
+              decimals: 6,
+              standard: 'jetton' as const,
+              balanceRaw: '1000000',
+              balance: '1',
+              usdValue: 1,
+              jettonWalletAddress: JETTON_WALLET,
+            },
+          ],
+        }),
+      broadcast,
+    };
+    const quote = vi.fn(() =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        fromAsset: { id: 'ton:usdt', symbol: 'USDT', decimals: 6 },
+        toAsset: { id: BSC_USDT, symbol: 'USDT', decimals: 18 },
+        fromAmountRaw: '1000000',
+        toAmountRaw: '990000000000000000',
+        toAmount: '0.99',
+        minAmountRaw: '1000000',
+        rate: 0.99,
+        estimatedTimeSeconds: 600,
+        networkFeeRaw: '0',
+        updatedAt: 1,
+      }),
+    );
+    const create = vi.fn(() =>
+      Promise.resolve({
+        provider: 'changenow' as const,
+        id: 'order-ton',
+        fromAsset: { id: 'ton:usdt', symbol: 'USDT', decimals: 6 },
+        toAsset: { id: BSC_USDT, symbol: 'USDT', decimals: 18 },
+        fromAmountRaw: '1000000',
+        payinAddress: payin,
+        payinExtraId: null,
+        payoutAddress: '0x55d398326f99059ff775485246999027b3197955',
+        status: 'new',
+        createdAt: 1,
+      }),
+    );
+    const swapAssets: SwapAssetOption[] = [
+      {
+        swapId: 'ton:usdt',
+        key: 'ton:usdt',
+        chain: 'ton',
+        symbol: 'USD₮',
+        decimals: 6,
+        balanceRaw: '1000000',
+        usdValue: 1,
+        assetId: USDT_MASTER,
+        address: info.ton.addressNonBounceable,
+        crossChain: true,
+      },
+      {
+        swapId: BSC_USDT,
+        key: BSC_USDT,
+        chain: 'bsc',
+        symbol: 'USDT',
+        decimals: 18,
+        balanceRaw: '0',
+        usdValue: null,
+        assetId: '0x55d398326f99059ff775485246999027b3197955',
+        evmNetwork: 'bsc',
+        address: info.evm?.address ?? '',
+        crossChain: true,
+      },
+    ];
+    renderWithProviders(
+      <CrossChainTradeScreen
+        manager={manager}
+        info={info}
+        network="testnet"
+        assets={swapAssets}
+        tonApi={tonApiMock}
+        evmApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        solApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        btcApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        xrpApi={{
+          getPortfolio: () => Promise.reject(new Error('no')),
+          getActivity: () => Promise.resolve([]),
+          estimateFee: () => Promise.reject(new Error('no')),
+          broadcast: () => Promise.reject(new Error('no')),
+        }}
+        swapApi={{ quote, create }}
+        signingDisabled={false}
+        onTonPair={() => {}}
+        onBack={() => {}}
+      />,
+    );
+
+    await user.selectOptions(screen.getByTestId('xc-from'), 'ton:usdt');
+    await user.selectOptions(screen.getByTestId('xc-to'), BSC_USDT);
+    await user.type(screen.getByTestId('xc-amount'), '1');
+    await user.click(screen.getByRole('button', { name: 'Get quote' }));
+    expect(await screen.findByRole('heading', { name: 'Review swap' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm swap' }));
+    expect(await screen.findByRole('heading', { name: 'Send deposit' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Send 1 USD₮$/ }));
+
+    expect(await screen.findByText('Swap submitted')).toBeInTheDocument();
+    expect(broadcast).toHaveBeenCalledTimes(1);
+    const boc = (broadcast.mock.calls[0] as unknown as [string])[0];
+    // A TEP-74 (0xf8a7ea5) jetton transfer to the provider's TON deposit address — not a plain
+    // TON transfer, which would deposit zero USDT and strand the order.
+    const decoded = decodeSignedTransfer(boc);
+    expect(decoded.asset.type).toBe('jetton');
+    expect(decoded.asset.jettonWallet).toBe(JETTON_WALLET);
+    // The decoded recipient is the raw form of the provider's bounceable deposit address.
+    expect(decoded.recipient).toBe(normalizeTonAddress(info.ton.addressBounceable));
+    expect(decoded.amountRaw).toBe('1000000');
   });
 });

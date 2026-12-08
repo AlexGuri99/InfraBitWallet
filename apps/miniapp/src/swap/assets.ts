@@ -3,7 +3,7 @@
  * `services/api/src/swap/assets.ts` table; assets without a mapping are not offered.
  */
 import type { PublicAccountInfo } from '@onezerowallet/crypto-vault';
-import type { TonNetwork } from '@onezerowallet/chain-ton';
+import { normalizeTokenSymbol, type TonNetwork } from '@onezerowallet/chain-ton';
 import type { EvmAssetBalance } from '@onezerowallet/chain-evm';
 import type { SolAssetBalance } from '@onezerowallet/chain-sol';
 import type { AssetView } from '../ui/asset';
@@ -40,6 +40,9 @@ export interface SwapAssetOption {
   crossChain: boolean;
 }
 
+/** Tether's canonical mainnet jetton master (same identity the server swap registry uses). */
+export const MAINNET_USDT_ADDRESS = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+
 const EVM_PREFIX: Record<string, string> = {
   ethereum: 'evm',
   base: 'evm:base',
@@ -72,7 +75,8 @@ export function buildSwapAssets(params: {
 
   for (const asset of params.tonAssets) {
     const native = asset.standard === 'native';
-    const isUsdt = asset.symbol.toUpperCase() === 'USDT';
+    // STON.fi/TonAPI label Tether as `USD₮`; normalize before matching the USDT registry entry.
+    const isUsdt = normalizeTokenSymbol(asset.symbol) === 'USDT';
     // Every TON asset is offered to STON.fi; only native TON and USDT exist in the
     // cross-chain provider registry.
     options.push({
@@ -89,11 +93,29 @@ export function buildSwapAssets(params: {
     });
   }
 
+  // Tether on TON is always offered, even at a zero balance, so the canonical jetton can be
+  // bought and its cross-chain pair stays reachable. Identity is the reviewed master address —
+  // never the mutable symbol, which other jettons can impersonate.
+  if (!options.some((option) => option.chain === 'ton' && option.swapId === 'ton:usdt')) {
+    options.push({
+      swapId: 'ton:usdt',
+      key: `ton:${MAINNET_USDT_ADDRESS}`,
+      chain: 'ton',
+      symbol: 'USD₮',
+      decimals: 6,
+      balanceRaw: '0',
+      usdValue: null,
+      assetId: MAINNET_USDT_ADDRESS,
+      address: tonAddress,
+      crossChain: true,
+    });
+  }
+
   const evmAddress = info.evm?.address ?? '';
   for (const asset of params.evmAssets) {
     if (!evmAddress) break;
     const native = asset.standard === 'native';
-    const symbol = asset.symbol.toUpperCase();
+    const symbol = normalizeTokenSymbol(asset.symbol);
     const knownNative = native;
     const knownToken =
       (symbol === 'USDC' || symbol === 'USDT') &&
@@ -118,7 +140,7 @@ export function buildSwapAssets(params: {
   const solAddress = info.sol?.address ?? '';
   for (const asset of params.solAssets) {
     if (!solAddress) break;
-    const symbol = asset.symbol.toUpperCase();
+    const symbol = normalizeTokenSymbol(asset.symbol);
     const native = asset.standard === 'native';
     if (!native && symbol !== 'USDC' && symbol !== 'USDT') continue;
     options.push({
@@ -166,7 +188,7 @@ export function buildSwapAssets(params: {
 
   for (const asset of params.tronAssets ?? []) {
     const native = asset.standard === 'native';
-    const isUsdt = asset.symbol.toUpperCase() === 'USDT';
+    const isUsdt = normalizeTokenSymbol(asset.symbol) === 'USDT';
     // The cross-chain provider lists TRX (native) and USDT on the `trx` network only.
     if (!native && !isUsdt) continue;
     if (!info.tron) continue;

@@ -315,6 +315,20 @@ async function createWallet(page: Page): Promise<void> {
   await expect(page.getByTestId('hero-balance')).toBeVisible({ timeout: 30_000 });
 }
 
+/** Open the grouped Trade picker and choose one asset by its option key. */
+async function pickTradeAsset(page: Page, side: 'from' | 'to', key: string): Promise<void> {
+  await page.getByTestId(`trade-${side}`).click();
+  await page.getByTestId(`trade-${side}-option-${key}`).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
+/** Choose an asset by position in the grouped, rank-ordered list. */
+async function pickTradeAssetIndex(page: Page, side: 'from' | 'to', index: number): Promise<void> {
+  await page.getByTestId(`trade-${side}`).click();
+  await page.getByRole('listbox').getByRole('option').nth(index).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+}
+
 test.describe('cross-chain Trade', () => {
   test('quotes and executes a Base ETH → XRP swap through the provider', async ({ page }) => {
     await mockApis(page);
@@ -323,8 +337,8 @@ test.describe('cross-chain Trade', () => {
 
     await page.getByRole('button', { name: 'Trade' }).click();
 
-    await page.getByTestId('trade-from').selectOption('evm:base:native');
-    await page.getByTestId('trade-to').selectOption('xrp:native');
+    await pickTradeAsset(page, 'from', 'evm:base:native');
+    await pickTradeAsset(page, 'to', 'xrp:native');
     // Selector avatars carry the real chain badge.
     await expect(page.getByTestId('chain-badge-BASE')).not.toHaveCount(0);
     // L1 native XRP (like ETH on Ethereum) intentionally has no cutout badge.
@@ -391,8 +405,8 @@ test.describe('cross-chain Trade', () => {
     });
     await createWallet(page);
     await page.getByRole('button', { name: 'Trade' }).click();
-    await page.getByTestId('trade-from').selectOption('evm:base:native');
-    await page.getByTestId('trade-to').selectOption('xrp:native');
+    await pickTradeAsset(page, 'from', 'evm:base:native');
+    await pickTradeAsset(page, 'to', 'xrp:native');
 
     const cardLayout = async (): Promise<{
       sellVisible: boolean;
@@ -463,8 +477,8 @@ test.describe('cross-chain Trade', () => {
     await createWallet(page);
     await page.getByRole('button', { name: 'Trade' }).click();
 
-    await page.getByTestId('trade-from').selectOption({ index: 0 });
-    await page.getByTestId('trade-to').selectOption({ index: 1 });
+    await pickTradeAssetIndex(page, 'from', 0);
+    await pickTradeAssetIndex(page, 'to', 1);
     // Both assets are TON → the STON.fi engine renders without any manual mode tab.
     await expect(page.getByText('Quoted by STON.fi DEX v2.').first()).toBeVisible();
     await expect(page.getByTestId('trade-mode-cross')).toHaveCount(0);

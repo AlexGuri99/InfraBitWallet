@@ -106,9 +106,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     send(res, 200, quote);
   } catch (error) {
     if (error instanceof SwapError) {
-      // `no_route` is a fast, honest answer (no pool for this pair), never a 503 outage.
-      const status = error.code === 'invalid_request' ? 400 : error.code === 'no_route' ? 404 : 503;
-      send(res, status, { error: error.code });
+      // `no_route` (no pool, no liquidity, below the provider minimum) is a structured 400 the
+      // Trade UI can explain, never an opaque 503 "outage". Only a real provider/configuration
+      // failure stays 503, and it now carries a short reason code.
+      const status = error.code === 'no_route' || error.code === 'invalid_request' ? 400 : 503;
+      send(res, status, {
+        error: error.code,
+        ...(error.detail !== null ? { reason: error.detail } : {}),
+      });
       return;
     }
     if (error instanceof ProviderError) {
