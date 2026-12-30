@@ -1,0 +1,7 @@
+{
+  "sourceLocale": "en",
+  "files": {
+    "en": "locales/en.json",
+    "de": "locales/de.json"
+  }
+}
