@@ -1,1 +1,292 @@
-{}
+{
+  "app": {
+    "name": "InfraBitWallet",
+    "tagline": "Eine selbstverwaltete Multi-Chain-Wallet für Telegram"
+  },
+  "welcome": {
+    "title": "Deine Schlüssel, deine Coins",
+    "slide": {
+      "custody": "Selbstverwahrung zuerst",
+      "custodyBody": "Deine Schlüssel verlassen dieses Gerät nie. Sichere deine Wiederherstellungsphrase, um den Zugriff für immer zu behalten.",
+      "exchange": "Sofortige Wechsel",
+      "exchangeBody": "Tausche von einer Wallet aus zwischen TON, Ethereum, Solana, Bitcoin und XRP."
+    },
+    "body": "Du kontrollierst diese Wallet. Niemand – auch wir nicht – kann deine Wiederherstellungsphrase oder deine Gelder wiederherstellen, wenn du sie verlierst.",
+    "telegram": {
+      "body": "Telegram oder dein Gerät können lokale Daten löschen. Schreibe deine Wiederherstellungsphrase auf Papier und bewahre sie offline auf."
+    },
+    "never": {
+      "ask": "Wir werden niemals nach deiner Wiederherstellungsphrase fragen."
+    },
+    "support": "Offizieller Support: nur über den offiziellen Bot, der auf unserer Website aufgeführt ist.",
+    "create": "Wallet erstellen",
+    "import": "Wallet importieren"
+  },
+  "onboarding": {
+    "risk": {
+      "points": "Nur du kannst auf diese Gelder zugreifen. Eine verlorene Wiederherstellungsphrase kann nicht wiederhergestellt werden. Lokale Daten können gelöscht werden."
+    },
+    "continue": "Ich verstehe, fortfahren"
+  },
+  "step": {
+    "of": "Schritt {current} von {total}"
+  },
+  "passcode": {
+    "title": "Passcode festlegen",
+    "requirements": {
+      "device": "Gib eine 4-stellige PIN ein (vermeide einfache Muster wie 0000 oder 1234).",
+      "noDevice": "Gib eine 4-stellige PIN ein (vermeide einfache Muster wie 0000 oder 1234).",
+      "offline": "Hier ist kein Gerätesgeheimnis verfügbar, daher kann das Tresorfach offline angegriffen werden, wenn seine Daten kopiert werden."
+    },
+    "show": "Anzeigen",
+    "hide": "Ausblenden",
+    "met": "Anforderungen erfüllt",
+    "notMet": "Anforderungen nicht erfüllt",
+    "lengthLabel": "Ziffern",
+    "label": "PIN",
+    "confirm": "PIN bestätigen",
+    "mismatch": "Die PINs stimmen nicht überein",
+    "deviceSecret": "Dieses Gerät schützt das Vault mit einem von Telegram gespeicherten Gerätesgeheimnis.",
+    "noDeviceSecret": "Hier ist kein Gerätesgeheimnis verfügbar. Verwenden Sie eine lange Passphrase; das Vault kann offline angegriffen werden, wenn es kopiert wird.",
+    "weak": "PIN zu schwach",
+    "submit": "Weiter"
+  },
+  "settings": {
+    "biometrics": {
+      "denied": "Die Berechtigung für Face ID / Touch ID wurde verweigert. Aktivieren Sie sie für Telegram in den iOS-Einstellungen, um die biometrische Entsperrung zu nutzen.",
+      "unavailable": "Die biometrische Entsperrung ist auf diesem Gerät nicht verfügbar. Richten Sie Face ID / Touch ID ein und erlauben Sie sie für Telegram in Ihren Geräteeinstellungen, und versuchen Sie es dann erneut.",
+      "on": "Aktiviert",
+      "off": "Deaktiviert",
+      "enable": "Aktivieren",
+      "disable": "Deaktivieren",
+      "explain": "Eine erfolgreiche biometrische Prüfung auf diesem entsperrten Gerät kann die Wallet ohne PIN öffnen. Die PIN wird weiterhin benötigt, um die Phrase anzuzeigen, sie zu ändern oder die biometrischen Daten zu deaktivieren."
+    },
+    "title": "Einstellungen",
+    "back": "Zurück",
+    "reveal": "Wiederherstellungsphrase anzeigen",
+    "testBackup": "Testen Sie Ihr Backup",
+    "changePasscode": "PIN ändern",
+    "oldPasscode": "Aktuelle PIN",
+    "newPasscode": "Neue PIN",
+    "confirmPasscode": "Neue PIN bestätigen",
+    "save": "Speichern",
+    "changed": "PIN geändert.",
+    "biometrics": "Biometrische Entsperrung",
+    "autoLock": "Automatisch sperren nach Inaktivität",
+    "autoLock": {
+      "min1": "1 Minute",
+      "min5": "5 Minuten",
+      "min15": "15 Minuten"
+    },
+    "wipe": "Diese Wallet löschen",
+    "wipeConfirm": "Geben Sie WIPE ein, um zu bestätigen. Ohne Ihre Wiederherstellungsphrase kann dies nicht rückgängig gemacht werden.",
+    "wipeButton": "Löschen",
+    "requiresPasscode": "Geben Sie Ihren Passcode ein, um fortzufahren",
+    "error": "Etwas ist schiefgelaufen"
+  },
+  "accountType": {
+    "label": "Wallet-Typ",
+    "bip39": "Standard-Wallet (24-Wort-Phrase für TON, TRON und EVM)",
+    "tonNative": "TON-native Phrase (nur TON)",
+    "tonNative": {
+      "help": "Wählen Sie dies nur, wenn Ihre vorhandene Phrase von einer TON-Wallet stammt."
+    }
+  },
+  "phrase": {
+    "title": "Ihre Wiederherstellungsphrase",
+    "warning": "Schreiben Sie diese Wörter in der richtigen Reihenfolge auf Papier und bewahren Sie sie offline auf. Jeder, der sie sieht, kann Ihre Gelder stehlen. Machen Sie keine Screenshots.",
+    "reveal": "Wiederherstellungsphrase anzeigen",
+    "next": "Weiter",
+    "revealAgain": "Erneut anzeigen",
+    "hide": "Phrase ausblenden",
+    "copy": "Phrase kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Konnte nicht kopieren",
+    "copyHint": "Die Zwischenablage wird nach 60 Sekunden gelöscht, sofern der Browser dies zulässt. Fügen Sie Ihre Phrase niemals in eine Website, einen Chat oder eine Support-Nachricht ein.",
+    "settings": {
+      "warning": "Diese Phrase ist Ihre einzige Sicherung. Stellen Sie sicher, dass niemand Ihren Bildschirm sehen kann."
+    }
+  },
+  "verify": {
+    "body": "Geben Sie die Wörter an den unten stehenden Positionen ein. Dies beweist, dass Ihre Sicherung lesbar ist.",
+    "wordAt": "Wort",
+    "submit": "Überprüfen",
+    "retry": "Ein oder mehrere Wörter sind falsch. Überprüfen Sie die Positionen und versuchen Sie es erneut.",
+    "success": "Sicherung verifiziert."
+  },
+  "import": {
+    "title": "Wallet importieren",
+    "step": {
+      "phrase": "Wiederherstellungsphrase eingeben",
+      "passcode": "Passcode festlegen"
+    },
+    "words24": "24 Wörter",
+    "words12": "12 Wörter",
+    "continue": "Weiter",
+    "subtitle": "Geben Sie Ihre geheime Wiederherstellungsphrase ein",
+    "subtitleHint": "Ihre Wiederherstellungsphrase besteht aus 12 oder 24 Wörtern, die normalerweise durch einzelne Leerzeichen getrennt sind.",
+    "placeholder": "Fügen Sie zwischen jedem Wort ein Leerzeichen ein und stellen Sie sicher, dass niemand zusieht.",
+    "paste": "Einfügen",
+    "pasteBlocked": "Der Zugriff auf die Zwischenablage wurde blockiert. Fügen Sie die Phrase stattdessen durch langes Drücken in das Feld ein.",
+    "pasteEmpty": "Die Zwischenablage ist leer.",
+    "wordCount": "Geben Sie genau 12 oder 24 Wörter ein.",
+    "wordsBadge": "{count} / 12 oder 24 Wörter",
+    "advanced": "Erweitert",
+    "forceTon": "TON-natives Format erzwingen (nur TON-Wallets)",
+    "invalidWord": "Kein Wort aus der BIP-39-Liste",
+    "sequenceError": "Die Phrase ist mit dem ausgewählten Format nicht gültig.",
+    "disambiguate": {
+      "title": "Von welcher Wallet stammt diese Phrase?",
+      "body": "Diese Phrase ist in beiden Formaten gültig und leitet unterschiedliche Schlüssel ab. Wählen Sie aus, wo sie erstellt wurde.",
+      "standard": "Standard-Multichain-Wallet",
+      "ton": "Nur-TON-Wallet"
+    },
+    "phrase": "Wiederherstellungsphrase",
+    "phraseHelp": "Wörter, getrennt durch Leerzeichen. Tippen Sie sie niemals woanders ein.",
+    "submit": "Importieren",
+    "invalid": "Diese Phrase ist für den ausgewählten Wallet-Typ nicht gültig."
+  },
+  "unlock": {
+    "title": "Willkommen zurück",
+    "passcode": "PIN",
+    "submit": "Entsperren",
+    "biometric": "Mit biometrischen Daten entsperren",
+    "wrong": "Falsche PIN",
+    "rateLimited": "Zu viele Versuche. Versuchen Sie es in",
+    "deviceSecretMissing": "Dieses Gerätesgeheimnis ist verloren gegangen, daher kann diese Sicherung nicht geöffnet werden. Stellen Sie sie aus Ihrer Wiederherstellungsphrase wieder her.",
+    "wiped": "Die Wallet wurde nach zu vielen fehlgeschlagenen Versuchen gelöscht.",
+    "storage": "Sicherer Speicher ist in dieser Umgebung nicht verfügbar.",
+    "kdf": "Schlüsselableitung ist in dieser Umgebung nicht verfügbar."
+  },
+  "home": {
+    "title": "Ihre Wallet",
+    "mainWallet": "Haupt-Wallet",
+    "walletTab": "Wallet",
+    "activityTab": "Aktivität",
+    "offline": "Offline – Live-TON-Daten nicht verfügbar.",
+    "retry": "Erneut versuchen",
+    "syncing": "Synchronisiere…",
+    "txDetails": "Transaktion",
+    "bounced": "Zurückgewiesen",
+    "bouncedStatus": "Zurückgewiesene Rückerstattung",
+    "willNeverAsk": "Wir werden Sie niemals nach Ihrer Wiederherstellungsphrase fragen.",
+    "activityEmpty": "Noch keine Transaktionen",
+    "testnet": "Testnet",
+    "receive": "Empfangen",
+    "send": "Senden",
+    "swap": "Tauschen",
+    "stake": "Staken",
+    "deposit": "Einzahlen",
+    "sendSell": "Senden / Verkaufen",
+    "trade": "Handeln",
+    "earn": "Verdienen",
+    "availableFunds": "Verfügbare Mittel",
+    "activity": "Aktivität",
+    "quickQr": "Schneller QR-Code",
+    "fullscreenEnter": "Vollbildmodus aktivieren",
+    "fullscreenExit": "Vollbildmodus beenden",
+    "fullscreenUnavailable": "Vollbildmodus ist auf diesem Gerät nicht verfügbar",
+    "refresh": "Aktualisieren",
+    "wallets": "Meine Wallets",
+    "offlineShort": "Offline",
+    "showBalance": "Guthaben anzeigen",
+    "hideBalance": "Guthaben ausblenden",
+    "walletInfo": "Wallet-Infos",
+    "close": "Schließen",
+    "copyTon": "TON-Adresse kopieren",
+    "swapNotice": "Demnächst verfügbar.",
+    "stakeNotice": "Demnächst verfügbar.",
+    "lock": "Sperren",
+    "settings": "Einstellungen",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "tonPrefer": "Verwenden Sie diese nicht-abspringende Adresse für erstmalige Absender.",
+    "notice": "Wir werden Sie niemals nach Ihrer Wiederherstellungsphrase fragen."
+  },
+  "send": {
+    "title": "GRAM senden",
+    "asset": "Asset",
+    "recipient": "Empfänger",
+    "amount": "Betrag",
+    "comment": "Kommentar (optional)",
+    "max": "Max",
+    "reviewAction": "Überweisung prüfen",
+    "review": "Überweisung prüfen",
+    "deployBadge": "Erste Überweisung – Wallet V5R1 wird bereitgestellt",
+    "emulationFailed": "Emulation fehlgeschlagen – Senden ist deaktiviert.",
+    "confirm": "Bestätigen & Senden",
+    "submitted": "Übermittelt",
+    "pending": "Ausstehend",
+    "syncFirst": "Warten Sie, bis die Wallet die Synchronisierung abgeschlossen hat, bevor Sie senden.",
+    "sellTitle": "Verkaufen",
+    "modeSend": "Senden",
+    "modeSell": "Verkaufen"
+  },
+  "wallets": {
+    "title": "Meine Wallets",
+    "subtitle": "Wallets wechseln, hinzufügen, umbenennen oder entfernen. Jede Wallet hat ihre eigene Wiederherstellungsphrase.",
+    "active": "Aktiv",
+    "switch": "Diese Wallet verwenden",
+    "create": "Neue Wallet erstellen",
+    "import": "Vorhandene Wallet importieren",
+    "rename": "Umbenennen",
+    "renameTitle": "Wallet-Name",
+    "renameLabel": "Name",
+    "save": "Speichern",
+    "renamed": "Wallet umbenannt",
+    "remove": "Entfernen",
+    "removeTitle": "Wallet entfernen",
+    "removeBody": "Geben Sie die Wiederherstellungsphrase dieser Wallet ein, um sie zu entfernen. Die anderen Wallets sind davon nicht betroffen. Ohne die Phrase kann diese Wallet nicht wiederhergestellt werden.",
+    "removeField": "Wiederherstellungsphrase",
+    "removeButton": "Wallet entfernen",
+    "removed": "Wallet entfernt",
+    "phraseMismatch": "Diese Wiederherstellungsphrase stimmt nicht mit dieser Wallet überein.",
+    "lastWallet": "Die letzte Wallet kann hier nicht entfernt werden. Verwenden Sie stattdessen Wallet löschen.",
+    "limit": "Sie haben das Wallet-Limit erreicht.",
+    "duplicate": "Diese Wiederherstellungsphrase ist bereits eine Ihrer Wallets.",
+    "added": "Wallet hinzugefügt",
+    "imported": "Wallet importiert",
+    "passcodeTitle": "Bestätigen Sie Ihre PIN",
+    "passcodeBody": "Ihre aktuelle PIN schützt die neue Wallet. Alle Wallets verwenden dieselbe PIN, sodass der Wechsel zwischen ihnen keine zusätzliche Abfrage erfordert.",
+    "passcodeLabel": "Aktuelle PIN",
+    "submit": "Wallet hinzufügen",
+    "biometricDropped": "Biometrische Daten wurden für die Wallet-Gruppe deaktiviert. Aktivieren Sie sie erneut in den Einstellungen."
+  },
+  "deposit": {
+    "title": "Aufladen",
+    "networkHint": "Senden Sie nur den passenden Vermögenswert in diesem Netzwerk.",
+    "sendOnly": "Senden Sie nur den oben gezeigten Vermögenswert in diesem Netzwerk. Andere Vermögenswerte können dauerhaft verloren gehen."
+  },
+  "trade": {
+    "title": "Handeln"
+  },
+  "earn": {
+    "title": "Stake hinzufügen",
+    "minimum": "Mindesteinsatz ist 1 TON"
+  },
+  "tx": {
+    "from": "Sender",
+    "to": "Empfänger",
+    "hash": "Transaktions-ID",
+    "fee": "Netzwerkgebühr",
+    "repeat": "Wiederholen",
+    "shareReceipt": "Quittung teilen",
+    "copyAddress": "Adresse kopieren",
+    "copyHash": "Transaktions-ID kopieren"
+  },
+  "receive": {
+    "title": "Empfangen",
+    "ton": "TON (V5R1)",
+    "tron": "TRON",
+    "evm": "Ethereum (EVM)",
+    "tonHint": "Nicht-Bounceable-Adresse – verwenden Sie diese für erstmalige Sender."
+  },
+  "common": {
+    "cancel": "Abbrechen",
+    "done": "Fertig",
+    "working": "Wird bearbeitet…"
+  },
+  "error": {
+    "storage": "Der sichere Speicher ist nicht verfügbar, daher kann die Wallet auf diesem Gerät nicht gestartet werden."
+  }
+}
